@@ -45,6 +45,11 @@ struct UnifiedReviewView: View {
     @State private var showFullReview = false
     @State private var validationMessage: String? = nil
     @FocusState private var isTextFieldFocused: Bool
+    // Attachments (album reviews)
+    @State private var isLoadingTracklist: Bool = false
+    @State private var tracklist: [Song] = []
+    @State private var showTrackSelector: Bool = false
+    @State private var selectedSongIds: [UUID] = [] // preserves order
     
     // MARK: - Initializers
     init(
@@ -100,6 +105,11 @@ struct UnifiedReviewView: View {
                         
                         // Review text section
                         reviewTextSection
+
+                        // Attachments section (albums only)
+                        if case .album = contentType {
+                            attachmentsSection
+                        }
                     }
                     .padding(.horizontal, 24)
                     .padding(.vertical, 20)
@@ -140,6 +150,9 @@ struct UnifiedReviewView: View {
         .presentationDragIndicator(.visible)
         .onAppear {
             setupInitialState()
+        }
+        .sheet(isPresented: $showTrackSelector) {
+            NavigationView { trackSelectorView }
         }
         .alert("Delete Review", isPresented: $showDeleteAlert) {
             Button("Delete", role: .destructive) {
@@ -410,6 +423,119 @@ struct UnifiedReviewView: View {
             }
             .contentShape(Rectangle())
             .onTapGesture { isTextFieldFocused = true }
+        }
+    }
+
+    // MARK: - Attachments Section (Albums)
+    @ViewBuilder
+    private var attachmentsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Attach favorite songs (optional)")
+                    .appTextStyle(.body)
+                Spacer()
+                Button(action: { showTrackSelector = true }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.circle.fill")
+                        Text("Pick from tracklist")
+                    }
+                }
+                .disabled(isLoadingTracklist)
+            }
+            if !selectedSongIds.isEmpty {
+                // Show selected songs in order with reorder/remove
+                VStack(spacing: 8) {
+                    ForEach(Array(selectedSongIds.enumerated()), id: \.element) { index, songId in
+                        if let song = tracklist.first(where: { $0.id == songId }) {
+                            HStack(spacing: 12) {
+                                MusicArtworkView(song: song)
+                                    .frame(width: 44, height: 44)
+                                    .cornerRadius(8)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(song.title)
+                                        .font(.system(size: 15, weight: .semibold))
+                                    Text(song.artist)
+                                        .appTextStyle(.secondary)
+                                        .foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                // Reorder controls
+                                VStack(spacing: 8) {
+                                    Button(action: { moveAttachment(from: index, to: max(0, index - 1)) }) {
+                                        Image(systemName: "chevron.up")
+                                    }.disabled(index == 0)
+                                    Button(action: { moveAttachment(from: index, to: min(selectedSongIds.count - 1, index + 1)) }) {
+                                        Image(systemName: "chevron.down")
+                                    }.disabled(index >= selectedSongIds.count - 1)
+                                }
+                                Button(role: .destructive, action: { removeAttachment(at: index) }) {
+                                    Image(systemName: "trash")
+                                }
+                            }
+                            .padding(8)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color(.systemGray6)))
+                        }
+                    }
+                }
+            } else {
+                Text("No songs attached")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+
+    private func moveAttachment(from: Int, to: Int) {
+        guard from != to, from >= 0, to >= 0, from < selectedSongIds.count, to < selectedSongIds.count else { return }
+        var ids = selectedSongIds
+        let item = ids.remove(at: from)
+        ids.insert(item, at: to)
+        selectedSongIds = ids
+    }
+    private func removeAttachment(at index: Int) {
+        guard index >= 0 && index < selectedSongIds.count else { return }
+        selectedSongIds.remove(at: index)
+    }
+
+    // Track selector view
+    private var trackSelectorView: some View {
+        VStack {
+            List {
+                ForEach(tracklist, id: \.id) { song in
+                    HStack(spacing: 12) {
+                        MusicArtworkView(song: song)
+                            .frame(width: 44, height: 44)
+                            .cornerRadius(8)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.title).font(.system(size: 15, weight: .semibold))
+                            Text(song.artist).appTextStyle(.secondary).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        let isSelected = selectedSongIds.contains(song.id)
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .foregroundColor(isSelected ? .blue : Color(.tertiaryLabel))
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        toggleAttachment(song)
+                    }
+                }
+            }
+            .overlay(alignment: .center) {
+                if isLoadingTracklist { ProgressView("Loading tracklist...") }
+            }
+            .navigationTitle("Pick Songs")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("Close") { showTrackSelector = false } }
+                ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { showTrackSelector = false } }
+            }
+        }
+    }
+    private func toggleAttachment(_ song: Song) {
+        if let idx = selectedSongIds.firstIndex(of: song.id) {
+            selectedSongIds.remove(at: idx)
+        } else {
+            selectedSongIds.append(song.id)
         }
     }
     
@@ -763,6 +889,10 @@ struct UnifiedReviewView: View {
                     originalReview = data.review
                     originalRating = data.rating
                 }
+                // Also load any previously attached songs
+                let existing = await reviewService.getAttachedSongIds(for: album)
+                await MainActor.run { selectedSongIds = existing }
+                await loadTracklist(for: album)
             case .artist(let artist):
                 let data = await reviewService.loadReviewData(for: artist)
                 await MainActor.run {
@@ -774,6 +904,81 @@ struct UnifiedReviewView: View {
             case .userFavorite:
                 // Data already available from the favorite object
                 break
+            }
+        }
+    }
+
+    private func loadTracklist(for album: Album) async {
+        guard !isLoadingTracklist else { return }
+        await MainActor.run { isLoadingTracklist = true }
+        do {
+            // Ensure Apple Music authorization if needed for MusicKit
+            if await AppleMusicAuthService.shared.isAuthorized() == false {
+                let status = await AppleMusicAuthService.shared.requestAuthorization()
+                guard status == .authorized else {
+                    // Fallback to database if user is not authorized for Apple Music
+                    let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
+                    let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
+                    let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
+                    await MainActor.run {
+                        self.tracklist = filtered
+                        self.isLoadingTracklist = false
+                    }
+                    return
+                }
+            }
+            var tracks: [Song] = []
+            // 1) Try Apple Music if authorized
+            if await AppleMusicAuthService.shared.isAuthorized() {
+                if let amId = album.appleMusicId, !amId.isEmpty {
+                    tracks = try await AppleMusicService.shared.getAlbumTracks(albumId: amId)
+                } else {
+                    tracks = try await AppleMusicService.shared.getAlbumTracks(albumName: album.title, artistName: album.artist)
+                }
+            }
+            // 2) Fetch Spotify album tracks to merge if Apple incomplete or empty
+            var spotifyTracks: [Song] = []
+            if let spotifyId = album.spotifyId, !spotifyId.isEmpty {
+                spotifyTracks = (try? await SpotifyService.shared.getAlbumTracks(albumId: spotifyId)) ?? []
+            } else if spotifyTracks.isEmpty {
+                // Try a search-based lookup if we don't have an ID
+                if let first = try? await SpotifyService.shared.searchAlbums(query: "\(album.title) \(album.artist)", limit: 1).first, let sId = first.spotifyId {
+                    spotifyTracks = (try? await SpotifyService.shared.getAlbumTracks(albumId: sId)) ?? []
+                }
+            }
+
+            // Merge if Apple is empty or seems partial relative to Spotify
+            if tracks.isEmpty || (!spotifyTracks.isEmpty && tracks.count < spotifyTracks.count) {
+                // Build a set of normalized keys from Apple tracks
+                func key(_ s: Song) -> String {
+                    let t = s.title.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "", options: .regularExpression)
+                    let a = s.artist.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "", options: .regularExpression)
+                    return "\(t)|\(a)"
+                }
+                var seen = Set(tracks.map { key($0) })
+                var merged = tracks
+                for s in spotifyTracks {
+                    let k = key(s)
+                    if !seen.contains(k) { merged.append(s); seen.insert(k) }
+                }
+                tracks = merged
+            }
+            await MainActor.run {
+                self.tracklist = tracks
+                self.isLoadingTracklist = false
+            }
+        } catch {
+            // Fallback to database search if MusicKit fails
+            do {
+                let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
+                let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
+                let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
+                await MainActor.run {
+                    self.tracklist = filtered
+                    self.isLoadingTracklist = false
+                }
+            } catch {
+                await MainActor.run { self.isLoadingTracklist = false }
             }
         }
     }
@@ -811,7 +1016,20 @@ struct UnifiedReviewView: View {
                 case .song(let song):
                     try await reviewService.updateReview(for: song, review: reviewToSubmit, rating: ratingToSubmit)
                 case .album(let album):
-                    try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit)
+                    // Persist attachments for albums
+                    // Persist ordered attachments. If we have full Song objects from tracklist, map them to match order reliably.
+                    if !selectedSongIds.isEmpty {
+                        // Build Song array in the selected order (if possible)
+                        let orderedSongs: [Song] = selectedSongIds.compactMap { id in tracklist.first(where: { $0.id == id }) }
+                        if !orderedSongs.isEmpty {
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongs: orderedSongs)
+                        } else {
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: selectedSongIds)
+                        }
+                    } else {
+                        // Preserve existing attachments by not sending any attachment parameter
+                        try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit)
+                    }
                 case .artist(let artist):
                     try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit)
                 case .userFavorite:

@@ -10,6 +10,11 @@ struct ReviewEditSheet: View {
     @State private var isSaving = false
     @StateObject private var reviewService = UnifiedReviewService.shared
     @Environment(\.presentationMode) private var presentationMode
+    // Attachments (albums only)
+    @State private var tracklist: [Song] = []
+    @State private var isLoadingTracklist: Bool = false
+    @State private var selectedSongIds: [UUID] = []
+    @State private var showTrackSelector: Bool = false
     
     init(review: UserFavorite, onDismiss: @escaping () -> Void, onSave: @escaping (String, Double?) -> Void) {
         self.review = review
@@ -53,12 +58,17 @@ struct ReviewEditSheet: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
+                    // Attachments UI when editing album review
+                    if review.itemType == "album", let album = review.toAlbum() {
+                        attachmentsSection(album: album)
+                    }
                     Spacer(minLength: 0)
                 }
                 .padding()
                 .background(Color.white.ignoresSafeArea())
             }
             .scrollDismissesKeyboard(.interactively)
+            .sheet(isPresented: $showTrackSelector) { NavigationView { trackSelectorView } }
             .safeAreaInset(edge: .bottom) {
                 HStack {
                     Button("Cancel") {
@@ -111,7 +121,17 @@ struct ReviewEditSheet: View {
                     }
                 case "album":
                     if let album = review.toAlbum() {
-                        try await reviewService.updateReview(for: album, review: trimmedText, rating: editedRating > 0 ? editedRating : nil)
+                        if !selectedSongIds.isEmpty {
+                            let orderedSongs: [Song] = selectedSongIds.compactMap { id in tracklist.first(where: { $0.id == id }) }
+                            if !orderedSongs.isEmpty {
+                                try await reviewService.updateReview(for: album, review: trimmedText, rating: editedRating > 0 ? editedRating : nil, attachedSongs: orderedSongs)
+                            } else {
+                                try await reviewService.updateReview(for: album, review: trimmedText, rating: editedRating > 0 ? editedRating : nil, attachedSongIds: selectedSongIds)
+                            }
+                        } else {
+                            // Do not clear attachments if none changed; update only text/rating
+                            try await reviewService.updateReview(for: album, review: trimmedText, rating: editedRating > 0 ? editedRating : nil)
+                        }
                     }
                 case "artist":
                     if let artist = review.title {
@@ -132,4 +152,154 @@ struct ReviewEditSheet: View {
             }
         }
     }
+
+    // MARK: - Attachments Helpers (Edit)
+    @ViewBuilder
+    private func attachmentsSection(album: Album) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Attached songs")
+                    .appTextStyle(.body)
+                Spacer()
+                Button(action: { showTrackSelector = true }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "plus.circle.fill")
+                        Text("Pick from tracklist")
+                    }
+                }
+                .disabled(isLoadingTracklist)
+            }
+            if selectedSongIds.isEmpty {
+                Text("No songs attached")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.secondary)
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(Array(selectedSongIds.enumerated()), id: \.element) { index, songId in
+                        if let song = tracklist.first(where: { $0.id == songId }) {
+                            HStack(spacing: 12) {
+                                MusicArtworkView(song: song)
+                                    .frame(width: 44, height: 44)
+                                    .cornerRadius(8)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(song.title).font(.system(size: 15, weight: .semibold))
+                                    Text(song.artist).appTextStyle(.secondary).foregroundColor(.secondary)
+                                }
+                                Spacer()
+                                VStack(spacing: 8) {
+                                    Button(action: { moveAttachment(from: index, to: max(0, index - 1)) }) { Image(systemName: "chevron.up") }.disabled(index == 0)
+                                    Button(action: { moveAttachment(from: index, to: min(selectedSongIds.count - 1, index + 1)) }) { Image(systemName: "chevron.down") }.disabled(index >= selectedSongIds.count - 1)
+                                }
+                                Button(role: .destructive, action: { removeAttachment(at: index) }) { Image(systemName: "trash") }
+                            }
+                            .padding(8)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color(.systemGray6)))
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear {
+            Task {
+                await loadTracklist(for: album)
+                // Load existing attachments from metadata
+                let existing = await reviewService.getAttachedSongIds(for: album)
+                await MainActor.run { self.selectedSongIds = existing }
+            }
+        }
+    }
+    private func loadTracklist(for album: Album) async {
+        guard !isLoadingTracklist else { return }
+        await MainActor.run { isLoadingTracklist = true }
+        do {
+            if await AppleMusicAuthService.shared.isAuthorized() == false {
+                let status = await AppleMusicAuthService.shared.requestAuthorization()
+                guard status == .authorized else {
+                    // Fallback to DB songs when not authorized
+                    let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
+                    let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
+                    let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
+                    await MainActor.run { self.tracklist = filtered; self.isLoadingTracklist = false }
+                    return
+                }
+            }
+            var tracks: [Song] = []
+            if await AppleMusicAuthService.shared.isAuthorized() {
+                if let amId = album.appleMusicId, !amId.isEmpty {
+                    tracks = try await AppleMusicService.shared.getAlbumTracks(albumId: amId)
+                } else {
+                    tracks = try await AppleMusicService.shared.getAlbumTracks(albumName: album.title, artistName: album.artist)
+                }
+            }
+            var spotifyTracks: [Song] = []
+            if let spotifyId = album.spotifyId, !spotifyId.isEmpty {
+                spotifyTracks = (try? await SpotifyService.shared.getAlbumTracks(albumId: spotifyId)) ?? []
+            } else {
+                if let first = try? await SpotifyService.shared.searchAlbums(query: "\(album.title) \(album.artist)", limit: 1).first, let sId = first.spotifyId {
+                    spotifyTracks = (try? await SpotifyService.shared.getAlbumTracks(albumId: sId)) ?? []
+                }
+            }
+            if tracks.isEmpty || (!spotifyTracks.isEmpty && tracks.count < spotifyTracks.count) {
+                func key(_ s: Song) -> String {
+                    let t = s.title.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "", options: .regularExpression)
+                    let a = s.artist.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "", options: .regularExpression)
+                    return "\(t)|\(a)"
+                }
+                var seen = Set(tracks.map { key($0) })
+                var merged = tracks
+                for s in spotifyTracks {
+                    let k = key(s)
+                    if !seen.contains(k) { merged.append(s); seen.insert(k) }
+                }
+                tracks = merged
+            }
+            await MainActor.run { self.tracklist = tracks; self.isLoadingTracklist = false }
+        } catch {
+            // Fallback to DB search if MusicKit fetch fails
+            do {
+                let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
+                let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
+                let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
+                await MainActor.run { self.tracklist = filtered; self.isLoadingTracklist = false }
+            } catch {
+                await MainActor.run { self.isLoadingTracklist = false }
+            }
+        }
+    }
+    private var trackSelectorView: some View {
+        VStack {
+            List {
+                ForEach(tracklist, id: \.id) { song in
+                    HStack(spacing: 12) {
+                        MusicArtworkView(song: song).frame(width: 44, height: 44).cornerRadius(8)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(song.title).font(.system(size: 15, weight: .semibold))
+                            Text(song.artist).appTextStyle(.secondary).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        let isSelected = selectedSongIds.contains(song.id)
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle").foregroundColor(isSelected ? .blue : Color(.tertiaryLabel))
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { toggleAttachment(song) }
+                }
+            }
+            .navigationTitle("Pick Songs")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) { Button("Close") { showTrackSelector = false } }
+                ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { showTrackSelector = false } }
+            }
+        }
+    }
+    private func toggleAttachment(_ song: Song) {
+        if let idx = selectedSongIds.firstIndex(of: song.id) { selectedSongIds.remove(at: idx) } else { selectedSongIds.append(song.id) }
+    }
+    private func moveAttachment(from: Int, to: Int) {
+        guard from != to, from >= 0, to >= 0, from < selectedSongIds.count, to < selectedSongIds.count else { return }
+        var ids = selectedSongIds
+        let item = ids.remove(at: from)
+        ids.insert(item, at: to)
+        selectedSongIds = ids
+    }
+    private func removeAttachment(at index: Int) { guard index >= 0 && index < selectedSongIds.count else { return }; selectedSongIds.remove(at: index) }
 } 

@@ -125,6 +125,27 @@ class UnifiedReviewService: ObservableObject {
             throw error
         }
     }
+
+    /// Update an album review with optional attached song IDs (preserves order).
+    /// - Parameters:
+    ///   - album: Album being reviewed
+    ///   - review: Optional text
+    ///   - rating: Optional rating
+    ///   - attachedSongIds: Array of canonical song UUIDs to attach under the review
+    func updateReview(for album: Album, review: String?, rating: Double?, attachedSongIds: [UUID]) async throws {
+        try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: attachedSongIds)
+    }
+
+    /// Update an album review ensuring each attached song exists; stores canonical IDs in metadata
+    func updateReview(for album: Album, review: String?, rating: Double?, attachedSongs: [Song]) async throws {
+        // Ensure songs exist and collect canonical UUIDs in the selected order
+        var ids: [UUID] = []
+        for song in attachedSongs {
+            let cid = try await ensureSongExists(song)
+            ids.append(cid)
+        }
+        try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: ids)
+    }
     
     func getReview<T>(for item: T) async -> String? {
         guard let client = client else {
@@ -179,6 +200,32 @@ class UnifiedReviewService: ObservableObject {
         let rating = await ratingTask ?? 0.0
         
         return (review: review, rating: rating)
+    }
+
+    /// Load attached song IDs for the current user's album review from metadata
+    func getAttachedSongIds(for album: Album) async -> [UUID] {
+        guard let client = client else { return [] }
+        do {
+            let userId = try await client.auth.session.user.id
+            let rows: [UserFavorite] = try await client.database
+                .from("reviews")
+                .select("item_metadata")
+                .eq("user_id", value: userId.uuidString)
+                .eq("item_type", value: "album")
+                .eq("item_id", value: album.id.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            guard let meta = rows.first?.itemMetadata,
+                  let data = meta.data(using: .utf8),
+                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let idStrings = json["attachedSongIds"] as? [String] else {
+                return []
+            }
+            return idStrings.compactMap { UUID(uuidString: $0) }
+        } catch {
+            return []
+        }
     }
     
     func deleteReview<T>(for item: T) async throws {
@@ -680,7 +727,7 @@ class UnifiedReviewService: ObservableObject {
     }
     
     // Album Operations
-    private func updateAlbumReviewAndRating(_ album: Album, review: String?, rating: Double?) async throws {
+    private func updateAlbumReviewAndRating(_ album: Album, review: String?, rating: Double?, attachedSongIds: [UUID]? = nil) async throws {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
@@ -693,18 +740,38 @@ class UnifiedReviewService: ObservableObject {
             artworkUrl = await findArtworkForAlbum(album)
         }
         
-        let metadata: [String: Any] = [
+        var metadata: [String: Any] = [
             "title": album.title,
             "artist": album.artist,
             "artworkUrl": artworkUrl,
             "spotifyId": album.spotifyId ?? "",
             "appleMusicId": album.appleMusicId ?? ""
         ]
+
+        // Store attachments in metadata to avoid schema changes
+        if let attachedSongIds = attachedSongIds {
+            // If provided (even empty), set explicitly to reflect intent; otherwise preserve
+            metadata["attachedSongIds"] = attachedSongIds.map { $0.uuidString }
+        }
         let metadataData = try JSONSerialization.data(withJSONObject: metadata)
         let metadataJson = String(data: metadataData, encoding: .utf8)
         
+        // Reuse existing review ID if present to avoid breaking relations
+        struct ReviewIdRow: Decodable { let id: String }
+        let existingReviews: [ReviewIdRow] = try await client.database
+            .from("reviews")
+            .select("id,user_id")
+            .eq("user_id", value: userId.uuidString)
+            .eq("item_type", value: "album")
+            .eq("item_id", value: albumId)
+            .limit(1)
+            .execute()
+            .value
+
+        let reviewIdToUse = existingReviews.first?.id ?? UUID().uuidString
+
         let favorite = UserFavoriteInsert(
-            id: UUID().uuidString,
+            id: reviewIdToUse,
             user_id: userId.uuidString,
             item_type: "album",
             item_id: albumId,

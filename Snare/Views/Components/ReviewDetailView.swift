@@ -44,6 +44,8 @@ struct ReviewDetailView: View {
     @State private var navigateToThread: IdentifiableComment?
     @FocusState private var isInputFocused: Bool
     @State private var isLoadingLike = false
+    @State private var attachedSongs: [Song] = []
+    @State private var isOpeningSongId: UUID? = nil
 
 
 
@@ -103,6 +105,7 @@ struct ReviewDetailView: View {
                         postHeader
                         postBody
                         postMetadata
+                        // Comments appear after attachments; attachments moved into body
                         socialActionsBar
 
                         // View Likers
@@ -169,8 +172,10 @@ struct ReviewDetailView: View {
                 // Always fetch fresh comments when entering detail view
                 async let commentsTask = forceRefreshComments()
                 async let socialTask = loadSocialData()
+                async let attachmentsTask = loadAttachments()
                 await commentsTask
                 await socialTask
+                await attachmentsTask
                 if autoFocus {
                     await MainActor.run { isInputFocused = true }
                 }
@@ -355,6 +360,80 @@ struct ReviewDetailView: View {
         }
     }
 
+    // MARK: - Attachments Rendering (Mentions)
+    @ViewBuilder
+    private var attachmentsMentions: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Favorite tracks")
+                .font(.system(size: 15, weight: .semibold))
+            // Horizontal scroller of compact chips
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(attachedSongs, id: \.id) { song in
+                        NavigationLink(destination: NewSongDetailView(song: song)) {
+                            HStack(spacing: 6) {
+                                Image(systemName: "music.note")
+                                    .font(.system(size: 10, weight: .bold))
+                                Text(song.title)
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(RoundedRectangle(cornerRadius: 10).fill(Color(.systemGray6)))
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding(.vertical, 2)
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func openAttachment(_ song: Song) async {
+        await MainActor.run { isOpeningSongId = song.id }
+        let result = await CrossPlatformLinkService.shared.getSongLink(for: song)
+        if let url = result.url {
+            await MainActor.run { UIApplication.shared.open(url) }
+        }
+        await MainActor.run { isOpeningSongId = nil }
+    }
+
+    private func openAllAttachmentsInAppleMusic() async {
+        guard !attachedSongs.isEmpty else { return }
+        // Prefer Apple Music links when available; fall back to cross-platform for each
+        for song in attachedSongs {
+            if let id = song.appleMusicId, id.range(of: "^\\d{7,12}$", options: .regularExpression) != nil {
+                if let region = Locale.current.region?.identifier.lowercased(),
+                   let url = URL(string: "https://music.apple.com/\(region)/song/\(id)") {
+                    await MainActor.run { UIApplication.shared.open(url) }
+                    return
+                }
+            }
+        }
+        // If none have direct Apple IDs, open the first via cross-platform as a fallback
+        if let first = attachedSongs.first {
+            await openAttachment(first)
+        }
+    }
+
+    private func loadAttachments() async {
+        // Only applies to album reviews; attachments stored in metadata under attachedSongIds
+        guard favorite.itemType == "album" else { return }
+        guard let meta = favorite.itemMetadata,
+              let data = meta.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let idStrings = json["attachedSongIds"] as? [String] else { return }
+        let ids = idStrings.compactMap { UUID(uuidString: $0) }
+        guard !ids.isEmpty else { return }
+        do {
+            let songs = try await SupabaseService.shared.fetchSongsByIdsOrdered(ids)
+            await MainActor.run { self.attachedSongs = songs }
+        } catch {
+        }
+    }
+
     private func refreshFavorite() {
         Task {
             do {
@@ -483,6 +562,10 @@ struct ReviewDetailView: View {
                 Text(reviewText)
                     .appTextStyle(.secondary)
                     .lineSpacing(4)
+            }
+            // Mentions of attached songs below commentary
+            if !attachedSongs.isEmpty {
+                attachmentsMentions
             }
         }
     }
@@ -1294,3 +1377,62 @@ struct ReviewDetailView: View {
                         // Implement edit post functionality
     }
 } 
+
+// MARK: - FlexibleChipWrap (helper to wrap chips)
+fileprivate struct FlexibleChipWrap<Item: Identifiable, Content: View>: View {
+    let items: [Item]
+    let content: (Item) -> Content
+    @State private var totalHeight: CGFloat = .zero
+
+    var body: some View {
+        GeometryReader { geo in
+            self.generateContent(in: geo)
+        }
+        .frame(height: totalHeight)
+    }
+
+    private func generateContent(in geo: GeometryProxy) -> some View {
+        var currentX: CGFloat = 0
+        var currentY: CGFloat = 0
+        return ZStack(alignment: .topLeading) {
+            ForEach(items) { item in
+                content(item)
+                    .alignmentGuide(.leading) { d in
+                        if (currentX + d.width) > geo.size.width {
+                            currentX = 0
+                            currentY += d.height + 6
+                        }
+                        let result = currentX
+                        currentX += d.width + 6
+                        return result
+                    }
+                    .alignmentGuide(.top) { _ in
+                        let result = currentY
+                        return result
+                    }
+            }
+        }
+        .background(HeightReader(height: $totalHeight))
+    }
+}
+
+fileprivate struct HeightReader: View {
+    @Binding var height: CGFloat
+    var body: some View {
+        GeometryReader { geo in
+            Color.clear
+                .preference(key: HeightPreferenceKey.self, value: geo.size.height)
+        }
+        .onPreferenceChange(HeightPreferenceKey.self) { value in
+            if self.height != value { self.height = value }
+        }
+    }
+}
+
+fileprivate struct HeightPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
