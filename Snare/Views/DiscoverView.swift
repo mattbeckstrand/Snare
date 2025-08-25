@@ -88,6 +88,7 @@ struct DiscoverView: View {
             
             // NOTE: Notification permissions are now handled in dedicated onboarding step
         }
+        // Do not auto-open voting after submission; button will reflect new state
         // Listen for listening-history sync events (e.g. triggered from Home tab or background sync)
         .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
             Task {

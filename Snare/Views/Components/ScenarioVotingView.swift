@@ -20,10 +20,11 @@ struct ScenarioVotingView: View {
             VStack(spacing: 0) {
                 // Header
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(scenario.title)
-                        .font(.title2)
-                        .fontWeight(.bold)
-                    
+                    Text(scenario.description)
+                        .font(.title3)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+
                     Text("Vote for up to \(maxVotes) songs that best fit this scenario")
                         .font(.body)
                         .foregroundColor(.secondary)
@@ -260,21 +261,10 @@ struct SubmissionVoteRow: View {
             if isDisabled { onDisabledTap?() } else { onToggle() }
         }) {
             HStack(spacing: 12) {
-                // Album artwork
-                AsyncImage(url: submission.song.artworkURL) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color(.systemGray5))
-                        .overlay(
-                            Image(systemName: "music.note")
-                                .foregroundColor(.gray)
-                        )
-                }
-                .frame(width: 50, height: 50)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                // Album artwork (match RecentPlays rendering)
+                MusicArtworkView(song: submission.song)
+                    .frame(width: 50, height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
                 
                 // Song info
                 VStack(alignment: .leading, spacing: 4) {

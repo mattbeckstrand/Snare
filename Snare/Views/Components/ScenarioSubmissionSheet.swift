@@ -16,6 +16,7 @@ struct ScenarioSubmissionSheet: View {
     @State private var searchResults: [Song] = []
     @State private var isSearching = false
     private let supabaseService = SupabaseService.shared
+    @FocusState private var isSearchFieldFocused: Bool
     
     var body: some View {
         NavigationView {
@@ -23,15 +24,42 @@ struct ScenarioSubmissionSheet: View {
                 // Debug header
                 Text("")
                     .onAppear {
-                        print("[Scenario][SubmissionSheet] Opened for scenario=\(scenario.id) title='\(scenario.title)'")
+                        print("[Scenario][SubmissionSheet] Opened for scenario=\(scenario.id)")
                     }
-                // Single List that scrolls the scenario header away and pins the search bar
+                // Discover-like search bar outside the List to preserve focus
+                HStack(spacing: 12) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundColor(.gray)
+                    TextField("Search songs…", text: $searchText)
+                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                        .focused($isSearchFieldFocused)
+                        .onChange(of: searchText) { newValue in
+                            if newValue.isEmpty {
+                                searchResults = []
+                                isSearching = false
+                            } else {
+                                searchSongs(query: newValue)
+                            }
+                        }
+                    if !searchText.isEmpty {
+                        Button(action: {
+                            searchText = ""
+                            searchResults = []
+                            isSearching = false
+                        }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.gray)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+
+                // List content below
                 List {
                     // Scenario header row (scrolls away)
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(scenario.title)
-                            .font(.title2)
-                            .fontWeight(.bold)
                         Text(scenario.description)
                             .font(.body)
                             .foregroundColor(.secondary)
@@ -41,52 +69,40 @@ struct ScenarioSubmissionSheet: View {
                         }
                     }
                     .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 8, trailing: 20))
-                    
-                    // Search header (pins) + results/recent
-                    Section(
-                        header:
-                            HStack {
-                                Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                                TextField("Search songs…", text: $searchText)
-                                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                                    .onChange(of: searchText) { newValue in
-                                        searchSongs(query: newValue)
-                                    }
-                            }
-                            .padding(.vertical, 6)
-                    ) {
-                        if isSearching {
-                            HStack { Spacer(); ProgressView("Searching…"); Spacer() }
-                        } else if !searchText.isEmpty {
-                            ForEach(searchResults, id: \.id) { song in
-                                SongSearchRow(song: song) { selectedSong = song }
-                            }
+                    if isSearching {
+                        HStack { Spacer(); ProgressView("Searching…"); Spacer() }
+                    } else if !searchText.isEmpty {
+                        ForEach(searchResults, id: \.id) { song in
+                            SongSearchRow(song: song) { selectedSong = song }
+                        }
+                    } else {
+                        if isLoadingRecent {
+                            HStack { Spacer(); ProgressView("Loading recent…"); Spacer() }
+                        } else if recentHistory.isEmpty {
+                            Text("No recent songs").foregroundColor(.secondary)
                         } else {
-                            if isLoadingRecent {
-                                HStack { Spacer(); ProgressView("Loading recent…"); Spacer() }
-                            } else if recentHistory.isEmpty {
-                                Text("No recent songs").foregroundColor(.secondary)
-                            } else {
-                                ForEach(recentHistory) { entry in
-                                    if let song = entry.song {
-                                        SongRow(
-                                            song: song,
-                                            timestamp: entry.timestamp,
-                                            source: nil,
-                                            isSelected: selectedSong?.id == song.id,
-                                            onAlbumArtTapped: { selectedSong = song },
-                                            onRowTapped: { selectedSong = song },
-                                            onLongPress: nil
-                                        )
-                                        .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
-                                    }
+                            ForEach(recentHistory) { entry in
+                                if let song = entry.song {
+                                    SongRow(
+                                        song: song,
+                                        timestamp: entry.timestamp,
+                                        source: nil,
+                                        isSelected: selectedSong?.id == song.id,
+                                        onAlbumArtTapped: { selectedSong = song },
+                                        onRowTapped: { selectedSong = song },
+                                        onLongPress: nil
+                                    )
+                                    .listRowInsets(EdgeInsets(top: 6, leading: 12, bottom: 6, trailing: 12))
                                 }
                             }
                         }
                     }
                 }
                 .listStyle(PlainListStyle())
-                .onAppear(perform: loadRecentIfNeeded)
+                .scrollDismissesKeyboard(.never)
+                .onAppear {
+                    loadRecentIfNeeded()
+                }
                 
                 // Submit button fixed at bottom
                 VStack {
@@ -288,21 +304,10 @@ struct SelectedSongCard: View {
     
     var body: some View {
         HStack(spacing: 12) {
-            // Album artwork
-            AsyncImage(url: song.artworkURL) { image in
-                image
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color(.systemGray5))
-                    .overlay(
-                        Image(systemName: "music.note")
-                            .foregroundColor(.gray)
-                    )
-            }
-            .frame(width: 60, height: 60)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            // Album artwork (consistent with app-wide rendering)
+            MusicArtworkView(song: song)
+                .frame(width: 60, height: 60)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
             
             // Song info
             VStack(alignment: .leading, spacing: 4) {

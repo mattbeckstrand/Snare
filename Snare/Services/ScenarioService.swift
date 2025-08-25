@@ -16,6 +16,8 @@ class ScenarioService: ObservableObject {
     @Published var scenarioTimeline: [ScenarioWithStats] = []
     @Published var isLoading = false
     @Published var error: Error?
+    // Signal that a submission just occurred so UI can present voting once
+    @Published var justSubmittedScenarioId: UUID?
     
     private init() {
         self.client = SupabaseClient(
@@ -155,6 +157,25 @@ class ScenarioService: ObservableObject {
         let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
         print("[ScenarioService] Canonical song ID: \(canonicalSongId)")
         
+        // Prevent duplicate submission by same user for scenario
+        do {
+            struct IdOnly: Decodable { let id: UUID }
+            let existing: [IdOnly] = try await client.database
+                .from("scenario_submissions")
+                .select("id")
+                .eq("scenario_id", value: scenarioId.uuidString)
+                .eq("user_id", value: userId.lowercased())
+                .limit(1)
+                .execute()
+                .value
+            if !existing.isEmpty {
+                print("[ScenarioService] Duplicate submission attempt blocked for user \(userId) scenario \(scenarioId)")
+                throw ScenarioError.alreadySubmitted
+            }
+        } catch {
+            // If this check fails for transient reasons, continue; DB will still enforce RLS/constraints if present
+        }
+
         // Create submission
         let submissionId = UUID().uuidString
         let submission = ScenarioSubmissionInsert(
@@ -180,7 +201,17 @@ class ScenarioService: ObservableObject {
         
         // Refresh current scenario stats
         print("[ScenarioService] Refreshing scenario stats...")
-        _ = try await fetchTodaysScenario()
+        let updated = try await fetchTodaysScenario()
+        // Also update the timeline entry to reflect new state immediately
+        await MainActor.run {
+            if let updated = updated {
+                self.scenarioTimeline = self.scenarioTimeline.map { item in
+                    item.scenario.id == updated.scenario.id ? updated : item
+                }
+            }
+            // Emit one-time signal so UI can prompt vote once
+            self.justSubmittedScenarioId = scenarioId
+        }
         print("[ScenarioService] Song submission completed successfully")
     }
 

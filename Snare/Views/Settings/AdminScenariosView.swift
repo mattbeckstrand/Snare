@@ -25,8 +25,7 @@ struct AdminScenariosView: View {
                     Text("Create Scenario")
                         .font(.headline)
                     
-                    TextField("Title", text: $title)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
+                    // Title removed – description only
                     
                     TextEditor(text: $description)
                         .frame(height: 100)
@@ -52,10 +51,10 @@ struct AdminScenariosView: View {
                         }
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                        .background(RoundedRectangle(cornerRadius: 12).fill((!title.isEmpty && !description.isEmpty && !isCreating) ? Color.blue : Color.gray))
+                        .background(RoundedRectangle(cornerRadius: 12).fill((!description.isEmpty && !isCreating) ? Color.blue : Color.gray))
                         .foregroundColor(.white)
                     }
-                    .disabled(title.isEmpty || description.isEmpty || isCreating)
+                    .disabled(description.isEmpty || isCreating)
                 }
                 .padding()
                 .background(RoundedRectangle(cornerRadius: 16).fill(Color(.secondarySystemBackground)))
@@ -128,13 +127,12 @@ struct AdminScenariosView: View {
     }
     
     private func createScenario() {
-        guard !title.isEmpty && !description.isEmpty else { return }
+        guard !description.isEmpty else { return }
         isCreating = true
         Task {
             do {
-                try await scenarioService.createScenario(title: title, description: description, duration: durationHours * 3600)
+                try await scenarioService.createScenario(title: String(description.prefix(60)), description: description, duration: durationHours * 3600)
                 await MainActor.run {
-                    title = ""
                     description = ""
                     isCreating = false
                 }
@@ -175,7 +173,7 @@ private struct ScenarioAdminRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(scenario.title)
+                Text("Scenario")
                     .font(.body.weight(.semibold))
                 Spacer()
                 if Date() < scenario.expiresAt { Text("Active").font(.caption).foregroundColor(.green) }

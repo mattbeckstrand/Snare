@@ -139,7 +139,7 @@ struct ScenarioResultsView: View {
     }
     
     private func loadResults() {
-        print("[ScenarioResults] Loading results for scenario: \(scenario.title)")
+        print("[ScenarioResults] Loading results for scenario id: \(scenario.id)")
         isLoading = true
         errorMessage = nil
         
@@ -235,8 +235,8 @@ struct HeroHeader: View {
     
     var body: some View {
         VStack(spacing: 16) {
-            // Title
-            Text(scenario.title)
+            // Description only (no title)
+            Text(scenario.description)
                 .appTextStyle(.title)
                 .foregroundColor(.primary)
                 .multilineTextAlignment(.center)

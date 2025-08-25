@@ -28,16 +28,6 @@ struct ScenarioCard: View {
                     }
                 }
 
-                Text(scenarioWithStats.scenario.title)
-                    .appTextStyle(.headline)
-                    .fontWeight(.semibold)
-                    .foregroundColor(.primary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .onAppear {
-                        print("[Scenario][ScenarioCard] Appeared with id=\(scenarioWithStats.scenario.id) title='\(scenarioWithStats.scenario.title)' expired=\(scenarioWithStats.isExpired) submissionCount=\(scenarioWithStats.submissionCount) timeRemaining=\(Int(scenarioWithStats.timeRemaining))s")
-                    }
-
                 Text(scenarioWithStats.scenario.description)
                     .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
@@ -79,6 +69,7 @@ struct ScenarioCard: View {
             await loadRecentSubmitters()
             print("[Scenario][ScenarioCard] loadRecentSubmitters finished. recentSubmitters=\(recentSubmitters.count)")
         }
+        // Do not auto-open voting; UI updates just flip CTA
     }
 
     private func loadRecentSubmitters() async {
