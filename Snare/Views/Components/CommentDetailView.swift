@@ -474,7 +474,6 @@ struct CommentDetailView: View {
                     externalFocus: $isInputFocused
                 )
                 .focused($isInputFocused)
-                .lineLimit(1...5)
                 
                 if !newReply.isEmpty {
                     Button("Post") {

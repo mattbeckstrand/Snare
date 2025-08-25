@@ -57,11 +57,11 @@ struct MentionTextField: View {
         VStack(alignment: .leading, spacing: 0) {
             // Text field with song-tag button
             HStack(spacing: 8) {
-                ZStack(alignment: .leading) {
+                ZStack(alignment: .topLeading) {
                     // Invisible editor layer for input
                     TextField(placeholder, text: $text, axis: axis)
                         .focused($isTextFieldFocused)
-                        .opacity(0.01) // hide raw markup while keeping caret/input
+                        .opacity(0.05) // Slightly more visible for cursor, but still mostly hidden
                         .onChange(of: text) { newValue in
                             handleTextChange(newValue)
                         }
@@ -69,11 +69,14 @@ struct MentionTextField: View {
                             hideSuggestions()
                             onSubmit?()
                         }
+                        .frame(minHeight: 20) // Ensure minimum height for cursor visibility
+                    
                     // Visible formatted overlay (mentions + song tags as blue text)
                     Group {
                         if text.isEmpty {
                             Text(placeholder)
                                 .foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         } else {
                             SimpleMentionText(
                                 text: text,
@@ -82,6 +85,7 @@ struct MentionTextField: View {
                                 onSongTapped: nil
                             )
                             .allowsHitTesting(false)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }

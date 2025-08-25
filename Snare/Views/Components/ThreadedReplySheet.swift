@@ -138,7 +138,6 @@ struct ThreadedReplySheet: View {
                 axis: .vertical
             )
             .focused($isComposerFocused)
-            .lineLimit(2...10)
         }
     }
     

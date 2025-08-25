@@ -771,7 +771,6 @@ struct ReviewDetailView: View {
                     externalFocus: $isInputFocused
                 )
                 .focused($isInputFocused)
-                .lineLimit(1...5)
                 
                 if !newComment.isEmpty {
                     Button(action: {

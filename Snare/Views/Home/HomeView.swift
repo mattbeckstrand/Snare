@@ -6,7 +6,8 @@ import UIKit
 #endif
 
 struct HomeView: View {
-    @StateObject private var viewModel = HomeViewModelFactory.create()
+    // Use lazy initialization to prevent blocking UI thread during view creation
+    @State private var viewModel: HomeViewModel?
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var deepLinkService: DeepLinkService
     @State private var scrollOffset: CGFloat = 0
@@ -16,13 +17,36 @@ struct HomeView: View {
     @State private var selectedSongForPreview: Song? = nil
     @State private var showSongReviews = false
     @State private var startingSong: Song? = nil
-    @StateObject private var followingMusicVM = FollowingMusicViewModel()
+    @State private var followingMusicVM: FollowingMusicViewModel?
+    // Keep cache manager as StateObject since it's a singleton and needs immediate access
     @StateObject private var homeViewCache = HomeViewCacheManager.shared
-
+    // Keep new music service as StateObject since it's a singleton with cached data
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     
     // Ad====d a state to trigger following list refresh when new music indicators change
     @State private var shouldRefreshFollowing = false
+    
+    // Helper to safely access viewModel with lazy initialization
+    private func getViewModel() -> HomeViewModel {
+        if let vm = viewModel {
+            return vm
+        } else {
+            let vm = HomeViewModelFactory.create()
+            self.viewModel = vm
+            return vm
+        }
+    }
+    
+    // Helper to safely access followingMusicVM with lazy initialization
+    private func getFollowingMusicVM() -> FollowingMusicViewModel {
+        if let vm = followingMusicVM {
+            return vm
+        } else {
+            let vm = FollowingMusicViewModel()
+            self.followingMusicVM = vm
+            return vm
+        }
+    }
 
     
     @State private var selectedReviewItem: FeedItem? = nil
@@ -90,7 +114,7 @@ struct HomeView: View {
                         Spacer()
 HStack(alignment: .bottom, spacing: 8) {
                             // Tutorial hint appears to the left of the button when needed
-                            if viewModel.tutorialPhase == .plusIntro {
+                            if getViewModel().tutorialPhase == .plusIntro {
                                 HStack(spacing: 8) {
                                     VStack {
                                         HStack {
@@ -99,7 +123,7 @@ HStack(alignment: .bottom, spacing: 8) {
                                                 .multilineTextAlignment(.center)
                                             
                                             Button(action: {
-                                                viewModel.dismissFirstReviewPrompt()
+                                                getViewModel().dismissFirstReviewPrompt()
                                             }) {
                                                 Image(systemName: "xmark")
                                                     .font(.system(size: 14, weight: .semibold))
@@ -124,8 +148,8 @@ HStack(alignment: .bottom, spacing: 8) {
                             
                             // The plus button (stays in original position)
                             FrostedCircleButton(systemName: "plus") {
-                                if viewModel.tutorialPhase == .plusIntro {
-                                    viewModel.advanceTutorial() // later moves to songIntro
+                                if getViewModel().tutorialPhase == .plusIntro {
+                                    getViewModel().advanceTutorial() // later moves to songIntro
                                 }
                                 showSongSelectionForReview = true
                             }
@@ -139,7 +163,7 @@ HStack(alignment: .bottom, spacing: 8) {
                 if showRefreshError {
                     VStack {
                         Spacer()
-                        Text(viewModel.homeFeedError ?? "An unknown error occurred.")
+                        Text(getViewModel().homeFeedError ?? "An unknown error occurred.")
                             .foregroundColor(.white)
                             .padding()
                             .background(Color.black.opacity(0.7))
@@ -152,44 +176,51 @@ HStack(alignment: .bottom, spacing: 8) {
             }
             .coordinateSpace(name: "homeOverlay")
             .navigationBarHidden(true)
-            .onChange(of: viewModel.homeFeedError) { error in
+            .onChange(of: getViewModel().homeFeedError) { error in
                 if error != nil {
                     showRefreshError = true
                     // Automatically hide after a few seconds
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                         showRefreshError = false
-                        viewModel.homeFeedError = nil // Clear the error
+                        getViewModel().homeFeedError = nil // Clear the error
                     }
                 }
             }
             .onAppear {
-                // Load cached data immediately for instant display - NO AUTOMATIC SYNC
-                Task {
-                    // Phase 1: Load cached data immediately for instant display
-                    let feedData = await homeViewCache.getFollowingActivity(forceRefresh: false)
-                    let followingUsers = await homeViewCache.getFollowingUsers()
-                    let _ = await homeViewCache.getRecentlyPlayed()
-                    
-                    // Phase 2: Only update indicators, no sync
+                // Initialize viewModel lazily on first access
+                let vm = getViewModel()
+                
+                // Load persisted feed preference per-user immediately (synchronous, fast)
+                if let userId = authViewModel.user?.id {
+                    let key = "home_feed_selection_\(userId)"
+                    if let stored = UserDefaults.standard.object(forKey: key) as? Int {
+                        self.selectedFeedSegment = stored
+                    } else {
+                        self.selectedFeedSegment = 1
+                        UserDefaults.standard.set(1, forKey: key)
+                    }
+                }
+                
+                // All data loading happens in background to avoid blocking UI
+                Task.detached(priority: .userInitiated) {
+                    // Phase 1: Load cached data in parallel (preserving existing caching behavior)
                     await withTaskGroup(of: Void.self) { group in
-                        // Update new music indicators
                         group.addTask {
+                            let _ = await homeViewCache.getFollowingActivity(forceRefresh: false)
+                        }
+                        group.addTask {
+                            let _ = await homeViewCache.getFollowingUsers()
+                        }
+                        group.addTask {
+                            let _ = await homeViewCache.getRecentlyPlayed()
+                        }
+                        group.addTask {
+                            // Update new music indicators (preserving existing functionality)
                             await NewMusicIndicatorService.shared.quickUpdateIndicators()
                         }
-                    }
-                    // Ensure For You feed is preloaded in background once
-                    Task.detached {
-                        await viewModel.fetchForYouActivityOptimized()
-                    }
-                    
-                    // Load persisted feed preference per-user (default to For You if none)
-                    if let userId = authViewModel.user?.id {
-                        let key = "home_feed_selection_\(userId)"
-                        if let stored = UserDefaults.standard.object(forKey: key) as? Int {
-                            self.selectedFeedSegment = stored
-                        } else {
-                            self.selectedFeedSegment = 1
-                            UserDefaults.standard.set(1, forKey: key)
+                        group.addTask {
+                            // Preload For You feed in background (preserving existing preloading)
+                            await vm.fetchForYouActivityOptimized()
                         }
                     }
                 }
@@ -200,8 +231,9 @@ HStack(alignment: .bottom, spacing: 8) {
                     let key = "home_feed_selection_\(userId)"
                     UserDefaults.standard.set(newVal, forKey: key)
                 }
-                if newVal == 1 && viewModel.forYouActivity.isEmpty && !viewModel.isForYouLoading {
-                    Task { await viewModel.fetchForYouActivityOptimized() }
+                let vm = getViewModel()
+                if newVal == 1 && vm.forYouActivity.isEmpty && !vm.isForYouLoading {
+                    Task { await vm.fetchForYouActivityOptimized() }
                 }
             }
             .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
@@ -423,7 +455,10 @@ HStack(alignment: .bottom, spacing: 8) {
             }
         }
         // Full-screen cover for the swipeable Recent Plays "story" experience
-        .fullScreenCover(item: $followingMusicVM.selectedUser) { profile in
+        .fullScreenCover(item: Binding(
+            get: { getFollowingMusicVM().selectedUser },
+            set: { getFollowingMusicVM().selectedUser = $0 }
+        )) { profile in
             RecentPlaysStoryView(initialProfile: profile, followingUsers: homeViewCache.cachedFollowingUsers)
                 .environmentObject(authViewModel)
                 // Prevent accidental pull-down dismissal while swiping horizontally
@@ -437,7 +472,7 @@ HStack(alignment: .bottom, spacing: 8) {
                     onSuccess: {
                         // Refresh the home view after review is added
                         Task {
-                            await viewModel.refresh(force: true)
+                            await getViewModel().refresh(force: true)
                         }
                     }
                 )
@@ -448,17 +483,17 @@ HStack(alignment: .bottom, spacing: 8) {
                 if toShare.type == "song", let song = toShare.song {
                     ShareDiscoverySheet(song: song) {
                         showDiscoverySheet = false
-                        Task { await viewModel.refresh(force: true) }
+                        Task { await getViewModel().refresh(force: true) }
                     }
                 } else if toShare.type == "album", let album = toShare.album {
                     ShareDiscoverySheet(album: album) {
                         showDiscoverySheet = false
-                        Task { await viewModel.refresh(force: true) }
+                        Task { await getViewModel().refresh(force: true) }
                     }
                 } else if toShare.type == "artist", let artist = toShare.artist {
                     ShareDiscoverySheet(artist: artist) {
                         showDiscoverySheet = false
-                        Task { await viewModel.refresh(force: true) }
+                        Task { await getViewModel().refresh(force: true) }
                     }
                 }
             }
@@ -540,27 +575,24 @@ HStack(alignment: .bottom, spacing: 8) {
                             LazyHStack(spacing: 16) {
                                 ForEach(Array(homeViewCache.cachedFollowingUsers.enumerated()), id: \.element.id) { index, user in
                                     Button(action: {
-                                        // ULTRA-FAST: Preload listening history immediately for instant sheet opening
-                                        Task {
-                                            // Preload the user's listening history in background
+                                        // ULTRA-FAST: Preload listening history in background (non-blocking)
+                                        Task.detached(priority: .background) {
                                             if let userId = UUID(uuidString: user.id) {
-                                                Task.detached {
-                                                    try? await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
-                                                }
+                                                try? await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
                                             }
                                         }
                                         
-                                        // If tapping our own profile, trigger a force resync first
+                                        // If tapping our own profile, trigger a force resync in background
                                         if let currentUserId = authViewModel.user?.id, currentUserId == user.id {
-                                            Task {
+                                            Task.detached(priority: .background) {
                                                 await ProfileViewModel.shared.forceRefreshAll()
                                             }
                                         }
                                         
                                         // ULTRA-FAST: Use cached following users for instant sheet opening
                                         Task {
-                                            // Use existing cached data for immediate response
-                                            await followingMusicVM.selectUser(user)
+                                            let followingVM = getFollowingMusicVM()
+                                            await followingVM.selectUser(user)
                                         }
                                     }) {
                                             VStack(spacing: 4) {
@@ -588,31 +620,31 @@ HStack(alignment: .bottom, spacing: 8) {
                         }
                     }
                     .onAppear {
-                        // ULTRA-FAST: Preload listening history for first 3 users for instant sheet opening
-                        Task.detached {
+                        // ULTRA-FAST: Preload listening history for first 3 users in background (non-blocking)
+                        Task.detached(priority: .background) {
                             // Capture the users on the main actor before moving to background
                             let usersToPreload = await MainActor.run {
                                 return Array(homeViewCache.cachedFollowingUsers.prefix(3))
                             }
                             
+                            // Preload in background without blocking UI
                             for user in usersToPreload {
                                 if let userId = UUID(uuidString: user.id) {
                                     try? await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
                                 }
                             }
                         }
-                        
                     }
                 
                 // Posting indicator (like Instagram)
-                if viewModel.isPostingContent {
+                if getViewModel().isPostingContent {
                     VStack {
                         HStack(spacing: 12) {
                             ProgressView()
                                 .progressViewStyle(CircularProgressViewStyle(tint: .blue))
                                 .scaleEffect(0.8)
                             
-                            Text(viewModel.isPostingReview ? "Posting your review..." : "Sharing your discovery...")
+                            Text(getViewModel().isPostingReview ? "Posting your review..." : "Sharing your discovery...")
                                 .appTextStyle(.body)
                                 .foregroundColor(.blue)
                             
@@ -643,19 +675,19 @@ HStack(alignment: .bottom, spacing: 8) {
                             LazyVStack(spacing: 4) {
                                 ForEach(Array(homeViewCache.cachedFollowingActivity.enumerated()), id: \.element.id) { index, activity in
                                     followingActivityRow(for: activity)
-                                        .onAppear { viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity) }
+                                        .onAppear { getViewModel().loadMoreFollowingActivityIfNeeded(currentItem: activity) }
                                     // Show tutorial overlays after first review based on phase
                                     if index == 0 {
-                                        if viewModel.tutorialPhase == .feedIntro {
-                                            FeedIntroOverlay { viewModel.advanceTutorial() }
+                                        if getViewModel().tutorialPhase == .feedIntro {
+                                            FeedIntroOverlay { getViewModel().advanceTutorial() }
                                                 .padding(.vertical, 8)
-                                        } else if viewModel.tutorialPhase == .carouselIntro {
-                                            CarouselIntroOverlay { viewModel.advanceTutorial() }
+                                        } else if getViewModel().tutorialPhase == .carouselIntro {
+                                            CarouselIntroOverlay { getViewModel().advanceTutorial() }
                                                 .padding(.vertical, 8)
                                         }
                                     }
                                 }
-                                if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
+                                if getViewModel().displayedFollowingActivity.count < getViewModel().followingActivity.count {
                                     ProgressView().padding()
                                 }
                             }
@@ -673,15 +705,15 @@ HStack(alignment: .bottom, spacing: 8) {
                                 Spacer()
                             }
                         } else {
-                            if viewModel.tutorialPhase == .feedIntro {
+                            if getViewModel().tutorialPhase == .feedIntro {
                                 VStack(spacing: 16) {
                                     Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
-                                    FeedIntroOverlay { viewModel.advanceTutorial() }.padding(.horizontal, 4)
+                                    FeedIntroOverlay { getViewModel().advanceTutorial() }.padding(.horizontal, 4)
                                 }
-                            } else if viewModel.tutorialPhase == .carouselIntro {
+                            } else if getViewModel().tutorialPhase == .carouselIntro {
                                 VStack(spacing: 16) {
                                     Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
-                                    CarouselIntroOverlay { viewModel.advanceTutorial() }.padding(.horizontal, 4)
+                                    CarouselIntroOverlay { getViewModel().advanceTutorial() }.padding(.horizontal, 4)
                                 }
                             } else {
                                 Text("No activity yet. Follow some people to see what they're listening to!")
@@ -690,23 +722,23 @@ HStack(alignment: .bottom, spacing: 8) {
                         }
                     } else {
                         // FOR YOU FEED (global posts excluding reposts)
-                        if !viewModel.displayedForYouActivity.isEmpty {
+                        if !getViewModel().displayedForYouActivity.isEmpty {
                             LazyVStack(spacing: 4) {
-                                ForEach(Array(viewModel.displayedForYouActivity.enumerated()), id: \.element.id) { _, activity in
+                                ForEach(Array(getViewModel().displayedForYouActivity.enumerated()), id: \.element.id) { _, activity in
                                     followingActivityRow(for: activity)
-                                        .onAppear { viewModel.loadMoreForYouActivityIfNeeded(currentItem: activity) }
+                                        .onAppear { getViewModel().loadMoreForYouActivityIfNeeded(currentItem: activity) }
                                 }
-                                if viewModel.displayedForYouActivity.count < viewModel.forYouActivity.count {
+                                if getViewModel().displayedForYouActivity.count < getViewModel().forYouActivity.count {
                                     ProgressView().padding()
                                 }
                             }
                             .padding(.horizontal, 12)
-                        } else if viewModel.isForYouLoading {
+                        } else if getViewModel().isForYouLoading {
                             VStack(spacing: 8) {
                                 ForEach(0..<3) { _ in feedCardSkeleton }
                                 Spacer()
                             }
-                        } else if let err = viewModel.forYouFeedError {
+                        } else if let err = getViewModel().forYouFeedError {
                             HStack(spacing: 8) {
                                 Image(systemName: "wifi.exclamationmark").foregroundColor(.orange)
                                 Text(err).appTextStyle(.secondary).foregroundColor(.orange)
@@ -893,7 +925,7 @@ HStack(alignment: .bottom, spacing: 8) {
                 // If deletion fails, refresh to restore the item
                 await MainActor.run {
                     Task {
-                        await viewModel.refresh(force: true)
+                        await getViewModel().refresh(force: true)
                     }
                 }
             }
@@ -928,7 +960,7 @@ HStack(alignment: .bottom, spacing: 8) {
                 // If deletion fails, refresh to restore the item
                 await MainActor.run {
                     Task {
-                        await viewModel.refresh(force: true)
+                        await getViewModel().refresh(force: true)
                     }
                 }
             }
@@ -986,7 +1018,7 @@ HStack(alignment: .bottom, spacing: 8) {
     
     @ViewBuilder
     private func destinationViewForReview(review: UserFavorite, profile: Profile) -> some View {
-        let isOwner = viewModel.currentUserID?.uuidString == review.userId
+        let isOwner = getViewModel().currentUserID?.uuidString == review.userId
         
         switch review.itemType {
         case "song":
@@ -998,7 +1030,7 @@ HStack(alignment: .bottom, spacing: 8) {
                     onDelete: { /* Handle deletion */ },
                     onUpdate: {
                         Task {
-                            await viewModel.loadAllData()
+                            await getViewModel().loadAllData()
                         }
                     }
                 )
@@ -1015,7 +1047,7 @@ HStack(alignment: .bottom, spacing: 8) {
                     onDelete: { /* Handle deletion */ },
                     onUpdate: {
                         Task {
-                            await viewModel.loadAllData()
+                            await getViewModel().loadAllData()
                         }
                     }
                 )
@@ -1031,7 +1063,7 @@ HStack(alignment: .bottom, spacing: 8) {
                     onDelete: { /* Handle deletion */ },
                     onUpdate: {
                         Task {
-                            await viewModel.loadAllData()
+                            await getViewModel().loadAllData()
                         }
                     }
                 )
