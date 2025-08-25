@@ -44,26 +44,35 @@ class HomeViewCacheManager: ObservableObject {
         // Load cached data immediately
         loadCachedData()
         
-        // Force refresh of following users cache on app start to ensure correct ordering
-        Task {
-            // Wait for auth service to be ready with multiple retries
-            var retryCount = 0
-            let maxRetries = 5
-            
-            while retryCount < maxRetries {
-                if authService.session?.user.id != nil {
-                    break
-                }
-                try? await Task.sleep(nanoseconds: 2_000_000_000) // 2 seconds
-                retryCount += 1
-            }
-            
-            // Force refresh regardless of auth service status
-            await self.loadAndSortFollowingUsers(forceRefresh: true)
-        }
-        
         // Set up periodic cache cleanup
         setupPeriodicCacheCleanup()
+        
+        // Set up reactive auth monitoring (non-blocking)
+        setupAuthMonitoring()
+    }
+    
+    /// Set up reactive auth monitoring instead of blocking wait loop
+    private func setupAuthMonitoring() {
+        Task.detached(priority: .background) {
+            // Monitor auth state changes without blocking initialization
+            var hasInitialRefresh = false
+            
+            while !hasInitialRefresh {
+                // Check if auth is ready (non-blocking check)
+                let authReady = await MainActor.run {
+                    self.authService.session?.user.id != nil
+                }
+                
+                if authReady {
+                    // Perform initial refresh when auth becomes available
+                    await self.loadAndSortFollowingUsers(forceRefresh: true)
+                    hasInitialRefresh = true
+                } else {
+                    // Brief sleep before next check (much shorter than before)
+                    try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
+                }
+            }
+        }
     }
 
     // MARK: - Carousel Visibility Cache

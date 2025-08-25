@@ -236,7 +236,6 @@ struct DiscoveryCommentsSheet: View {
                             axis: .vertical
                         )
                         .focused($isInputFocused)
-                        .lineLimit(1...4)
                     }
                     
                     Button("Post") {

@@ -636,7 +636,6 @@ struct DiscoveryDetailView: View {
                     externalFocus: $isInputFocused
                 )
                 .focused($isInputFocused)
-                .lineLimit(1...4)
                 
                 if !newComment.isEmpty {
                     Button(action: {
