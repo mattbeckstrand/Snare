@@ -7,6 +7,8 @@ struct NotificationView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.presentationMode) private var presentationMode
     @State private var isProcessingAction = false // Prevent race conditions
+    @State private var showScenarioResults = false
+    @State private var selectedScenario: Scenario? = nil
     
     var body: some View {
         VStack(spacing: 0) {
@@ -48,6 +50,11 @@ struct NotificationView: View {
             }
         }
         .navigationBarHidden(true)
+        .fullScreenCover(isPresented: $showScenarioResults) {
+            if let scenario = selectedScenario {
+                ScenarioResultsView(scenario: scenario)
+            }
+        }
         .onAppear {
             
             // Reset processing state to handle edge cases
@@ -275,7 +282,7 @@ struct NotificationView: View {
             }
         }
         
-        // Set up navigation using NavigationCoordinator
+        // Set up navigation using NavigationCoordinator or present view directly
         Task {
             let coordinator = NavigationCoordinator.shared
             var request: NavigationRequest?
@@ -364,6 +371,40 @@ struct NotificationView: View {
                 
 
                 
+            case .scenarioResults:
+                // Fetch scenario and present results directly
+                guard let contentId = notification.contentId else {
+                    await MainActor.run { isProcessingAction = false }
+                    return
+                }
+                do {
+                    let scenarios: [Scenario] = try await SupabaseService.shared.client
+                        .from("scenarios")
+                        .select()
+                        .eq("id", value: contentId.uuidString)
+                        .limit(1)
+                        .execute()
+                        .value
+                    if let scenario = scenarios.first {
+                        await MainActor.run {
+                            self.selectedScenario = scenario
+                            self.showScenarioResults = true
+                            // Dismiss the notification view to reveal the results if needed
+                            self.dismiss()
+                            // Reset processing after a short delay
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                                self.isProcessingAction = false
+                            }
+                        }
+                        return
+                    } else {
+                        await MainActor.run { self.isProcessingAction = false }
+                        return
+                    }
+                } catch {
+                    await MainActor.run { self.isProcessingAction = false }
+                    return
+                }
             default:
                 await MainActor.run { isProcessingAction = false }
                 return

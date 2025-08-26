@@ -9,14 +9,15 @@ CREATE TABLE scenarios (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
     is_active BOOLEAN DEFAULT true,
+    results_notified_at TIMESTAMP WITH TIME ZONE NULL,
     
     -- Indexes for performance
     CONSTRAINT scenarios_title_check CHECK (char_length(title) > 0),
     CONSTRAINT scenarios_description_check CHECK (char_length(description) > 0)
 );
 
--- Index for finding active scenarios
 CREATE INDEX idx_scenarios_active_expires ON scenarios (is_active, expires_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scenarios_results_notified ON scenarios (is_active, expires_at DESC, results_notified_at);
 
 -- 2. Scenario submissions table - user song submissions
 CREATE TABLE scenario_submissions (
