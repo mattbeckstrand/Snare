@@ -554,6 +554,12 @@ HStack(alignment: .bottom, spacing: 8) {
                                              showNewMusicIndicator: newMusicService.hasNewMusic(for: user.id),
                                              userId: user.id
                                          )
+                                                .onAppear {
+                                                    #if DEBUG
+                                                    if index == 0 { print("PERF Avatar carousel draw start") }
+                                                    if index == 7 { print("PERF Avatar carousel draw end (first 8)") }
+                                                    #endif
+                                                }
                                                 Text(user.display_name ?? user.username ?? "Unknown")
                                                     .font(.caption)
                                                     .lineLimit(1)
@@ -572,6 +578,10 @@ HStack(alignment: .bottom, spacing: 8) {
                         }
                     }
                     .onAppear {
+                        // Prefetch top avatars early (flagged)
+                        if PerformanceFeatures.enableAvatarPrefetch {
+                            AvatarPrefetcher.shared.prefetchFirst(users: homeViewCache.cachedFollowingUsers, count: 8)
+                        }
                         // ULTRA-FAST: Preload listening history for first 3 users in background (non-blocking)
                         Task.detached(priority: .background) {
                             // Capture the users on the main actor before moving to background
@@ -586,6 +596,10 @@ HStack(alignment: .bottom, spacing: 8) {
                                 }
                             }
                         }
+                    }
+                    .onDisappear {
+                        // Cancel any remaining avatar prefetches when leaving
+                        AvatarPrefetcher.shared.cancelAll()
                     }
                 
                 // Posting indicator (like Instagram)
