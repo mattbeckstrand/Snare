@@ -28,6 +28,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         case carouselIntro
         case plusIntro
         case songIntro
+        case switchToForYouIntro
     }
     @Published var tutorialPhase: TutorialPhase = .none
     @Published var isPostingReview = false // NEW: Track when a review is being posted
@@ -413,6 +414,12 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
                 self.showFirstReviewPrompt = !firstReviewDone
                 self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
+                if self.showFirstReviewPrompt {
+                    NotificationCenter.default.post(name: NSNotification.Name("TutorialPhaseChanged"), object: TutorialPhase.feedIntro)
+                    #if DEBUG
+                    print("[Tutorial] Initial activation -> feedIntro (preloadCriticalData)")
+                    #endif
+                }
 
             }
             
@@ -462,6 +469,12 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             await MainActor.run {
                 self.showFirstReviewPrompt = !finalDecision
                 self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
+                if self.showFirstReviewPrompt {
+                    NotificationCenter.default.post(name: NSNotification.Name("TutorialPhaseChanged"), object: TutorialPhase.feedIntro)
+                    #if DEBUG
+                    print("[Tutorial] Activation -> feedIntro (db source)")
+                    #endif
+                }
             }
             
         } catch {
@@ -469,6 +482,12 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             await MainActor.run {
                 self.showFirstReviewPrompt = !userDefaultsValue
                 self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
+                if self.showFirstReviewPrompt {
+                    NotificationCenter.default.post(name: NSNotification.Name("TutorialPhaseChanged"), object: TutorialPhase.feedIntro)
+                    #if DEBUG
+                    print("[Tutorial] Activation -> feedIntro (fallback)")
+                    #endif
+                }
             }
         }
     }

@@ -40,6 +40,9 @@ struct HomeView: View {
         }
     }
     
+    // Force UI updates when tutorial phase changes
+    @State private var tutorialPhaseObserver: HomeViewModel.TutorialPhase = .none
+    
     // Helper to safely access followingMusicVM with lazy initialization
     private func getFollowingMusicVM() -> FollowingMusicViewModel {
         if let vm = followingMusicVM {
@@ -122,30 +125,28 @@ struct HomeView: View {
                         Spacer()
 HStack(alignment: .bottom, spacing: 8) {
                             // Tutorial hint appears to the left of the button when needed
-                            if getViewModel().tutorialPhase == .plusIntro {
+                            if getViewModel().tutorialPhase == .plusIntro || tutorialPhaseObserver == .plusIntro {
                                 HStack(spacing: 8) {
-                                    VStack {
-                                        HStack {
+                                    Button(action: {
+                                        print("[Tutorial] Continue tapped on plusIntro")
+                                        withAnimation(.easeInOut(duration: 0.15)) {
+                                            getViewModel().advanceTutorial() // move to switchToForYouIntro
+                                        }
+                                    }) {
+                                        HStack(spacing: 10) {
                                             Text("Tap here to write your first review")
                                                 .font(.headline)
                                                 .multilineTextAlignment(.center)
-                                            
-                                            Button(action: {
-                                                getViewModel().dismissFirstReviewPrompt()
-                                            }) {
-                                                Image(systemName: "xmark")
-                                                    .font(.system(size: 14, weight: .semibold))
-                                                    .foregroundColor(.white.opacity(0.8))
-                                            }
+                                            Image(systemName: "arrow.right")
+                                                .font(.system(size: 18, weight: .bold))
                                         }
                                         .padding(12)
                                         .background(Color.blue)
                                         .foregroundColor(.white)
                                         .cornerRadius(10)
                                         .shadow(color: .black.opacity(0.2), radius: 5, x: 0, y: 2)
-                                        .frame(width: 220)
+                                        .frame(width: 260)
                                     }
-
                                     Image(systemName: "arrow.right")
                                         .font(.system(size: 28, weight: .bold))
                                         .foregroundColor(.blue)
@@ -156,8 +157,13 @@ HStack(alignment: .bottom, spacing: 8) {
                             
                             // The plus button (stays in original position)
                             FrostedCircleButton(systemName: "plus") {
-                                if getViewModel().tutorialPhase == .plusIntro {
-                                    getViewModel().advanceTutorial() // later moves to songIntro
+                                let phase = getViewModel().tutorialPhase
+                                print("[Tutorial] Plus tapped. Current phase=\(phase)")
+                                if phase == .plusIntro {
+                                    // Immediately advance to the For You switching step
+                                    withAnimation(.easeInOut(duration: 0.15)) {
+                                        getViewModel().advanceTutorial()
+                                    }
                                 }
                                 showSongSelectionForReview = true
                             }
@@ -180,6 +186,8 @@ HStack(alignment: .bottom, spacing: 8) {
                             .padding(.bottom, 50)
                     }
                 }
+                
+
             }
             }
             .coordinateSpace(name: "homeOverlay")
@@ -200,14 +208,33 @@ HStack(alignment: .bottom, spacing: 8) {
                 
                 // Load persisted feed preference per-user immediately (synchronous, fast)
                 if let userId = authViewModel.user?.id {
-                    let key = "home_feed_selection_\(userId)"
-                    if let stored = UserDefaults.standard.object(forKey: key) as? Int {
-                        self.selectedFeedSegment = stored
+                    // If tutorial is active per-user flag, force Following first
+                    let firstReviewKey = "first_review_completed_\(userId)"
+                    let hasCompleted = UserDefaults.standard.bool(forKey: firstReviewKey)
+                    if !hasCompleted {
+                        self.selectedFeedSegment = 0
+                        print("[HomeView] Tutorial active via defaults. Forcing feed to Following for user=\(userId)")
                     } else {
-                        self.selectedFeedSegment = 1
-                        UserDefaults.standard.set(1, forKey: key)
+                        let key = "home_feed_selection_\(userId)"
+                        if let stored = UserDefaults.standard.object(forKey: key) as? Int {
+                            self.selectedFeedSegment = stored
+                            print("[HomeView] Restored feed selection=\(stored) for user=\(userId)")
+                        } else {
+                            self.selectedFeedSegment = 1
+                            UserDefaults.standard.set(1, forKey: key)
+                            print("[HomeView] No stored feed selection. Defaulting to For You for user=\(userId)")
+                        }
                     }
                 }
+                
+                // During tutorial, ensure we start on Following so the tutorial is visible
+                if vm.tutorialPhase != .none {
+                    print("[Tutorial] Active phase=\(vm.tutorialPhase). Forcing feed to Following for visibility.")
+                    self.selectedFeedSegment = 0
+                }
+                
+                // Initialize tutorial phase observer
+                self.tutorialPhaseObserver = vm.tutorialPhase
                 
                 // All data loading happens in background to avoid blocking UI
                 if !didRunInitialPreload {
@@ -246,10 +273,18 @@ HStack(alignment: .bottom, spacing: 8) {
                 if let userId = authViewModel.user?.id {
                     let key = "home_feed_selection_\(userId)"
                     UserDefaults.standard.set(newVal, forKey: key)
+                    print("[HomeView] Feed selection changed to \(newVal == 0 ? "Following" : "For You") for user=\(userId)")
                 }
                 let vm = getViewModel()
                 if newVal == 1 && vm.forYouActivity.isEmpty && !vm.isForYouLoading {
+                    print("[HomeView] Preloading For You feed on selection.")
                     Task { await vm.fetchForYouActivityOptimized() }
+                }
+                // If we're in the final tutorial step and the user switches to For You, complete tutorial
+                // (This is a backup in case the menu button action didn't trigger)
+                if vm.tutorialPhase == .switchToForYouIntro && newVal == 1 {
+                    print("[Tutorial] Feed switched to For You during final step (backup). Completing tutorial.")
+                    vm.dismissFirstReviewPrompt()
                 }
             }
             .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
@@ -272,6 +307,17 @@ HStack(alignment: .bottom, spacing: 8) {
             }
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("dismissSongSelection"))) { _ in
                 showSongSelectionForReview = false
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("TutorialPhaseChanged"))) { notification in
+                if let newPhase = notification.object as? HomeViewModel.TutorialPhase {
+                    tutorialPhaseObserver = newPhase
+                    print("[HomeView] Tutorial phase observer updated to: \(newPhase)")
+                    // Ensure we remain on Following during any active tutorial phase
+                    if newPhase != .none && selectedFeedSegment != 0 {
+                        print("[Tutorial] Phase=\(newPhase). Forcing feed to Following for visibility.")
+                        selectedFeedSegment = 0
+                    }
+                }
             }
             // Modern navigation handling for profile navigation
             .onChange(of: selectedProfileId) { profileId in
@@ -531,36 +577,108 @@ HStack(alignment: .bottom, spacing: 8) {
             ReviewYourMusicView(viewModel: ProfileViewModel.shared)
                 .environmentObject(authViewModel)
         }
+        .onChange(of: showSongSelectionForReview) { isPresented in
+            if !isPresented {
+                let phase = getViewModel().tutorialPhase
+                print("[Tutorial] Review sheet dismissed. Current phase=\(phase)")
+            }
+        }
     }
     
     private var headerSection: some View {
-        HStack(spacing: 6) {
-            Menu {
-                Button(action: { selectedFeedSegment = 0 }) {
-                    Label("Following", systemImage: "person.2")
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Menu {
+                    Button(action: { 
+                        let vm = getViewModel()
+                        print("[Tutorial] Following button tapped. Current phase: \(vm.tutorialPhase)")
+                        
+                        // Complete tutorial if user taps on menu during final step
+                        if vm.tutorialPhase == .switchToForYouIntro {
+                            print("[Tutorial] User tapped Following in Snare menu during final step. Completing tutorial.")
+                            vm.dismissFirstReviewPrompt()
+                        }
+                        
+                        selectedFeedSegment = 0
+                    }) {
+                        Label("Following", systemImage: "person.2")
+                    }
+                    
+                    Button(action: { 
+                        let vm = getViewModel()
+                        print("[Tutorial] For You button tapped. Current phase: \(vm.tutorialPhase)")
+                        
+                        // Complete tutorial if user taps on menu during final step
+                        if vm.tutorialPhase == .switchToForYouIntro {
+                            print("[Tutorial] User tapped For You in Snare menu during final step. Completing tutorial.")
+                            vm.dismissFirstReviewPrompt()
+                        }
+                        
+                        selectedFeedSegment = 1
+                    }) {
+                        Label("For You", systemImage: "star")
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Text("Snare")
+                            .font(.system(size: 32, weight: .bold, design: .serif))
+                            .foregroundColor(.primary)
+                            .accessibilityLabel("Anthology")
+                        Image(systemName: "chevron.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.primary)
+                            .offset(y: 2)
+                    }
+                    .contentShape(Rectangle())
+                    .simultaneousGesture(TapGesture().onEnded({
+                        // If user taps the label during the final step (even if they don't select an option), dismiss tutorial
+                        let vm = getViewModel()
+                        if vm.tutorialPhase == .switchToForYouIntro {
+                            print("[Tutorial] Snare label tapped (menu opening). Completing tutorial.")
+                            vm.dismissFirstReviewPrompt()
+                        }
+                    }))
                 }
-                
-                Button(action: { selectedFeedSegment = 1 }) {
-                    Label("For You", systemImage: "star")
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Text("Snare")
-                        .font(.system(size: 32, weight: .bold, design: .serif))
-                        .foregroundColor(.primary)
-                        .accessibilityLabel("Anthology")
-                    Image(systemName: "chevron.down")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.primary)
-                        .offset(y: 2)
-                }
-                .contentShape(Rectangle())
+                Spacer()
             }
-            Spacer()
+            .padding(.horizontal, 20)
+            .padding(.top, 0)
+            .background(Color(.systemBackground))
+            
+            // Tutorial hint positioned relative to the Snare logo with dismiss X
+            if (getViewModel().tutorialPhase == .switchToForYouIntro || tutorialPhaseObserver == .switchToForYouIntro) && selectedFeedSegment == 0 {
+                HStack(alignment: .center) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.blue)
+                        Text("Tap on 'Snare' to change between For You and Following")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12)
+                            .background(Color.blue)
+                            .cornerRadius(10)
+                    }
+                    .padding(.leading, 20)
+                    
+                    Button(action: {
+                        print("[Tutorial] Final hint X tapped. Completing tutorial.")
+                        getViewModel().dismissFirstReviewPrompt()
+                    }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundColor(.blue)
+                    }
+                    .padding(.leading, 8)
+                    
+                    Spacer()
+                }
+                .padding(.top, 8)
+                .transition(.opacity)
+                .zIndex(10)
+            }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 0)
-        .background(Color(.systemBackground))
     }
     
     private var content: some View {
@@ -694,11 +812,19 @@ HStack(alignment: .bottom, spacing: 8) {
                                         .onAppear { getViewModel().loadMoreFollowingActivityIfNeeded(currentItem: activity) }
                                     // Show tutorial overlays after first review based on phase
                                     if index == 0 {
-                                        if getViewModel().tutorialPhase == .feedIntro {
-                                            FeedIntroOverlay { getViewModel().advanceTutorial() }
+                                        if getViewModel().tutorialPhase == .feedIntro || tutorialPhaseObserver == .feedIntro {
+                                            FeedIntroOverlay {
+                                                withAnimation(.easeInOut(duration: 0.15)) {
+                                                    getViewModel().advanceTutorial()
+                                                }
+                                            }
                                                 .padding(.vertical, 8)
-                                        } else if getViewModel().tutorialPhase == .carouselIntro {
-                                            CarouselIntroOverlay { getViewModel().advanceTutorial() }
+                                        } else if getViewModel().tutorialPhase == .carouselIntro || tutorialPhaseObserver == .carouselIntro {
+                                            CarouselIntroOverlay {
+                                                withAnimation(.easeInOut(duration: 0.15)) {
+                                                    getViewModel().advanceTutorial()
+                                                }
+                                            }
                                                 .padding(.vertical, 8)
                                         }
                                     }
@@ -721,15 +847,23 @@ HStack(alignment: .bottom, spacing: 8) {
                                 Spacer()
                             }
                         } else {
-                            if getViewModel().tutorialPhase == .feedIntro {
+                            if getViewModel().tutorialPhase == .feedIntro || tutorialPhaseObserver == .feedIntro {
                                 VStack(spacing: 16) {
                                     Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
-                                    FeedIntroOverlay { getViewModel().advanceTutorial() }.padding(.horizontal, 4)
+                                    FeedIntroOverlay {
+                                        withAnimation(.easeInOut(duration: 0.15)) {
+                                            getViewModel().advanceTutorial()
+                                        }
+                                    }.padding(.horizontal, 4)
                                 }
-                            } else if getViewModel().tutorialPhase == .carouselIntro {
+                            } else if getViewModel().tutorialPhase == .carouselIntro || tutorialPhaseObserver == .carouselIntro {
                                 VStack(spacing: 16) {
                                     Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
-                                    CarouselIntroOverlay { getViewModel().advanceTutorial() }.padding(.horizontal, 4)
+                                    CarouselIntroOverlay {
+                                        withAnimation(.easeInOut(duration: 0.15)) {
+                                            getViewModel().advanceTutorial()
+                                        }
+                                    }.padding(.horizontal, 4)
                                 }
                             } else {
                                 Text("No activity yet. Follow some people to see what they're listening to!")
