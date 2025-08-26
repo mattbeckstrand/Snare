@@ -9,6 +9,7 @@ import SwiftUI
 import Supabase
 import MusicKit
 import UserNotifications
+import Kingfisher
 
 @main
 struct SnareApp: App {
@@ -41,6 +42,7 @@ struct SnareApp: App {
                 .environmentObject(StartupPerformanceManager.shared)
                 .preferredColorScheme(colorScheme)
                 .onAppear {
+                    ImageCacheTuner.shared.configure()
                     StartupPerformanceManager.shared.startOptimizedStartup()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in

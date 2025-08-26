@@ -43,13 +43,28 @@ struct ProfileAvatar: View {
     }
     
     var body: some View {
-        KFImage(URL(string: avatarUrl ?? ""))
+        // Prefer stable cache key by userId when enabled to avoid signed URL churn
+        let url = URL(string: avatarUrl ?? "")
+        let stableKey = (PerformanceFeatures.enableStableAvatarCacheKey ? (userId.map { "avatar:user:\($0)" }) : nil)
+        KFImage(url)
             .placeholder {
                 avatarPlaceholder
             }
             .setProcessor(DownsamplingImageProcessor(size: CGSize(width: size * UIScreen.main.scale, height: size * UIScreen.main.scale)))
             .scaleFactor(UIScreen.main.scale)
             .fade(duration: 0.25)
+            .cacheOriginalImage()
+            .onSuccess { result in
+                // Store under stable key too for future reuse if enabled
+                if let stableKey = stableKey {
+                    KingfisherManager.shared.cache.store(result.image, forKey: stableKey)
+                }
+                #if DEBUG
+                let key = stableKey ?? (avatarUrl ?? "")
+                print("PERF Avatar cache store: key=\(key)")
+                #endif
+            }
+            .onFailure { _ in }
             .resizable()
             .aspectRatio(contentMode: .fill)
             .frame(width: size, height: size)
@@ -61,6 +76,30 @@ struct ProfileAvatar: View {
                     avatarUrl: avatarUrl,
                     allowEdit: allowEdit
                 )
+            }
+            .onAppear {
+                #if DEBUG
+                // Log whether image exists in memory or disk cache for hit/miss analysis
+                let key = stableKey ?? (avatarUrl ?? "")
+                KingfisherManager.shared.cache.retrieveImage(forKey: key) { result in
+                    switch result {
+                    case .success(let v):
+                        if v.image != nil {
+                            let src: String
+                            switch v.cacheType {
+                            case .memory: src = "memory"
+                            case .disk: src = "disk"
+                            default: src = "none"
+                            }
+                            print("PERF Avatar cache hit: key=\(key) source=\(src)")
+                        } else {
+                            print("PERF Avatar cache miss: key=\(key)")
+                        }
+                    case .failure:
+                        print("PERF Avatar cache miss: key=\(key)")
+                    }
+                }
+                #endif
             }
     }
     

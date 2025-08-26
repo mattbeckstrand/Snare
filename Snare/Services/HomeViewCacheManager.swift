@@ -51,6 +51,14 @@ class HomeViewCacheManager: ObservableObject {
         
         // Set up reactive auth monitoring (non-blocking)
         setupAuthMonitoring()
+
+        // Prefetch avatars when following users cache updates
+        NotificationCenter.default.addObserver(forName: .followingUsersUpdated, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self else { return }
+            if PerformanceFeatures.enableAvatarPrefetch {
+                AvatarPrefetcher.shared.prefetchFirst(users: self.cachedFollowingUsers, count: 8)
+            }
+        }
     }
     
     /// Set up reactive auth monitoring instead of blocking wait loop

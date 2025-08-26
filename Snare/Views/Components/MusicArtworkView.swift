@@ -61,6 +61,11 @@ struct MusicArtworkView: View {
                     Image(uiImage: image)
                         .resizable()
                         .aspectRatio(contentMode: .fill)
+                        .onAppear {
+                            #if DEBUG
+                            print("PERF First feed image draw: \(song.title) - \(song.artist)")
+                            #endif
+                        }
                 }
             } else {
                 // Enhanced fallback with better visual design

@@ -8,6 +8,8 @@ class ArtworkLoader: ObservableObject {
     @Published var isLoading: Bool = false
     
     private let loadingStateManager = LoadingStateManager.shared
+    private static var itunesLookupTimestamps: [String: Date] = [:]
+    private static let itunesLookupDebounce: TimeInterval = 1.0
 
     func loadArtwork(for song: Song) async {
         // Reset state
@@ -60,7 +62,7 @@ class ArtworkLoader: ObservableObject {
         // Strategy 1: Try with artist + album
         if !song.artist.isEmpty && !song.album.isEmpty {
             let searchTerm = "\(song.artist) \(song.album)"
-            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "album")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
                     self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
@@ -73,7 +75,7 @@ class ArtworkLoader: ObservableObject {
         // Strategy 2: Try with artist + song title
         if !song.artist.isEmpty && !song.title.isEmpty {
             let searchTerm = "\(song.artist) \(song.title)"
-            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "song")
+            let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "song")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
                     self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
@@ -86,7 +88,7 @@ class ArtworkLoader: ObservableObject {
         // Strategy 3: Try with just song title
         if !song.title.isEmpty {
             let searchTerm = song.title
-            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "song")
+            let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "song")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
                     self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
@@ -99,7 +101,7 @@ class ArtworkLoader: ObservableObject {
         // Strategy 4: Try with just artist name
         if !song.artist.isEmpty {
             let searchTerm = song.artist
-            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "album")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
                     self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
@@ -112,7 +114,7 @@ class ArtworkLoader: ObservableObject {
         // Strategy 5: Try with album name only
         if !song.album.isEmpty {
             let searchTerm = song.album
-            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
+            let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "album")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
                     self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
@@ -151,7 +153,7 @@ class ArtworkLoader: ObservableObject {
         // Strategy 8: Try with artist name and "song" entity (for single tracks)
         if !song.artist.isEmpty {
             let searchTerm = song.artist
-            let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "song")
+            let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "song")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
                     self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
@@ -207,8 +209,13 @@ class ArtworkLoader: ObservableObject {
                 await MainActor.run {
                     self.image = image
                     self.isLoading = false
-                    // Cache the successfully loaded image in Kingfisher
-                    KingfisherManager.shared.cache.store(image, forKey: url.absoluteString)
+                    // Cache the successfully loaded image in Kingfisher under dual keys if enabled
+                    let cache = KingfisherManager.shared.cache
+                    cache.store(image, forKey: url.absoluteString)
+                    if PerformanceFeatures.enableArtworkDualCacheKeys {
+                        let canonicalKey = self.canonicalArtworkKey(for: retrySong)
+                        if !canonicalKey.isEmpty { cache.store(image, forKey: canonicalKey) }
+                    }
                 }
                 // print("[ArtworkLoader] loaded image size=\(image.size) from url=\(url.absoluteString)")
                 
@@ -289,5 +296,31 @@ class ArtworkLoader: ObservableObject {
             
             text.draw(in: textRect, withAttributes: attributes)
         }
+    }
+
+    private func canonicalArtworkKey(for song: Song?) -> String {
+        guard let s = song else { return "" }
+        // Prefer album+artist key; fallback to title+artist
+        if !s.album.isEmpty && !s.artist.isEmpty {
+            return "artwork:album:\(s.artist)-\(s.album)"
+        }
+        if !s.title.isEmpty && !s.artist.isEmpty {
+            return "artwork:song:\(s.artist)-\(s.title)"
+        }
+        return ""
+    }
+
+    private func throttledItunesLookup(term: String, entity: String) async -> String {
+        guard PerformanceFeatures.enableItunesLookupThrottle else {
+            return await ItunesArtworkService.shared.lookup(term: term, entity: entity)
+        }
+        let key = "\(entity):\(term.lowercased())"
+        let now = Date()
+        if let last = ArtworkLoader.itunesLookupTimestamps[key], now.timeIntervalSince(last) < ArtworkLoader.itunesLookupDebounce {
+            // Throttle: skip repeated lookups within debounce window
+            return ""
+        }
+        ArtworkLoader.itunesLookupTimestamps[key] = now
+        return await ItunesArtworkService.shared.lookup(term: term, entity: entity)
     }
 }

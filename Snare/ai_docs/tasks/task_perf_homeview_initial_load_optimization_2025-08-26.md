@@ -14,6 +14,31 @@
 
 ---
 
+## Changelog (Performance)
+
+- Avatar prefetcher for top 8 users with stable per-user cache keys (`avatar:user:<id>`), limited concurrency (5), cancel on disappear.
+- Kingfisher cache tuning: 60MB memory, 300MB disk, 30d expiration, max 6 conns/host.
+- Stable avatar cache key write-through on success; preserves URL key for compatibility.
+- Artwork loader: dual-cache write (URL + canonical album/song key) and throttled iTunes lookups (1s debounce per term/entity).
+- Instrumentation logs: cache manager timings, avatar carousel draw window, first feed image draw, downloader in-flight count and avg payload.
+- Feature flags in `PerformanceFeatures`: avatar prefetch, stable keys, dual artwork keys, iTunes throttle.
+
+## Metrics (Before/After) – Fill after testing
+
+| Milestone | Before (P50/P90) | After (P50/P90) | Delta |
+| --- | --- | --- | --- |
+| First meaningful paint (header visible) |  |  |  |
+| First 8 avatars drawn |  |  |  |
+| First feed image drawn |  |  |  |
+| In-flight requests @1s |  |  |  |
+
+## Test Notes
+- Warm and cold runs on mid-range device; Wi‑Fi and 4G.
+- Verify ≤ 12 image requests on first screen; scroll jank ≤ 5/1000 frames.
+- Verify avatar cache hit rate ≥ 80% on second visit for top 8.
+
+---
+
 ## 2. Project Analysis & Current State
 
 ### Technology & Architecture
