@@ -6,30 +6,40 @@ extension HomeViewModel {
     /// Call when user explicitly dismisses the first-review prompt.
     func advanceTutorial() {
         let oldPhase = tutorialPhase
+        var nextPhase = tutorialPhase
 
         switch tutorialPhase {
         case .feedIntro:
-            tutorialPhase = .carouselIntro
+            nextPhase = .carouselIntro
         case .carouselIntro:
-            tutorialPhase = .plusIntro
+            nextPhase = .plusIntro
         case .plusIntro:
-            // If the user is platformless, this is the final step.
-            if !MusicServiceManager.shared.hasAnyConnection {
-                dismissFirstReviewPrompt()
-            } else {
-                tutorialPhase = .songIntro
-            }
+            // Immediately teach switching to For You; no review required
+            print("[Tutorial] PlusIntro -> switchToForYouIntro (plus tapped or continue)")
+            nextPhase = .switchToForYouIntro
         case .songIntro:
-            // Final phase - dismiss the tutorial completely
-            dismissFirstReviewPrompt()
+            // Move to final step: ask user to switch to For You
+            nextPhase = .switchToForYouIntro
         default:
             break
+        }
+
+        if nextPhase != oldPhase {
+            tutorialPhase = nextPhase
+            print("[Tutorial] advanceTutorial: \(oldPhase) -> \(nextPhase)")
+            
+            // Post notification to trigger UI update in HomeView
+            NotificationCenter.default.post(name: NSNotification.Name("TutorialPhaseChanged"), object: nextPhase)
         }
     }
     
     func dismissFirstReviewPrompt() {
         self.showFirstReviewPrompt = false
         self.tutorialPhase = .none
+        
+        // Post notification to trigger UI update in HomeView
+        NotificationCenter.default.post(name: NSNotification.Name("TutorialPhaseChanged"), object: TutorialPhase.none)
+        print("[Tutorial] dismissFirstReviewPrompt: Tutorial completed and dismissed")
         
         // Invalidate profile cache to ensure fresh tutorial state is fetched
         ProfileService.shared.invalidateCurrentUserProfileCache()

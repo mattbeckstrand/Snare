@@ -10,6 +10,9 @@
 <!-- Give your task a clear, specific name that describes what you're building or fixing -->
 **Title:** [Brief, descriptive title - e.g., "Add User Authentication System" or "Fix Payment Integration Bug"]
 
+<!-- Naming Convention: Use a quick descriptor plus an incrementing number suffix. -->
+<!-- Example: "Onboarding consistency 1", "Tutorial cleanup 2". Increment the number for each new task. -->
+
 ### Goal Statement
 <!-- Write one paragraph explaining what you want to achieve and why it matters for your project -->
 **Goal:** [Clear statement of the end result you want and the business/user value it provides]

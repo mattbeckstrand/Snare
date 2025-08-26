@@ -287,23 +287,34 @@ struct ContentView: View {
         // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager
         // Only handle tab restoration and first-time user notification permissions here
         
-        // PHASE 1 OPTIMIZATION: Restore last tab or default to discovery
+        // PHASE 1 OPTIMIZATION: Restore last tab or default to Home
         if isFirstLaunchAfterOnboarding {
-            // First time after onboarding - go to Discovery tab
-            selectedTab = 1 // Discovery tab
+            // First time after onboarding - go to Home tab
+            selectedTab = 0 // Home tab
             isFirstLaunchAfterOnboarding = false
             
             // NOTE: Notification permissions are now handled in dedicated onboarding step
         } else {
-            // PHASE 1 OPTIMIZATION: Restore last selected tab or default to discovery
+            // PHASE 1 OPTIMIZATION: Restore last selected tab or default to Home
             let savedTab = UserDefaults.standard.integer(forKey: "lastSelectedTab")
             if savedTab >= 0 && savedTab <= 3 {
                 selectedTab = savedTab
             } else {
-                // Default to discovery tab for fresh installs or invalid saved tab
-                selectedTab = 1 // Discovery tab
+                // Default to Home tab for fresh installs or invalid saved tab
+                selectedTab = 0 // Home tab
             }
         }
+        // If the user hasn't completed the Home tutorial yet, ensure we start on Home
+        if let userId = authViewModel.user?.id {
+            let tutorialKey = "first_review_completed_\(userId)"
+            let hasCompletedFirstReview = UserDefaults.standard.bool(forKey: tutorialKey)
+            if !hasCompletedFirstReview && selectedTab != 0 {
+                print("[ContentView] Tutorial active for user=\(userId). Forcing initial tab to Home.")
+                selectedTab = 0
+            }
+        }
+
+        print("[ContentView] Initial selectedTab=\(selectedTab)")
         
         // Clear any stale deep link state when app appears
         deepLinkService.resetAllState()

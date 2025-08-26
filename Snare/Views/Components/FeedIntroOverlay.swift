@@ -24,14 +24,18 @@ struct FeedIntroOverlay: View {
             VStack {
                 Button(action: onNext) {
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 20, weight: .bold))
                         .foregroundColor(.white)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
                         .background(
                             Circle()
-                                .fill(Color.white.opacity(0.2))
+                                .fill(Color.white.opacity(0.25))
                         )
+                        .contentShape(Circle())
                 }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityLabel("Next")
+                .accessibilityAddTraits(.isButton)
                 
                 Spacer()
             }
@@ -71,14 +75,18 @@ struct CarouselIntroOverlay: View {
             VStack {
                 Button(action: onNext) {
                     Image(systemName: "arrow.right")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(size: 20, weight: .bold))
                         .foregroundColor(.white)
-                        .frame(width: 32, height: 32)
+                        .frame(width: 44, height: 44)
                         .background(
                             Circle()
-                                .fill(Color.white.opacity(0.2))
+                                .fill(Color.white.opacity(0.25))
                         )
+                        .contentShape(Circle())
                 }
+                .buttonStyle(PlainButtonStyle())
+                .accessibilityLabel("Next")
+                .accessibilityAddTraits(.isButton)
                 
                 Spacer()
             }
