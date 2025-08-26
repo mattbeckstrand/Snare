@@ -64,6 +64,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private var forYouCurrentPage = 0
     private var hasMoreForYouActivity = true
     private var isLoadingMoreForYouActivity = false
+    // FOR YOU caching
+    private var forYouTopTimestamp: Date?
+    private let forYouCacheKey = "cached_for_you_activity"
+    private let forYouCacheTimeKey = "cached_for_you_activity_time"
+    private let forYouCacheDuration: TimeInterval = 300 // 5 minutes
     
     // Computed properties from managers
     var isLoading: Bool { loadingStateManager.isLoading }
@@ -253,6 +258,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             .sink { [weak self] notif in
                 guard let self = self else { return }
                 Task { @MainActor in
+                    // Immediately try a lightweight For You delta merge so the post appears at the top quickly
+                    Task { await self.refreshForYouDelta() }
                     // Wait longer for the targeted reviewUpdated notification to handle this
                     // Only refresh as fallback if targeted update doesn't work
                     Task {
@@ -426,6 +433,17 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 self.recentlyPlayed = cachedSongs
             }
         }
+
+        // Preload For You from cache if available (instant first paint)
+        if let cachedForYou = loadCachedForYouActivity() {
+            await MainActor.run {
+                self.forYouActivity = cachedForYou
+                self.displayedForYouActivity = Array(cachedForYou.prefix(self.forYouPageSize))
+                self.forYouCurrentPage = 1
+                self.hasMoreForYouActivity = cachedForYou.count > self.forYouPageSize
+                self.forYouTopTimestamp = cachedForYou.first?.timestamp
+            }
+        }
     }
     
     /// Check first review completion status with database as source of truth
@@ -509,6 +527,16 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         await self.fetchFollowingActivityOptimized()
                     }
                 }
+                // Load For You either from cache or network quickly
+                group.addTask {
+                    let shouldFetchFresh = await MainActor.run { self.forYouActivity.isEmpty }
+                    if shouldFetchFresh {
+                        await self.fetchForYouActivityOptimized()
+                    } else {
+                        // Try a quick delta refresh to bring in any new content
+                        await self.refreshForYouDelta()
+                    }
+                }
                 
                 // PHASE 1 OPTIMIZATION: Defer Apple Music auth check to background (not critical for UI)
                 group.addTask {
@@ -584,7 +612,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 // Preload For You feed in background
                 group.addTask {
                     await PerformanceTracker.time("HomeViewModel.fetchForYouActivity") {
-                        await self.fetchForYouActivityOptimized()
+                        let shouldFetchFresh = await MainActor.run { self.forYouActivity.isEmpty }
+                        if shouldFetchFresh { await self.fetchForYouActivityOptimized() } else { await self.refreshForYouDelta() }
                     }
                 }
                 
@@ -890,7 +919,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     // CENTRALIZED: Use HomeViewCacheManager for recent plays update
                     await HomeViewCacheManager.shared.updateRecentPlaysData()
                 }
-                group.addTask { await self.fetchForYouActivityOptimized() }
+                group.addTask { await self.refreshForYouDelta() }
             }
             
             let refreshTime = Date().timeIntervalSince(startTime)
@@ -984,10 +1013,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 self.displayedForYouActivity = Array(items.prefix(self.forYouPageSize))
                 self.forYouCurrentPage = 1
                 self.hasMoreForYouActivity = items.count > self.forYouPageSize
+                self.forYouTopTimestamp = items.first?.timestamp
             }
 
             let fetchTime = Date().timeIntervalSince(startTime)
             self.performanceMetrics["for_you_fetch"] = fetchTime
+
+            // Persist a small cache for fast warm loads
+            cacheForYouActivity(Array(items.prefix(40)))
 
         } catch {
             await MainActor.run {
@@ -1025,6 +1058,84 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     self.hasMoreForYouActivity = false
                 }
             }
+        }
+    }
+
+    // MARK: - For You delta refresh & caching
+    private func cacheForYouActivity(_ items: [FeedItem]) {
+        do {
+            let data = try JSONEncoder().encode(items)
+            UserDefaults.standard.set(data, forKey: forYouCacheKey)
+            UserDefaults.standard.set(Date(), forKey: forYouCacheTimeKey)
+        } catch {
+        }
+    }
+
+    private func loadCachedForYouActivity() -> [FeedItem]? {
+        guard let data = UserDefaults.standard.data(forKey: forYouCacheKey),
+              let cached = try? JSONDecoder().decode([FeedItem].self, from: data) else {
+            return nil
+        }
+        if let cacheTime = UserDefaults.standard.object(forKey: forYouCacheTimeKey) as? Date,
+           Date().timeIntervalSince(cacheTime) < forYouCacheDuration {
+            return cached
+        }
+        return nil
+    }
+
+    /// Fetch only new items since the current top timestamp and merge at the top.
+    func refreshForYouDelta() async {
+        // If no baseline, do a normal fetch
+        guard let baseline = forYouTopTimestamp else {
+            await fetchForYouActivityOptimized()
+            return
+        }
+        do {
+            let client = SupabaseService.shared.client
+            let startTime = Date()
+
+            // Fetch a small recent window and filter client-side to avoid SDK differences
+            var recentReviews: [UserFavorite] = try await client.database
+                .from("reviews")
+                .select("*, user:profiles!user_id(*)")
+                .order("created_at", ascending: false)
+                .limit(50)
+                .execute()
+                .value
+
+            recentReviews = recentReviews.filter { rev in
+                let ts = rev.createdAt
+                return ts > baseline && rev.user != nil && ((rev.review?.isEmpty == false) || (rev.rating ?? 0) > 0)
+            }
+
+            let recentDiscoveries = (try? await DiscoveryService.shared.fetchDiscoveries(limit: 50, currentUserId: self.currentUserID))?.filter { disc in
+                disc.createdAt > baseline && disc.user != nil
+            } ?? []
+
+            var newItems: [FeedItem] = []
+            newItems.append(contentsOf: recentReviews.compactMap { rev in rev.user != nil ? .review(rev, rev.user!) : nil })
+            newItems.append(contentsOf: recentDiscoveries.compactMap { disc in disc.user != nil ? .discovery(disc, disc.user!) : nil })
+            guard !newItems.isEmpty else { return }
+
+            newItems.sort { $0.timestamp > $1.timestamp }
+
+            await MainActor.run {
+                // Dedup by id and prepend
+                let existingIds = Set(self.forYouActivity.map { $0.id })
+                let uniqueNew = newItems.filter { !existingIds.contains($0.id) }
+                self.forYouActivity = uniqueNew + self.forYouActivity
+                self.displayedForYouActivity = Array(self.forYouActivity.prefix(self.forYouPageSize))
+                self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
+            }
+
+            cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
+
+            let deltaMs = Date().timeIntervalSince(startTime) * 1000
+            #if DEBUG
+            print(String(format: "PERF ForYou delta merged: +%d items in %.1f ms", newItems.count, deltaMs))
+            #endif
+        } catch {
+            // Silent failure
         }
     }
     

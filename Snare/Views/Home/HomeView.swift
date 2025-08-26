@@ -688,29 +688,39 @@ HStack(alignment: .bottom, spacing: 8) {
                         }
                     } else {
                         // FOR YOU FEED (global posts excluding reposts)
-                        if !viewModel.displayedForYouActivity.isEmpty {
-                            LazyVStack(spacing: 4) {
-                                ForEach(Array(viewModel.displayedForYouActivity.enumerated()), id: \.element.id) { _, activity in
-                                    followingActivityRow(for: activity)
-                                        .onAppear { viewModel.loadMoreForYouActivityIfNeeded(currentItem: activity) }
+                        Group {
+                            if !viewModel.displayedForYouActivity.isEmpty {
+                                LazyVStack(spacing: 4) {
+                                    ForEach(Array(viewModel.displayedForYouActivity.enumerated()), id: \.element.id) { _, activity in
+                                        followingActivityRow(for: activity)
+                                            .onAppear { viewModel.loadMoreForYouActivityIfNeeded(currentItem: activity) }
+                                    }
+                                    if viewModel.displayedForYouActivity.count < viewModel.forYouActivity.count {
+                                        ProgressView().padding()
+                                    }
                                 }
-                                if viewModel.displayedForYouActivity.count < viewModel.forYouActivity.count {
-                                    ProgressView().padding()
+                                .padding(.horizontal, 12)
+                            } else if viewModel.isForYouLoading {
+                                VStack(spacing: 8) {
+                                    ForEach(0..<3) { _ in feedCardSkeleton }
+                                    Spacer()
                                 }
+                            } else if let err = viewModel.forYouFeedError {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "wifi.exclamationmark").foregroundColor(.orange)
+                                    Text(err).appTextStyle(.secondary).foregroundColor(.orange)
+                                }
+                                .padding(.horizontal, 20)
                             }
-                            .padding(.horizontal, 12)
-                        } else if viewModel.isForYouLoading {
-                            VStack(spacing: 8) {
-                                ForEach(0..<3) { _ in feedCardSkeleton }
-                                Spacer()
+                        }
+                        // Prefetch avatars for top authors in For You when list is available
+                        .onAppear {
+                            if PerformanceFeatures.enableAvatarPrefetch {
+                                let authors = viewModel.displayedForYouActivity
+                                    .compactMap { $0.user }
+                                AvatarPrefetcher.shared.prefetchFirst(users: authors, count: 8)
                             }
-                        } else if let err = viewModel.forYouFeedError {
-                            HStack(spacing: 8) {
-                                Image(systemName: "wifi.exclamationmark").foregroundColor(.orange)
-                                Text(err).appTextStyle(.secondary).foregroundColor(.orange)
-                            }
-                            .padding(.horizontal, 20)
-                        } 
+                        }
                     }
                 }
             }
