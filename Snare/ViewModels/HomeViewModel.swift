@@ -102,12 +102,20 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 }()
                 guard let deletedId = deletedId else { return }
                 Task { @MainActor in
+                    // Immediately remove from Following feed arrays
                     self.followingActivity.removeAll { item in
                         if case .review(let fav, _) = item {
                             return fav.id.uuidString == deletedId
                         }
                         return false
                     }
+                    self.displayedFollowingActivity.removeAll { item in
+                        if case .review(let fav, _) = item {
+                            return fav.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+                    
                     // Also update the cache that the UI actually renders from
                     HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { item in
                         if case .review(let fav, _) = item {
@@ -115,6 +123,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         }
                         return false
                     }
+                    
                     // Also remove from For You arrays so UI stays in sync there too
                     self.forYouActivity.removeAll { item in
                         if case .review(let fav, _) = item {
@@ -128,8 +137,12 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         }
                         return false
                     }
-                    // Recompute displayed list
+                    
+                    // Recompute displayed list to maintain pagination
                     self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
+                    
+                    // Mark cache as fresh to prevent immediate background refresh
+                    HomeViewCacheManager.shared.bumpFeedCacheFreshness()
                 }
             }
             .store(in: &cancellables)
@@ -146,7 +159,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 }()
                 guard let deletedId = deletedId else { return }
                 Task { @MainActor in
-                    let beforeCount = self.followingActivity.count
+                    // Immediately remove from Following feed arrays
                     self.followingActivity.removeAll { item in
                         if case .discovery(let discovery, _) = item {
                             let shouldRemove = discovery.id.uuidString == deletedId
@@ -156,6 +169,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         }
                         return false
                     }
+                    self.displayedFollowingActivity.removeAll { item in
+                        if case .discovery(let discovery, _) = item {
+                            return discovery.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+                    
                     // Also update the cache that the UI actually renders from
                     HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { item in
                         if case .discovery(let discovery, _) = item {
@@ -163,7 +183,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         }
                         return false
                     }
-                    let afterCount = self.followingActivity.count
                     
                     // Also remove from For You arrays so UI stays in sync there too
                     self.forYouActivity.removeAll { item in
@@ -179,8 +198,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         return false
                     }
 
-                    // Recompute displayed list
+                    // Recompute displayed list to maintain pagination
                     self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
+                    
+                    // Mark cache as fresh to prevent immediate background refresh
+                    HomeViewCacheManager.shared.bumpFeedCacheFreshness()
                 }
             }
             .store(in: &cancellables)
@@ -190,6 +212,40 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             .sink { [weak self] _ in
                 guard let self = self else { return }
                 Task { await self.refresh(force: true) }
+            }
+            .store(in: &cancellables)
+        
+        // Observe repost deletions (unreposting) for immediate Following feed updates
+        NotificationCenter.default.publisher(for: .repostDeleted)
+            .sink { [weak self] notif in
+                guard let self = self else { return }
+                Task { @MainActor in
+                    // Extract repost deletion info
+                    guard let repostInfo = notif.object as? RepostDeletionInfo else { return }
+                    
+                    // Immediately remove repost from Following feed arrays
+                    self.followingActivity.removeAll { item in
+                        if case .repost(let repost) = item {
+                            return repost.contentId == repostInfo.contentId && repost.userId == repostInfo.userId
+                        }
+                        return false
+                    }
+                    self.displayedFollowingActivity.removeAll { item in
+                        if case .repost(let repost) = item {
+                            return repost.contentId == repostInfo.contentId && repost.userId == repostInfo.userId
+                        }
+                        return false
+                    }
+                    
+                    // Also update the cache that the UI actually renders from
+                    HomeViewCacheManager.shared.removeRepostFromCache(contentId: repostInfo.contentId, userId: repostInfo.userId)
+                    
+                    // Recompute displayed list to maintain pagination
+                    self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
+                    
+                    // Mark cache as fresh to prevent immediate background refresh
+                    HomeViewCacheManager.shared.bumpFeedCacheFreshness()
+                }
             }
             .store(in: &cancellables)
 
@@ -306,6 +362,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     // CRITICAL FIX: Also update the cache that the UI actually renders from
                     HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { $0.id == newItem.id }
                     HomeViewCacheManager.shared.cachedFollowingActivity.insert(newItem, at: 0)
+                    HomeViewCacheManager.shared.bumpFeedCacheFreshness()
                     
                     // Mirror UX for For You feed: insert immediately at the top
                     self.forYouActivity.removeAll { $0.id == newItem.id }
@@ -313,6 +370,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     self.forYouActivity.insert(newItem, at: 0)
                     let desiredForYouCount = max(self.displayedForYouActivity.count, self.forYouPageSize)
                     self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredForYouCount))
+                    // Keep For You delta baseline up to date and persist cache so warm loads include the new item
+                    self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
+                    self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
                     
                     // Clear posting state now that review has been successfully inserted
                     self.isPostingReview = false
@@ -406,6 +466,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     self.forYouActivity.insert(item, at: 0)
                     let desiredForYouCount = max(self.displayedForYouActivity.count, self.forYouPageSize)
                     self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredForYouCount))
+                    // Keep For You delta baseline up to date and persist cache so warm loads include the new item
+                    self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
+                    self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
+                    // Also keep the cache that the Following UI renders from fresh
+                    HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { $0.id == item.id }
+                    HomeViewCacheManager.shared.cachedFollowingActivity.insert(item, at: 0)
+                    HomeViewCacheManager.shared.bumpFeedCacheFreshness()
                     
                 }
             }

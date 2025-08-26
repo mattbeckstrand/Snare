@@ -60,6 +60,16 @@ class RepostService: ObservableObject {
                 .eq("content_id", value: contentId.uuidString)
                 .eq("user_id", value: userId.uuidString)
                 .execute()
+            
+            // Notify that a repost was deleted for immediate UI updates
+            await MainActor.run {
+                let repostInfo = RepostDeletionInfo(
+                    contentType: contentType,
+                    contentId: contentId,
+                    userId: userId
+                )
+                NotificationCenter.default.post(name: .repostDeleted, object: repostInfo)
+            }
         } catch {
             // Check for the specific user_favorites table error
             if error.localizedDescription.contains("user_favorites") && error.localizedDescription.contains("does not exist") {
@@ -304,9 +314,6 @@ class RepostService: ObservableObject {
                     contentId: repost.contentId,
                     createdAt: repost.createdAt,
                     content: review,
-                    discovery: nil,
-                    comment: nil,
-                    discoveryComment: nil,
                     user: repost.user
                 )
             } catch {
@@ -323,10 +330,7 @@ class RepostService: ObservableObject {
                     contentType: repost.contentType,
                     contentId: repost.contentId,
                     createdAt: repost.createdAt,
-                    content: nil,
                     discovery: discovery,
-                    comment: nil,
-                    discoveryComment: nil,
                     user: repost.user
                 )
             } catch {
@@ -351,10 +355,7 @@ class RepostService: ObservableObject {
                         contentType: repost.contentType,
                         contentId: repost.contentId,
                         createdAt: repost.createdAt,
-                        content: nil,
-                        discovery: nil,
                         comment: reviewComment,
-                        discoveryComment: nil,
                         user: repost.user
                     )
                 }
@@ -374,9 +375,6 @@ class RepostService: ObservableObject {
                         contentType: repost.contentType,
                         contentId: repost.contentId,
                         createdAt: repost.createdAt,
-                        content: nil,
-                        discovery: nil,
-                        comment: nil,
                         discoveryComment: discoveryComment,
                         user: repost.user
                     )
@@ -402,6 +400,18 @@ class RepostService: ObservableObject {
 }
 
 // MARK: - Supporting Types
+
+struct RepostDeletionInfo {
+    let contentType: RepostContentType
+    let contentId: UUID
+    let userId: UUID
+    
+    init(contentType: RepostContentType, contentId: UUID, userId: UUID) {
+        self.contentType = contentType
+        self.contentId = contentId
+        self.userId = userId
+    }
+}
 
 enum RepostContentType: String, CaseIterable, Codable {
     case review = "review"
@@ -448,5 +458,40 @@ struct Repost: Codable, Identifiable {
         self.comment = comment
         self.discoveryComment = discoveryComment
         self.user = user
+    }
+    
+    // Convenience initializer for basic reposts from database
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        
+        id = try container.decode(UUID.self, forKey: .id)
+        userId = try container.decode(UUID.self, forKey: .userId)
+        contentType = try container.decode(RepostContentType.self, forKey: .contentType)
+        contentId = try container.decode(UUID.self, forKey: .contentId)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        
+        // Decode optional properties with proper defaults
+        content = try container.decodeIfPresent(UserFavorite.self, forKey: .content)
+        discovery = try container.decodeIfPresent(Discovery.self, forKey: .discovery)
+        comment = try container.decodeIfPresent(ReviewComment.self, forKey: .comment)
+        user = try container.decodeIfPresent(Profile.self, forKey: .user)
+        discoveryComment = try container.decodeIfPresent(DiscoveryComment.self, forKey: .discoveryComment)
+    }
+    
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        
+        try container.encode(id, forKey: .id)
+        try container.encode(userId, forKey: .userId)
+        try container.encode(contentType, forKey: .contentType)
+        try container.encode(contentId, forKey: .contentId)
+        try container.encode(createdAt, forKey: .createdAt)
+        
+        // Encode optional properties
+        try container.encodeIfPresent(content, forKey: .content)
+        try container.encodeIfPresent(discovery, forKey: .discovery)
+        try container.encodeIfPresent(comment, forKey: .comment)
+        try container.encodeIfPresent(user, forKey: .user)
+        try container.encodeIfPresent(discoveryComment, forKey: .discoveryComment)
     }
 } 
