@@ -34,6 +34,7 @@ struct HomeView: View {
     @State private var discoveryToShare: (type: String, song: Song?, album: Album?, artist: String?)? = nil
     @State private var showSongSelectionForReview = false
     @State private var showRefreshError = false
+    @State private var tutorialPhaseObserver: HomeViewModel.TutorialPhase = .none
 
 
     
@@ -82,15 +83,15 @@ struct HomeView: View {
                     Spacer()
                     HStack {
                         Spacer()
-HStack(alignment: .bottom, spacing: 8) {
+                        HStack(alignment: .bottom, spacing: 8) {
                             // Tutorial hint appears to the left of the button when needed
-                            if getViewModel().tutorialPhase == .plusIntro || tutorialPhaseObserver == .plusIntro {
+                            if viewModel.tutorialPhase == .plusIntro || tutorialPhaseObserver == .plusIntro {
 
                                 HStack(spacing: 8) {
                                     Button(action: {
                                         print("[Tutorial] Continue tapped on plusIntro")
                                         withAnimation(.easeInOut(duration: 0.15)) {
-                                            getViewModel().advanceTutorial() // move to switchToForYouIntro
+                                            viewModel.advanceTutorial() // move to switchToForYouIntro
                                         }
                                     }) {
                                         HStack(spacing: 10) {
@@ -119,12 +120,12 @@ HStack(alignment: .bottom, spacing: 8) {
                             // The plus button (stays in original position)
                             FrostedCircleButton(systemName: "plus") {
 
-                                let phase = getViewModel().tutorialPhase
+                                let phase = viewModel.tutorialPhase
                                 print("[Tutorial] Plus tapped. Current phase=\(phase)")
                                 if phase == .plusIntro {
                                     // Immediately advance to the For You switching step
                                     withAnimation(.easeInOut(duration: 0.15)) {
-                                        getViewModel().advanceTutorial()
+                                        viewModel.advanceTutorial()
                                     }
                                 }
                                 showSongSelectionForReview = true
@@ -515,7 +516,7 @@ HStack(alignment: .bottom, spacing: 8) {
         }
         .onChange(of: showSongSelectionForReview) { isPresented in
             if !isPresented {
-                let phase = getViewModel().tutorialPhase
+                let phase = viewModel.tutorialPhase
                 print("[Tutorial] Review sheet dismissed. Current phase=\(phase)")
             }
         }
@@ -526,7 +527,7 @@ HStack(alignment: .bottom, spacing: 8) {
             HStack(spacing: 6) {
                 Menu {
                     Button(action: { 
-                        let vm = getViewModel()
+                        let vm = viewModel
                         print("[Tutorial] Following button tapped. Current phase: \(vm.tutorialPhase)")
                         
                         // Complete tutorial if user taps on menu during final step
@@ -541,7 +542,7 @@ HStack(alignment: .bottom, spacing: 8) {
                     }
                     
                     Button(action: { 
-                        let vm = getViewModel()
+                        let vm = viewModel
                         print("[Tutorial] For You button tapped. Current phase: \(vm.tutorialPhase)")
                         
                         // Complete tutorial if user taps on menu during final step
@@ -568,7 +569,7 @@ HStack(alignment: .bottom, spacing: 8) {
                     .contentShape(Rectangle())
                     .simultaneousGesture(TapGesture().onEnded({
                         // If user taps the label during the final step (even if they don't select an option), dismiss tutorial
-                        let vm = getViewModel()
+                        let vm = viewModel
                         if vm.tutorialPhase == .switchToForYouIntro {
                             print("[Tutorial] Snare label tapped (menu opening). Completing tutorial.")
                             vm.dismissFirstReviewPrompt()
@@ -583,7 +584,7 @@ HStack(alignment: .bottom, spacing: 8) {
             .background(Color(.systemBackground))
             
             // Tutorial hint positioned relative to the Snare logo with dismiss X
-            if (getViewModel().tutorialPhase == .switchToForYouIntro || tutorialPhaseObserver == .switchToForYouIntro) && selectedFeedSegment == 0 {
+            if (viewModel.tutorialPhase == .switchToForYouIntro || tutorialPhaseObserver == .switchToForYouIntro) && selectedFeedSegment == 0 {
                 HStack(alignment: .center) {
                     HStack(spacing: 8) {
                         Image(systemName: "arrow.up")
@@ -601,7 +602,7 @@ HStack(alignment: .bottom, spacing: 8) {
                     
                     Button(action: {
                         print("[Tutorial] Final hint X tapped. Completing tutorial.")
-                        getViewModel().dismissFirstReviewPrompt()
+                        viewModel.dismissFirstReviewPrompt()
                     }) {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 18, weight: .bold))
@@ -761,20 +762,20 @@ HStack(alignment: .bottom, spacing: 8) {
                                     // Show tutorial overlays after first review based on phase
                                     if index == 0 {
 
-                                        if getViewModel().tutorialPhase == .feedIntro || tutorialPhaseObserver == .feedIntro {
+                                                                                if viewModel.tutorialPhase == .feedIntro || tutorialPhaseObserver == .feedIntro {
                                             FeedIntroOverlay {
                                                 withAnimation(.easeInOut(duration: 0.15)) {
-                                                    getViewModel().advanceTutorial()
+                                                    viewModel.advanceTutorial()
                                                 }
                                             }
-                                                .padding(.vertical, 8)
-                                        } else if getViewModel().tutorialPhase == .carouselIntro || tutorialPhaseObserver == .carouselIntro {
+                                            .padding(.vertical, 8)
+                                        } else if viewModel.tutorialPhase == .carouselIntro || tutorialPhaseObserver == .carouselIntro {
                                             CarouselIntroOverlay {
                                                 withAnimation(.easeInOut(duration: 0.15)) {
-                                                    getViewModel().advanceTutorial()
+                                                    viewModel.advanceTutorial()
                                                 }
                                             }
-                                                .padding(.vertical, 8)
+                                            .padding(.vertical, 8)
                                         }
                                     }
                                 }
@@ -798,21 +799,21 @@ HStack(alignment: .bottom, spacing: 8) {
                         } else {
 
 
-                            if getViewModel().tutorialPhase == .feedIntro || tutorialPhaseObserver == .feedIntro {
+                            if viewModel.tutorialPhase == .feedIntro || tutorialPhaseObserver == .feedIntro {
                                 VStack(spacing: 16) {
                                     Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
                                     FeedIntroOverlay {
                                         withAnimation(.easeInOut(duration: 0.15)) {
-                                            getViewModel().advanceTutorial()
+                                            viewModel.advanceTutorial()
                                         }
                                     }.padding(.horizontal, 4)
                                 }
-                            } else if getViewModel().tutorialPhase == .carouselIntro || tutorialPhaseObserver == .carouselIntro {
+                            } else if viewModel.tutorialPhase == .carouselIntro || tutorialPhaseObserver == .carouselIntro {
                                 VStack(spacing: 16) {
                                     Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
                                     CarouselIntroOverlay {
                                         withAnimation(.easeInOut(duration: 0.15)) {
-                                            getViewModel().advanceTutorial()
+                                            viewModel.advanceTutorial()
                                         }
                                     }.padding(.horizontal, 4)
                                 }
