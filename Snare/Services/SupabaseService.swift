@@ -674,6 +674,31 @@ class SupabaseService: ObservableObject {
         
         return normalizedResponse
     }
+
+    // PERFORMANCE: Batched check for users who have any listening history
+    /// Returns a Set of user_id strings (lowercased) for users who have at least one listening_history row.
+    /// Optimized to perform a single IN query instead of N sequential lookups.
+    func getUsersWhoHaveTracked(userIds: [UUID]) async throws -> Set<String> {
+        guard !userIds.isEmpty else { return [] }
+        #if DEBUG
+        let __perf_start = CFAbsoluteTimeGetCurrent()
+        #endif
+        struct UserIdRow: Decodable { let user_id: String }
+        let idStrings = userIds.map { $0.uuidString }
+        // Use PostgREST distinct selection to minimize payload size
+        let rows: [UserIdRow] = try await client.database
+            .from("listening_history")
+            .select("distinct user_id")
+            .in("user_id", values: idStrings)
+            .execute()
+            .value
+        let result = Set(rows.map { $0.user_id.lowercased() })
+        #if DEBUG
+        let __perf_ms = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
+        print(String(format: "PERF Supabase.batched_hasEverTracked: %.1f ms (in=%d, out=%d)", __perf_ms, userIds.count, result.count))
+        #endif
+        return result
+    }
     
     func getListeningHistoryCount(userId: UUID) async throws -> Int {
         let response = try await client.database

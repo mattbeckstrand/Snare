@@ -20,6 +20,8 @@ class HomeViewCacheManager: ObservableObject {
     @Published var isFeedLoading = false
     @Published var isRecentlyPlayedLoading = false
     @Published var feedError: String? = nil
+    // Re-entry guard to prevent duplicate feed loads
+    private var isFeedFetchInProgress = false
     
     // Cache timestamps
     private var lastFeedFetch: Date?
@@ -120,6 +122,17 @@ class HomeViewCacheManager: ObservableObject {
     }
     
             private func loadFollowingActivity() async {
+        // Global re-entry guard regardless of cache state
+        guard !isFeedFetchInProgress else { return }
+        isFeedFetchInProgress = true
+        defer { isFeedFetchInProgress = false }
+        let __perf_start = CFAbsoluteTimeGetCurrent()
+        defer {
+#if DEBUG
+            let __perf_ms = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
+            print(String(format: "PERF HomeViewCache.loadFollowingActivity: %.1f ms", __perf_ms))
+#endif
+        }
         // Don't set loading state if we already have cached data (prevents feed from disappearing)
         let shouldSetLoading = cachedFollowingActivity.isEmpty
         if shouldSetLoading {
@@ -381,6 +394,9 @@ class HomeViewCacheManager: ObservableObject {
     // MARK: - Following Users Management
     
     func getFollowingUsers() async -> [Profile] {
+        #if DEBUG
+        let __perf_start_get = CFAbsoluteTimeGetCurrent()
+        #endif
         // Return cached if available and fresh, but ensure current user is first
         if !cachedFollowingUsers.isEmpty,
            let lastFetch = lastFollowingUsersFetch,
@@ -399,6 +415,10 @@ class HomeViewCacheManager: ObservableObject {
                 }
                 cacheService.save(object: filteredUsers, for: key("homeview_following_users_cache"))
             }
+            #if DEBUG
+            let __perf_ms_get_cached = (CFAbsoluteTimeGetCurrent() - __perf_start_get) * 1000
+            print(String(format: "PERF Cache.getFollowingUsers (cached path): %.1f ms (count=%d)", __perf_ms_get_cached, filteredUsers.count))
+            #endif
             return filteredUsers
         }
         
@@ -425,27 +445,56 @@ class HomeViewCacheManager: ObservableObject {
             }
             cacheService.save(object: finalUsers, for: key("homeview_following_users_cache"))
         }
+        #if DEBUG
+        let __perf_ms_get_cold = (CFAbsoluteTimeGetCurrent() - __perf_start_get) * 1000
+        print(String(format: "PERF Cache.getFollowingUsers (cold path): %.1f ms (count=%d)", __perf_ms_get_cold, finalUsers.count))
+        #endif
         
         return finalUsers
     }
     
     func loadAndSortFollowingUsers(forceRefresh: Bool = false) async -> [Profile] {
+        #if DEBUG
+        let __perf_start = CFAbsoluteTimeGetCurrent()
+        #endif
         // If not force refresh, return cached if available and fresh
         if !forceRefresh,
            !cachedFollowingUsers.isEmpty,
            let lastFetch = lastFollowingUsersFetch,
            Date().timeIntervalSince(lastFetch) < followingUsersCacheDuration {
+            #if DEBUG
+            let __perf_ms_fast = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
+            print(String(format: "PERF Cache.loadAndSortFollowingUsers (fast return): %.1f ms (count=%d)", __perf_ms_fast, cachedFollowingUsers.count))
+            #endif
             return cachedFollowingUsers
         }
         
         do {
             // Get following users
+            #if DEBUG
+            let __t_follow_start = CFAbsoluteTimeGetCurrent()
+            #endif
             let followingUsers = try await relationshipService.fetchFollowing(for: authService.session?.user.id ?? UUID())
+            #if DEBUG
+            let __ms_follow = (CFAbsoluteTimeGetCurrent() - __t_follow_start) * 1000
+            print(String(format: "PERF Cache.following_fetch: %.1f ms (count=%d)", __ms_follow, followingUsers.count))
+            #endif
             
             // Get current user profile
+            #if DEBUG
+            let __t_profile_start = CFAbsoluteTimeGetCurrent()
+            #endif
             guard let currentProfile = try? await profileService.fetchCurrentUserProfileAsync() else {
+                #if DEBUG
+                let __ms_profile_fail = (CFAbsoluteTimeGetCurrent() - __t_profile_start) * 1000
+                print(String(format: "PERF Cache.current_profile_fetch (failed): %.1f ms", __ms_profile_fail))
+                #endif
                 return followingUsers
             }
+            #if DEBUG
+            let __ms_profile = (CFAbsoluteTimeGetCurrent() - __t_profile_start) * 1000
+            print(String(format: "PERF Cache.current_profile_fetch: %.1f ms", __ms_profile))
+            #endif
             
             // Combine all users (current user + following users)
             var allUsers = [currentProfile]
@@ -458,8 +507,15 @@ class HomeViewCacheManager: ObservableObject {
             
             
             // Get recent activity for sorting
+            #if DEBUG
+            let __t_activity_start = CFAbsoluteTimeGetCurrent()
+            #endif
             let userIds = allUsers.compactMap { UUID(uuidString: $0.id) }
             let recentActivity = try await listeningHistoryService.getRecentActivityForUsers(userIds: userIds)
+            #if DEBUG
+            let __ms_activity = (CFAbsoluteTimeGetCurrent() - __t_activity_start) * 1000
+            print(String(format: "PERF Cache.recent_activity_fetch: %.1f ms (users=%d, activities=%d)", __ms_activity, userIds.count, recentActivity.count))
+            #endif
             
             // Group activity by user and count recent plays (last 7 days)
             let sevenDaysAgo = Date().addingTimeInterval(-7 * 24 * 60 * 60)
@@ -483,7 +539,14 @@ class HomeViewCacheManager: ObservableObject {
             
             
             // Use centralized sorting logic for consistent ordering
+            #if DEBUG
+            let __t_sort_start = CFAbsoluteTimeGetCurrent()
+            #endif
             var sortedOtherUsers = HomeViewCacheManager.sortProfilesByPriority(otherUsers, currentUserId: currentUserId)
+            #if DEBUG
+            let __ms_sort = (CFAbsoluteTimeGetCurrent() - __t_sort_start) * 1000
+            print(String(format: "PERF Cache.sort_profiles: %.1f ms (count=%d)", __ms_sort, otherUsers.count))
+            #endif
             
             // Inject Snare sample profile for onboarding if user follows no one else
             if let userId = authService.session?.user.id {
@@ -506,7 +569,14 @@ class HomeViewCacheManager: ObservableObject {
             let verifiedUsers = await ensureCurrentUserFirst(finalSortedUsers)
             
             // Apply carousel visibility rules
+            #if DEBUG
+            let __t_filter_start = CFAbsoluteTimeGetCurrent()
+            #endif
             let filteredUsers = await filterProfilesForCarousel(verifiedUsers)
+            #if DEBUG
+            let __ms_filter = (CFAbsoluteTimeGetCurrent() - __t_filter_start) * 1000
+            print(String(format: "PERF Cache.carousel_filter: %.1f ms (input=%d, output=%d)", __ms_filter, verifiedUsers.count, filteredUsers.count))
+            #endif
             
             // Update cache with filtered users
             await MainActor.run {
@@ -534,9 +604,17 @@ class HomeViewCacheManager: ObservableObject {
             // Show users who haven't been viewed recently
             let neverViewedUsers = filteredUsers.filter { NewMusicIndicatorService.shared.getLastViewedTime(for: $0.id) == Date.distantPast }
             
+            #if DEBUG
+            let __perf_ms_total = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
+            print(String(format: "PERF Cache.loadAndSortFollowingUsers total: %.1f ms (final=%d)", __perf_ms_total, filteredUsers.count))
+            #endif
             return filteredUsers
             
         } catch {
+            #if DEBUG
+            let __perf_ms_err = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
+            print(String(format: "PERF Cache.loadAndSortFollowingUsers error path: %.1f ms (returning cached=%d)", __perf_ms_err, cachedFollowingUsers.count))
+            #endif
             return cachedFollowingUsers // Return cached data if available
         }
     }
@@ -1133,26 +1211,75 @@ class HomeViewCacheManager: ObservableObject {
     /// - Exclude users with show_listening_activity == false
     /// - Exclude users who have never tracked (history count == 0)
     private func filterProfilesForCarousel(_ users: [Profile]) async -> [Profile] {
-        let currentUserId = authService.session?.user.id.uuidString.lowercased()
-        var result: [Profile] = []
+        #if DEBUG
+        let __t_filter_start = CFAbsoluteTimeGetCurrent()
+        #endif
+        guard !users.isEmpty else { return users }
+        let currentUserLower = authService.session?.user.id.uuidString.lowercased()
+
+        // Step 1: Pre-filter privacy and gather candidate UUIDs (exclude current user here; we will include later)
+        var candidates: [Profile] = []
+        var candidateUUIDs: [UUID] = []
+        candidates.reserveCapacity(users.count)
         for user in users {
-            // Always include current user
-            if let currentId = currentUserId, user.id.lowercased() == currentId {
-                result.append(user)
+            if let currentId = currentUserLower, user.id.lowercased() == currentId {
                 continue
             }
-            // Respect privacy: hide if listening activity is disabled
-            if let show = user.privacy_settings?.show_listening_activity, show == false {
-                continue
-            }
-            // Include if user has ever tracked
-            let ever = await hasEverTracked(userId: user.id)
-            if ever {
-                result.append(user)
+            if let show = user.privacy_settings?.show_listening_activity, show == false { continue }
+            if let uuid = UUID(uuidString: user.id) {
+                candidateUUIDs.append(uuid)
+                candidates.append(user)
             }
         }
+
+        // Step 2: Batched query to determine which candidates have any listening history
+        var hasTrackedSet: Set<String> = []
+        do {
+            hasTrackedSet = try await supabaseService.getUsersWhoHaveTracked(userIds: candidateUUIDs)
+        } catch {
+            // Fallback: small concurrency-cap lookup using existing per-user call, capped to 8
+            let concurrencyLimit = 8
+            var tempSet = Set<String>()
+            
+            // Process candidates in chunks to limit concurrency
+            for candidateChunk in candidates.chunked(into: concurrencyLimit) {
+                await withTaskGroup(of: (String, Bool).self) { group in
+                    for profile in candidateChunk {
+                        group.addTask {
+                            let ever = await self.hasEverTracked(userId: profile.id)
+                            return (profile.id.lowercased(), ever)
+                        }
+                    }
+                    for await (idLower, ever) in group {
+                        if ever { tempSet.insert(idLower) }
+                    }
+                }
+            }
+            hasTrackedSet = tempSet
+        }
+
+        // Step 3: Build final list; include current user and any candidate in hasTrackedSet
+        var result: [Profile] = []
+        if let currentId = currentUserLower, let me = users.first(where: { $0.id.lowercased() == currentId }) {
+            result.append(me)
+        }
+        for user in candidates {
+            if hasTrackedSet.contains(user.id.lowercased()) {
+                result.append(user)
+                // Update TTL cache entry for future fast path
+                hasEverTrackedCache[user.id] = (value: true, timestamp: Date())
+            } else {
+                hasEverTrackedCache[user.id] = (value: false, timestamp: Date())
+            }
+        }
+
         // Ensure current user remains first if present
-        return await ensureCurrentUserFirst(result)
+        let final = await ensureCurrentUserFirst(result)
+        #if DEBUG
+        let __ms_filter_total = (CFAbsoluteTimeGetCurrent() - __t_filter_start) * 1000
+        print(String(format: "PERF Cache.filterProfilesForCarousel total: %.1f ms (in=%d, out=%d)", __ms_filter_total, users.count, final.count))
+        #endif
+        return final
     }
     
                 private func fetchRecentReposts(userIds: [String]) async throws -> [Repost] {
@@ -1282,4 +1409,4 @@ class HomeViewCacheManager: ObservableObject {
 }
 
 // MARK: - Timeout Helper
-// Note: withTimeout function is now in AsyncUtils.swift 
+// Note: withTimeout function is now in AsyncUtils.swift

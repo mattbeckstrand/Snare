@@ -766,6 +766,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     self.displayedFollowingActivity = Array(processedFeed.prefix(self.pageSize))
                     self.currentPage = 1
                     self.hasMoreFollowingActivity = processedFeed.count > self.pageSize
+                    #if DEBUG
+                    let __total_ms = Date().timeIntervalSince(startTime) * 1000
+                    print(String(format: "PERF HomeViewModel.fetchFollowingActivity: %.1f ms", __total_ms))
+                    #endif
                 }
 
                 let fetchTime = Date().timeIntervalSince(startTime)

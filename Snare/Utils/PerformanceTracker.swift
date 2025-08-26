@@ -47,6 +47,12 @@ class PerformanceTracker {
         if let count = metrics[label]?.count, count > maxMetricsPerOperation {
             metrics[label]?.removeFirst()
         }
+
+#if DEBUG
+        // Print timing in milliseconds for ad-hoc performance reviews
+        let ms = duration * 1000
+        print(String(format: "PERF %@: %.1f ms", label, ms))
+#endif
     }
     
     /// Get average performance for an operation

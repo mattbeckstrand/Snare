@@ -2,6 +2,10 @@ import Foundation
 import Supabase
 import SwiftUI
 
+#if !DEBUG
+private func print(_ items: Any..., separator: String = " ", terminator: String = "\n") {}
+#endif
+
 @MainActor
 class ScenarioService: ObservableObject {
     static let shared = ScenarioService()

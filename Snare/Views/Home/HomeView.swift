@@ -32,7 +32,10 @@ struct HomeView: View {
             return vm
         } else {
             let vm = HomeViewModelFactory.create()
-            self.viewModel = vm
+            // Defer state assignment to avoid "Modifying state during view update" warnings
+            DispatchQueue.main.async {
+                self.viewModel = vm
+            }
             return vm
         }
     }
@@ -43,7 +46,10 @@ struct HomeView: View {
             return vm
         } else {
             let vm = FollowingMusicViewModel()
-            self.followingMusicVM = vm
+            // Defer state assignment to avoid "Modifying state during view update" warnings
+            DispatchQueue.main.async {
+                self.followingMusicVM = vm
+            }
             return vm
         }
     }
@@ -70,6 +76,8 @@ struct HomeView: View {
 
     
     @State private var activeProfilePresentedAt: Date? = nil
+    // One-time gate to avoid duplicate initial preloads
+    @State private var didRunInitialPreload = false
     // Feed toggle: 0 = Following, 1 = For You (default For You for new users)
     @State private var selectedFeedSegment: Int = 1
     var body: some View {
@@ -202,26 +210,34 @@ HStack(alignment: .bottom, spacing: 8) {
                 }
                 
                 // All data loading happens in background to avoid blocking UI
-                Task.detached(priority: .userInitiated) {
-                    // Phase 1: Load cached data in parallel (preserving existing caching behavior)
-                    await withTaskGroup(of: Void.self) { group in
-                        group.addTask {
-                            let _ = await homeViewCache.getFollowingActivity(forceRefresh: false)
+                if !didRunInitialPreload {
+                    didRunInitialPreload = true
+                    Task.detached(priority: .userInitiated) {
+                        let __perf_start = CFAbsoluteTimeGetCurrent()
+                        // Phase 1: Load cached data in parallel (preserving existing caching behavior)
+                        await withTaskGroup(of: Void.self) { group in
+                            group.addTask {
+                                let _ = await homeViewCache.getFollowingActivity(forceRefresh: false)
+                            }
+                            group.addTask {
+                                let _ = await homeViewCache.getFollowingUsers()
+                            }
+                            group.addTask {
+                                let _ = await homeViewCache.getRecentlyPlayed()
+                            }
+                            group.addTask {
+                                // Update new music indicators (preserving existing functionality)
+                                await NewMusicIndicatorService.shared.quickUpdateIndicators()
+                            }
+                            group.addTask {
+                                // Preload For You feed in background (preserving existing preloading)
+                                await vm.fetchForYouActivityOptimized()
+                            }
                         }
-                        group.addTask {
-                            let _ = await homeViewCache.getFollowingUsers()
-                        }
-                        group.addTask {
-                            let _ = await homeViewCache.getRecentlyPlayed()
-                        }
-                        group.addTask {
-                            // Update new music indicators (preserving existing functionality)
-                            await NewMusicIndicatorService.shared.quickUpdateIndicators()
-                        }
-                        group.addTask {
-                            // Preload For You feed in background (preserving existing preloading)
-                            await vm.fetchForYouActivityOptimized()
-                        }
+                        #if DEBUG
+                        let __perf_ms = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
+                        print(String(format: "PERF HomeView.onAppear.preload: %.1f ms", __perf_ms))
+                        #endif
                     }
                 }
             }
