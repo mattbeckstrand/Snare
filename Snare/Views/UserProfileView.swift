@@ -467,6 +467,9 @@ struct UserProfileView: View {
     @ViewBuilder
     private func privateAccountView(for user: Profile) -> some View {
         VStack {
+            // Show the same custom navigation bar (includes back + ellipsis)
+            customNavigationBar
+            
             UserProfileHeaderView(
                 user: user,
                 viewModel: viewModel,

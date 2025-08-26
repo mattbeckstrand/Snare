@@ -401,7 +401,12 @@ struct DiscoverView: View {
                     ForEach(Array(viewModel.tastemakers.prefix(4))) { tastemaker in
                         EnhancedTastemakerCard(
                             tastemaker: tastemaker,
-                            relationshipStatus: viewModel.tastemakerRelationshipStatuses[UUID(uuidString: tastemaker.profile.id) ?? UUID()]
+                            relationshipStatus: viewModel.tastemakerRelationshipStatuses[UUID(uuidString: tastemaker.profile.id) ?? UUID()],
+                            onProfileTapped: {
+                                if let userId = UUID(uuidString: tastemaker.profile.id) {
+                                    selectedProfileForNavigation = userId
+                                }
+                            }
                         )
                     }
                 }
@@ -805,6 +810,17 @@ struct EnhancedAlbumCard: View {
 struct EnhancedTastemakerCard: View {
     let tastemaker: Tastemaker
     let relationshipStatus: RelationshipStatus?
+    let onProfileTapped: (() -> Void)?
+
+    init(
+        tastemaker: Tastemaker,
+        relationshipStatus: RelationshipStatus?,
+        onProfileTapped: (() -> Void)? = nil
+    ) {
+        self.tastemaker = tastemaker
+        self.relationshipStatus = relationshipStatus
+        self.onProfileTapped = onProfileTapped
+    }
     
     var body: some View {
         VStack(spacing: 12) {
@@ -816,6 +832,9 @@ struct EnhancedTastemakerCard: View {
                     borderWidth: 1,
                     borderColor: Color.secondary.opacity(0.2)
                 )
+                .onTapGesture {
+                    onProfileTapped?()
+                }
                 
                 // Activity indicator
                 Circle()
