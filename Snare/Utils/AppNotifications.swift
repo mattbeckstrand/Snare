@@ -28,6 +28,7 @@ extension Notification.Name {
     static let followRequestsChanged = Notification.Name("followRequestsChanged")
     static let followingActivityUpdated = Notification.Name("followingActivityUpdated")
     static let repostCreated = Notification.Name("repostCreated")
+    static let repostDeleted = Notification.Name("repostDeleted")
 
     // Comments
     static let CommentAdded = Notification.Name("CommentAdded")

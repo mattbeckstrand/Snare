@@ -273,13 +273,26 @@ class HomeViewCacheManager: ObservableObject {
             }
             
             // Process feed items
-            let processedFeed = await processActivityFeed(
+            var processedFeed = await processActivityFeed(
                 history: allHistory,
                 reviews: allReviews,
                 discoveries: discoveries,
                 reposts: reposts,
                 userIdsToFetch: userIdsToFetch
             )
+
+            // Preserve very recent locally-inserted top items to avoid flicker after posting
+            // This protects against eventual consistency where new posts aren't in server results yet
+            let recentThreshold = Date().addingTimeInterval(-60) // last 60 seconds
+            let existingTop = self.cachedFollowingActivity.prefix(5)
+            let recentLocalTop = existingTop.filter { self.getTimestamp(for: $0) >= recentThreshold }
+            if !recentLocalTop.isEmpty {
+                let processedIds = Set(processedFeed.map { $0.id })
+                let uniqueRecent = recentLocalTop.filter { !processedIds.contains($0.id) }
+                if !uniqueRecent.isEmpty {
+                    processedFeed = uniqueRecent + processedFeed
+                }
+            }
             
             // If processed feed is empty but we already have cached data, keep existing cache.
             // This avoids wiping the feed during temporary network issues/timeouts.
@@ -970,6 +983,39 @@ class HomeViewCacheManager: ObservableObject {
         invalidateFeedCache()
         invalidateRecentlyPlayedCache()
         invalidateFollowingUsersCache()
+    }
+
+    /// Mark feed cache as fresh after local insertions to avoid immediate background refresh overriding new items
+    func bumpFeedCacheFreshness() {
+        lastFeedFetch = Date()
+    }
+    
+    /// Immediately remove an item from the cache by ID for responsive deletions
+    func removeItemFromCache(id: String) {
+        cachedFollowingActivity.removeAll { item in
+            switch item {
+            case .review(let review, _):
+                return review.id.uuidString == id
+            case .discovery(let discovery, _):
+                return discovery.id.uuidString == id
+            case .repost(let repost):
+                // For reposts, we need to check the content ID and user ID
+                // This will be handled by the view model with more specific logic
+                return false
+            case .listening:
+                return false
+            }
+        }
+    }
+    
+    /// Remove a repost from the cache by content ID and user ID for responsive unreposting
+    func removeRepostFromCache(contentId: UUID, userId: UUID) {
+        cachedFollowingActivity.removeAll { item in
+            if case .repost(let repost) = item {
+                return repost.contentId == contentId && repost.userId == userId
+            }
+            return false
+        }
     }
     
     func invalidateFollowingUsersCache() {
