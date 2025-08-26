@@ -729,6 +729,54 @@ class ScenarioService: ObservableObject {
             .eq("id", value: id.uuidString)
             .execute()
         print("[ScenarioService][Admin] Ended scenario now: \(id)")
+
+        // After ending, notify participants that results are posted
+        do {
+            // Fetch scenario title for nicer messaging
+            let scenarios: [Scenario] = try await client.database
+                .from("scenarios")
+                .select()
+                .eq("id", value: id.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            let scenarioTitle = scenarios.first?.title ?? "SongDrop"
+
+            // Fetch distinct participants: submitters ∪ voters
+            struct UserIdOnly: Decodable { let user_id: String }
+            let submitters: [UserIdOnly] = try await client.database
+                .from("scenario_submissions")
+                .select("user_id")
+                .eq("scenario_id", value: id.uuidString)
+                .execute()
+                .value
+            let voters: [UserIdOnly] = try await client.database
+                .from("scenario_votes")
+                .select("user_id")
+                .eq("scenario_id", value: id.uuidString)
+                .execute()
+                .value
+
+            let submitterIds = submitters.map { $0.user_id }
+            let voterIds = voters.map { $0.user_id }
+            var unique = Set<String>()
+            for uid in submitterIds { unique.insert(uid.lowercased()) }
+            for uid in voterIds { unique.insert(uid.lowercased()) }
+
+            print("[ScenarioService][Admin] Notifying participants count=\(unique.count) for scenario=\(id)")
+
+            // Send notifications
+            for userId in unique {
+                await SocialNotificationService.shared.sendScenarioResultsNotification(
+                    to: userId,
+                    scenarioId: id.uuidString,
+                    scenarioTitle: scenarioTitle
+                )
+            }
+            print("[ScenarioService][Admin] Completed sending results notifications for scenario=\(id)")
+        } catch {
+            print("[ScenarioService][Admin] Failed to notify participants: \(error)")
+        }
     }
 
     /// Deactivate a scenario (admin)

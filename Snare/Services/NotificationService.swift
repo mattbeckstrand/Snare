@@ -20,6 +20,7 @@ enum NotificationType: String, CaseIterable, Codable {
     case message = "message"
     case mention = "mention"
     case listeningActivity = "listening_activity"
+    case scenarioResults = "scenario_results"
     
     var icon: String {
         switch self {
@@ -31,6 +32,7 @@ enum NotificationType: String, CaseIterable, Codable {
         case .message: return "envelope.fill"
         case .mention: return "at"
         case .listeningActivity: return "music.note"
+        case .scenarioResults: return "trophy.fill"
         }
     }
     
@@ -44,6 +46,7 @@ enum NotificationType: String, CaseIterable, Codable {
         case .message: return .purple
         case .mention: return .orange
         case .listeningActivity: return .orange
+        case .scenarioResults: return .orange
         }
     }
 }
@@ -226,7 +229,7 @@ struct IndividualNotification: Identifiable, Codable {
             return "user_profile"
         case .mention:
             return "comment_detail"
-        case .message, .listeningActivity:
+        case .message, .listeningActivity, .scenarioResults:
             return "home"
         }
     }
@@ -262,6 +265,10 @@ struct IndividualNotification: Identifiable, Codable {
             }
         case .message, .listeningActivity:
             break
+        case .scenarioResults:
+            if let contentId = contentId {
+                data["scenario_id"] = contentId.uuidString
+            }
         }
         
         return data

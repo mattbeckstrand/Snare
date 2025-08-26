@@ -307,6 +307,33 @@ class SocialNotificationService: ObservableObject {
     
     // MARK: - Helper Methods
     
+    /// Notify a user that a scenario's results are available
+    func sendScenarioResultsNotification(
+        to userId: String,
+        scenarioId: String,
+        scenarioTitle: String
+    ) async {
+        let title = "SongDrop ended"
+        let body = "Results are posted."
+        let type = "scenario_results"
+
+        var data: [String: Any] = [
+            "type": type,
+            "contentType": "scenario",
+            "contentId": scenarioId,
+            "scenarioId": scenarioId,
+            "scenarioTitle": scenarioTitle
+        ]
+
+        await sendNotificationToUser(
+            userId: userId,
+            title: title,
+            body: body,
+            type: type,
+            data: data
+        )
+    }
+
     /// Send push notification via Supabase
     private func sendNotificationToUser(
         userId: String,

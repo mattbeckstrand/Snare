@@ -29,4 +29,10 @@ verify_jwt = true
 import_map = "./functions/get-spotify-auth-status/deno.json"
 entrypoint = "./functions/get-spotify-auth-status/index.ts"
 
+[functions.notify-scenario-results]
+enabled = true
+verify_jwt = false
+import_map = "./functions/notify-scenario-results/deno.json"
+entrypoint = "./functions/notify-scenario-results/index.ts"
+
 
