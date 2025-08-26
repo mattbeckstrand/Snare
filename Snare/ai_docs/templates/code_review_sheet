@@ -1,0 +1,117 @@
+# Code Review Sheet - High-Level Triage (Snare)
+
+> Purpose: Run this first for any change. It gives a fast, high-signal overview and routes you to specialized review templates when needed.
+
+---
+
+## 1) Overview
+
+**Change Title:** [Short, specific]
+
+**Scope:** [Feature/fix/chore] via `task_template`
+
+**Default Risk:** Medium (unless trivially safe)
+
+**Links:** [Branch/PR/Diff]
+
+---
+
+## 2) Quick Triage Checklist (stop at first failure; otherwise proceed)
+
+- [ ] Build clean and app runs through changed flow(s)
+- [ ] Reuse-first: no duplication when an existing function/service exists
+- [ ] No AI slop: dead code, commented blocks, broad catches, unused imports/vars
+- [ ] Architecture fit: UI in `Views/`, logic in `ViewModels/`, data/side-effects in `Services/`
+- [ ] UX fit: style consistent, dark/light mode OK, a11y basics OK
+- [ ] No obvious perf risk (render loops, repeated requests, heavy main-thread work)
+- [ ] No security/privacy flags (secrets/PII in code/logs, unsafe URLs, entitlements)
+
+If any box is unchecked, proceed to the appropriate specialized template(s) below.
+
+---
+
+## 3) Routing to Specialized Reviews
+
+- Performance concerns → use `performance_review`
+- Code duplication/AI slop/cleanup → use `code_cleanup_review`
+- Architecture boundary concerns → use `architecture_review`
+- UX polish gaps → use `ux_polish_review`
+- Security/privacy concerns → use `security_review`
+- Mobile footprint/network concerns → use `mobile_review`
+
+---
+
+## 4) Findings & Routing Decisions
+
+**Summary (1–3 sentences):**
+
+**Specialized reviews to run:**
+- [ ] performance_review
+- [ ] code_cleanup_review
+- [ ] architecture_review
+- [ ] ux_polish_review
+- [ ] security_review
+- [ ] mobile_review
+
+**Blocking issues (must fix before merge):**
+- [ ]
+- [ ]
+
+**Non-blocking improvements (follow-up tasks):**
+- [ ]
+- [ ]
+
+**Risk Level:** Low | Medium | High (default Medium)
+
+**Approval Path:**
+- Low: AI merge OK
+- Medium: Human skim required
+- High: Human approval required
+
+---
+
+## 5) Build & Logs (CLI preferred; Xcode fallback)
+
+```bash
+# List schemes
+xcodebuild -list -project Snare.xcodeproj | cat
+
+# (Optional) Show destinations
+xcodebuild -showdestinations -project Snare.xcodeproj -scheme Snare | cat
+
+# Build for iOS Simulator (adjust as needed)
+xcodebuild \
+  -project Snare.xcodeproj \
+  -scheme Snare \
+  -destination 'platform=iOS Simulator,name=iPhone 15,OS=latest' \
+  build | tee build.log
+```
+
+If CLI build is blocked by signing/environment, build in Xcode and paste relevant build logs here.
+
+---
+
+## 6) Follow-up Task Prompt (Copy/Paste using `task_template`)
+
+```
+Create a new task using `ai_docs/templates/task_template` titled:
+"[Fix] Address code review sheet findings: <Change Title>"
+
+Goal: Resolve the blocking issues and run the routed specialized reviews as needed.
+
+Context:
+- Related branch/PR/diff: <link or note>
+- Files involved: <list paths>
+- Summary of the change: <1-2 sentences>
+
+Issues to address:
+- <copy Blocking issues and selected specialized reviews>
+
+Success criteria:
+- All blocking issues resolved
+- No new build errors/warnings
+- Architecture and style remain consistent
+- Performance risks measured and mitigated where relevant
+```
+
+

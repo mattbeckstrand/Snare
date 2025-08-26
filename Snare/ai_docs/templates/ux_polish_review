@@ -1,0 +1,46 @@
+# UX Polish Review - Snare
+
+> Use when UI doesn’t match existing style or needs accessibility refinement.
+
+---
+
+## 1) Targets
+
+**Screens/components:** [List]
+
+**Issues observed:** [Spacing/typography/colors, dark/light mismatches, copy, states]
+
+---
+
+## 2) Checks
+
+- [ ] Style matches app (spacing, type, color tokens)
+- [ ] Dark and light mode visually correct
+- [ ] Empty/loading/error states present and consistent
+- [ ] Copy concise and consistent with voice
+- [ ] Accessibility: VoiceOver labels, tap targets, dynamic type where applicable
+
+---
+
+## 3) Findings
+
+**Polish changes made:**
+
+**Remaining polish items:**
+
+---
+
+## 4) Follow-up Task Prompt
+
+```
+Create a new task using `ai_docs/templates/task_template` titled:
+"[UX] Polish <screen/component> for production quality"
+
+Goal: Bring the UI to production polish consistent with the app’s style.
+
+Context: Screens/components and screenshots if possible.
+
+Success criteria: Visual consistency, dark/light support, a11y basics, clean build.
+```
+
+

@@ -1,0 +1,104 @@
+# Performance Review - Snare
+
+> Use when the triage or code review indicates performance/timing risk or goals. Measurements use print-based timing during development.
+
+---
+
+## 1) Scope & Budgets
+
+**Flows/Functions to measure:** [List]
+
+**Performance goals/budgets:**
+- Warm path budget: [e.g., <= 120 ms]
+- Cold path budget: [e.g., <= 250 ms]
+- UI interaction budget (tap → response/first paint): [e.g., <= 100 ms]
+
+---
+
+## 2) Measurement Protocol (temporary prints)
+
+- Baseline BEFORE changes; use the same device/simulator, inputs, and path.
+- Warm runs: take median of 5 runs. Cold path: 3 cold runs (clean state).
+- Use labeled timing prints; guard/remove under DEBUG before release.
+
+Helper snippet (Swift):
+```
+let start = CFAbsoluteTimeGetCurrent()
+// work
+let ms = (CFAbsoluteTimeGetCurrent() - start) * 1000
+print("PERF <label>: \(ms)")
+```
+
+Record measurements:
+- Baseline (before): [run list + median]
+- After change: [run list + median]
+
+---
+
+## 3) Constraints & Reuse
+
+- Keep edits minimal and localized; no speculative refactors
+- Reuse existing services/loaders/cache; do not add abstractions unless required
+- Avoid moving logic across layers unless approved (see architecture review)
+
+---
+
+## 4) Checks
+
+- [ ] Move heavy work off main thread where safe
+- [ ] Avoid duplicate network calls; reuse existing `Service` methods
+- [ ] Use existing artwork/cache loaders; avoid redundant decoding
+- [ ] Prevent excessive SwiftUI re-renders; avoid heavy work in `body`
+- [ ] Throttle/debounce user-driven or frequent operations
+
+---
+
+## 5) Results & Decision
+
+Significance thresholds:
+- Accept improvements only if >= max(10%, 50 ms)
+- Treat regressions > max(5%, 25 ms) as BLOCKING
+
+Budget status:
+- Warm path: Met | Missed (by ___ ms or ___%)
+- Cold path: Met | Missed (by ___ ms or ___%)
+- Interaction: Met | Missed (by ___ ms or ___%)
+
+Decision:
+- Meets budget and clears significance → Accept
+- Misses budget → Revert or create targeted follow-up
+- Regression beyond threshold → Revert or escalate
+
+---
+
+## 6) Regression Policy & Escalation
+
+- Perf freeze on touched path: 7 days. New changes must demonstrate measured benefit meeting significance.
+- Document the measurement path, budgets, and results in the PR/notes.
+- Escalate to user BEFORE proceeding if:
+  - Touching core `Services/` or widely used `ViewModels/`
+  - Affects > 10 files or changes data access patterns
+
+---
+
+## 7) Optional Profiling (if prints show risk)
+
+- Time Profiler: CPU hotspots; Allocations: leaks/retentions
+- Network: duplicate requests/chattiness; Disk I/O: blocking operations
+
+---
+
+## 8) Follow-up Task Prompt
+
+```
+Create a new task using `ai_docs/templates/task_template` titled:
+"[Perf] Optimize <area> based on measurements for <Change Title>"
+
+Goal: Implement targeted optimizations verified by timing prints.
+
+Context: Paste before/after timings, affected files/functions, and budgets.
+
+Success criteria: Meets budgets; improvement >= max(10%, 50 ms); no regressions.
+```
+
+

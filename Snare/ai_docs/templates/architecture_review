@@ -1,0 +1,48 @@
+# Architecture Review - Snare
+
+> Use when changes may violate layering or introduce cross-module coupling.
+
+---
+
+## 1) Context
+
+**Files/areas:** [List]
+
+**Intended responsibilities:** Views (UI), ViewModels (state/logic), Services (data/side-effects)
+
+---
+
+## 2) Checks
+
+- [ ] No networking or storage in `Views/`
+- [ ] Minimal side-effects in UI; business logic in `ViewModels/`
+- [ ] Data access in `Services/`; reuse existing service methods
+- [ ] Names and locations follow conventions
+- [ ] No circular or tight coupling introduced
+
+---
+
+## 3) Findings
+
+**Misplacements found:**
+
+**Refactors applied (minimal, targeted):**
+
+**Remaining risks:**
+
+---
+
+## 4) Follow-up Task Prompt
+
+```
+Create a new task using `ai_docs/templates/task_template` titled:
+"[Arch] Correct layering and boundaries in <area>"
+
+Goal: Restore proper layering and reduce coupling with minimal edits.
+
+Context: List files and specific boundary issues.
+
+Success criteria: Responsibilities aligned; no direct cross-layer calls; builds clean.
+```
+
+

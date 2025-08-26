@@ -1,0 +1,48 @@
+# Security & Privacy Review - Snare
+
+> Use when handling user data, deep links, permissions, or sensitive flows.
+
+---
+
+## 1) Context
+
+**Flows/files:** [List]
+
+**Data types involved:** [PII, tokens, IDs]
+
+---
+
+## 2) Checks
+
+- [ ] No secrets/keys/PII committed or logged
+- [ ] Safe URL/deep links; input validated
+- [ ] Entitlements/permissions justified; least privilege
+- [ ] Errors non-sensitive; user messages friendly
+- [ ] Network requests use existing services and secure endpoints
+
+---
+
+## 3) Findings
+
+**Issues found:**
+
+**Mitigations applied:**
+
+**Residual risk:**
+
+---
+
+## 4) Follow-up Task Prompt
+
+```
+Create a new task using `ai_docs/templates/task_template` titled:
+"[Security] Address security/privacy concerns in <area>"
+
+Goal: Eliminate security/privacy risks while maintaining functionality.
+
+Context: List issues with severity and files impacted.
+
+Success criteria: No secrets/PII exposure, safe inputs, justified entitlements.
+```
+
+

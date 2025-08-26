@@ -1,0 +1,45 @@
+# Mobile Footprint Review - Snare
+
+> Use when change may affect app size, asset weight, or network usage.
+
+---
+
+## 1) Context
+
+**Areas/files:** [List]
+
+**Assets/Requests added:** [List]
+
+---
+
+## 2) Checks
+
+- [ ] Large assets optimized; no unused assets committed
+- [ ] Network usage reasonable; no accidental polling or chatty loops
+- [ ] Reuse existing caching; avoid repeated identical downloads
+- [ ] Respect data saver scenarios where applicable
+
+---
+
+## 3) Findings
+
+**Size/network risks:**
+
+**Mitigations applied:**
+
+---
+
+## 4) Follow-up Task Prompt
+
+```
+Create a new task using `ai_docs/templates/task_template` titled:
+"[Mobile] Reduce footprint for <area>"
+
+Goal: Reduce app/network footprint without losing functionality.
+
+Context: List assets/requests and proposed optimizations.
+
+Success criteria: Smaller assets/less network, no regressions, clean build.
+```
+
+
