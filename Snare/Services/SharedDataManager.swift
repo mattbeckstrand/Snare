@@ -49,6 +49,39 @@ class SharedDataManager: ObservableObject {
     private init() {
         // Load cached data on init
         loadCachedData()
+        
+        // Listen for notifications to invalidate cache when data changes
+        setupNotificationObservers()
+    }
+    
+    private func setupNotificationObservers() {
+        // Listen for following relationship changes to invalidate following cache
+        NotificationCenter.default.addObserver(forName: .friendsDataChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.invalidateFollowingCache() }
+        }
+        
+        // Listen for following users updates to invalidate following cache
+        NotificationCenter.default.addObserver(forName: .followingUsersUpdated, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.invalidateFollowingCache() }
+        }
+        
+        // Listen for review changes that might affect user activity
+        NotificationCenter.default.addObserver(forName: .reviewCreated, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.invalidateFollowingCache() }
+        }
+        
+        NotificationCenter.default.addObserver(forName: .reviewDeleted, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.invalidateFollowingCache() }
+        }
+        
+        // Listen for repost changes that might affect user activity
+        NotificationCenter.default.addObserver(forName: .repostCreated, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.invalidateFollowingCache() }
+        }
+        
+        NotificationCenter.default.addObserver(forName: .repostDeleted, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.invalidateFollowingCache() }
+        }
     }
     
     // MARK: - Profile Management

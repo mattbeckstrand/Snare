@@ -7,6 +7,7 @@ struct ListeningHistorySettingsView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showEditHistoryView = false
     @State private var isLoadingProfile = false
+    @State private var showBlockedSongsView = false
     
     var body: some View {
         List {
@@ -67,6 +68,19 @@ struct ListeningHistorySettingsView: View {
                 .foregroundColor(.red)
                 */
             }
+            
+            Section("Privacy & Control") {
+                Button(action: {
+                    // Show blocked songs management
+                    showBlockedSongsView = true
+                }) {
+                    HStack {
+                        Image(systemName: "slash.circle")
+                        Text("Manage Blocked Songs")
+                    }
+                    .foregroundColor(.primary)
+                }
+            }
         }
         .navigationTitle("Listening History")
         .navigationBarTitleDisplayMode(.large)
@@ -102,6 +116,10 @@ struct ListeningHistorySettingsView: View {
                         }
                 }
             }
+        }
+        .sheet(isPresented: $showBlockedSongsView) {
+            BlockedSongsView()
+                .environmentObject(authViewModel)
         }
     }
 } 

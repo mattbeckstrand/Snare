@@ -21,6 +21,34 @@ class FollowingMusicViewModel: ObservableObject {
         NotificationCenter.default.addObserver(forName: .userProfileUpdated, object: nil, queue: .main) { [weak self] _ in
             Task { await self?.loadFollowing() }
         }
+        
+        // Observe following relationship changes to refresh the following list
+        NotificationCenter.default.addObserver(forName: .friendsDataChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.loadFollowing() }
+        }
+        
+        // Observe when the following users list is updated
+        NotificationCenter.default.addObserver(forName: .followingUsersUpdated, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.loadFollowing() }
+        }
+        
+        // Observe review creation/deletion to refresh following list (new content may affect user activity)
+        NotificationCenter.default.addObserver(forName: .reviewCreated, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.loadFollowing() }
+        }
+        
+        NotificationCenter.default.addObserver(forName: .reviewDeleted, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.loadFollowing() }
+        }
+        
+        // Observe repost creation/deletion to refresh following list (reposts affect user activity)
+        NotificationCenter.default.addObserver(forName: .repostCreated, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.loadFollowing() }
+        }
+        
+        NotificationCenter.default.addObserver(forName: .repostDeleted, object: nil, queue: .main) { [weak self] _ in
+            Task { await self?.loadFollowing() }
+        }
     }
     
     deinit {

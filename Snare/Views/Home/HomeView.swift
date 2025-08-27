@@ -77,6 +77,11 @@ struct HomeView: View {
                         proxy.scrollTo("home_top_anchor", anchor: .top)
                     }
                 }
+#if canImport(UIKit)
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                    Task { await viewModel.refreshForYouDelta() }
+                }
+#endif
                 
                 // Floating Review Button with Tutorial Hint
                 VStack {
@@ -170,29 +175,20 @@ struct HomeView: View {
                 
                 // Load persisted feed preference per-user immediately (synchronous, fast)
                 if let userId = authViewModel.user?.id {
-                    // If tutorial is active per-user flag, force Following first
-                    let firstReviewKey = "first_review_completed_\(userId)"
-                    let hasCompleted = UserDefaults.standard.bool(forKey: firstReviewKey)
-                    if !hasCompleted {
-                        self.selectedFeedSegment = 0
-                        print("[HomeView] Tutorial active via defaults. Forcing feed to Following for user=\(userId)")
+                    let key = "home_feed_selection_\(userId)"
+                    if let stored = UserDefaults.standard.object(forKey: key) as? Int {
+                        self.selectedFeedSegment = stored
+                        print("[HomeView] Restored feed selection=\(stored) for user=\(userId)")
                     } else {
-                        let key = "home_feed_selection_\(userId)"
-                        if let stored = UserDefaults.standard.object(forKey: key) as? Int {
-                            self.selectedFeedSegment = stored
-                            print("[HomeView] Restored feed selection=\(stored) for user=\(userId)")
-                        } else {
-                            self.selectedFeedSegment = 1
-                            UserDefaults.standard.set(1, forKey: key)
-                            print("[HomeView] No stored feed selection. Defaulting to For You for user=\(userId)")
-                        }
+                        self.selectedFeedSegment = 1
+                        UserDefaults.standard.set(1, forKey: key)
+                        print("[HomeView] No stored feed selection. Defaulting to For You for user=\(userId)")
                     }
                 }
                 
                 // During tutorial, ensure we start on Following so the tutorial is visible
                 if vm.tutorialPhase != .none {
-                    print("[Tutorial] Active phase=\(vm.tutorialPhase). Forcing feed to Following for visibility.")
-                    self.selectedFeedSegment = 0
+                    print("[Tutorial] Active phase=\(vm.tutorialPhase). (No longer forcing feed selection.)")
                 }
                 
                 // Initialize tutorial phase observer
@@ -238,9 +234,9 @@ struct HomeView: View {
                     print("[HomeView] Feed selection changed to \(newVal == 0 ? "Following" : "For You") for user=\(userId)")
                 }
                 let vm = viewModel
-                if newVal == 1 && vm.forYouActivity.isEmpty && !vm.isForYouLoading {
-                    print("[HomeView] Preloading For You feed on selection.")
-                    Task { await vm.fetchForYouActivityOptimized() }
+                if newVal == 1 {
+                    print("[HomeView] Ensuring For You is fresh on selection.")
+                    Task { await vm.refreshForYouDelta() }
                 }
                 // If we're in the final tutorial step and the user switches to For You, complete tutorial
                 // (This is a backup in case the menu button action didn't trigger)
@@ -529,31 +525,26 @@ struct HomeView: View {
                     Button(action: { 
                         let vm = viewModel
                         print("[Tutorial] Following button tapped. Current phase: \(vm.tutorialPhase)")
-                        
-                        // Complete tutorial if user taps on menu during final step
                         if vm.tutorialPhase == .switchToForYouIntro {
                             print("[Tutorial] User tapped Following in Snare menu during final step. Completing tutorial.")
                             vm.dismissFirstReviewPrompt()
                         }
-                        
                         selectedFeedSegment = 0
                     }) {
-                        Label("Following", systemImage: "person.2")
+                        Label("Following", systemImage: selectedFeedSegment == 0 ? "checkmark" : "person.2")
                     }
+                    
                     
                     Button(action: { 
                         let vm = viewModel
                         print("[Tutorial] For You button tapped. Current phase: \(vm.tutorialPhase)")
-                        
-                        // Complete tutorial if user taps on menu during final step
                         if vm.tutorialPhase == .switchToForYouIntro {
                             print("[Tutorial] User tapped For You in Snare menu during final step. Completing tutorial.")
                             vm.dismissFirstReviewPrompt()
                         }
-                        
                         selectedFeedSegment = 1
                     }) {
-                        Label("For You", systemImage: "star")
+                        Label("For You", systemImage: selectedFeedSegment == 1 ? "checkmark" : "star")
                     }
                 } label: {
                     HStack(spacing: 6) {
@@ -568,7 +559,6 @@ struct HomeView: View {
                     }
                     .contentShape(Rectangle())
                     .simultaneousGesture(TapGesture().onEnded({
-                        // If user taps the label during the final step (even if they don't select an option), dismiss tutorial
                         let vm = viewModel
                         if vm.tutorialPhase == .switchToForYouIntro {
                             print("[Tutorial] Snare label tapped (menu opening). Completing tutorial.")
@@ -1247,6 +1237,15 @@ struct HomeView: View {
             }
             group.addTask {
                 await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+            }
+            group.addTask {
+                // Keep cache; attempt a delta refresh first, then fallback to full fetch
+                await viewModel.refreshForYouDelta()
+                // Read actor-isolated state on the main actor
+                let needsFull: Bool = await MainActor.run { viewModel.forYouActivity.isEmpty && !viewModel.isForYouLoading }
+                if needsFull {
+                    await viewModel.fetchForYouActivityOptimized()
+                }
             }
         }
     }

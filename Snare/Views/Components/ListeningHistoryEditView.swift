@@ -9,7 +9,6 @@ struct ListeningHistoryEditView: View {
     let profile: Profile
     let mode: ListeningHistoryEditMode
 
-
     @StateObject private var viewModel: UserProfileViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
@@ -23,6 +22,9 @@ struct ListeningHistoryEditView: View {
     @State private var isSelectionMode = false
     @State private var selectedEntries: Set<UUID> = []
     @State private var showMultiDeleteConfirmation = false
+    
+    @StateObject private var songBlockService = SongBlockService.shared
+    @State private var blockedSongIds: Set<UUID> = []
     
     init(profile: Profile, mode: ListeningHistoryEditMode = .limited) {
         self.profile = profile
@@ -44,6 +46,18 @@ struct ListeningHistoryEditView: View {
             Task {
                 guard let currentUserID = authViewModel.user?.id else { return }
                 await viewModel.loadData(for: UUID(uuidString: profile.id)!, currentUserID: currentUserID)
+                
+                // Load blocked songs
+                if let userId = UUID(uuidString: currentUserID) {
+                    do {
+                        let blockedIds = try await songBlockService.getBlockedSongs(for: userId)
+                        await MainActor.run {
+                            blockedSongIds = Set(blockedIds)
+                        }
+                    } catch {
+                        print("Error loading blocked songs: \(error)")
+                    }
+                }
             }
         }
         .onDisappear {
@@ -113,6 +127,7 @@ struct ListeningHistoryEditView: View {
                 // Selection mode toggle or Select All button
                 if !viewModel.listeningHistory.isEmpty {
                     if isSelectionMode {
+                        // Select All / Deselect All button
                         Button(action: {
                             if selectedEntries.count == viewModel.listeningHistory.count {
                                 selectedEntries.removeAll()
@@ -122,7 +137,7 @@ struct ListeningHistoryEditView: View {
                         }) {
                             Text(selectedEntries.count == viewModel.listeningHistory.count ? "Deselect All" : "Select All")
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(.primary)
+                                .foregroundColor(.blue)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
                                 .background(
@@ -136,12 +151,13 @@ struct ListeningHistoryEditView: View {
                         }
                         .buttonStyle(PlainButtonStyle())
                     } else {
+                        // Edit button
                         Button(action: {
                             isSelectionMode = true
                         }) {
                             Text("Select")
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(.primary)
+                                .foregroundColor(.blue)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
                                 .background(
@@ -155,30 +171,6 @@ struct ListeningHistoryEditView: View {
                         }
                         .buttonStyle(PlainButtonStyle())
                     }
-                } else {
-                    // Invisible button for balance
-                    Button(action: {}) {
-                        Text("Select")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.clear)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 8)
-                    }
-                    .disabled(true)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            
-            if !isSelectionMode {
-                ProfileAvatar.large(avatarUrl: profile.avatar_url, userId: profile.id, showNewMusicIndicator: false)
-                
-                VStack(spacing: 4) {
-                    Text(profile.display_name ?? profile.username ?? "User")
-                        .appTextStyle(.headline)
-                    Text(mode == .full ? "Tap songs to delete from history" : "Recent listening history")
-                        .appTextStyle(.secondary)
-                        .foregroundColor(.secondary)
                 }
             }
             
@@ -278,7 +270,11 @@ struct ListeningHistoryEditView: View {
                                 onDelete: {
                                     selectedEntryForDeletion = entry
                                     showDeleteConfirmation = true
-                                }
+                                },
+                                onBlock: {
+                                    toggleSongBlock(for: song.id)
+                                },
+                                isBlocked: blockedSongIds.contains(song.id)
                             )
                             .padding(.horizontal, 20)
                             .onAppear {
@@ -331,6 +327,8 @@ struct ListeningHistoryEditView: View {
             .padding(.vertical, 24)
         }
     }
+    
+    // MARK: - Helper Methods
     
     private func toggleSelection(for entryId: UUID) {
         if selectedEntries.contains(entryId) {
@@ -423,19 +421,55 @@ struct ListeningHistoryEditView: View {
                         isSelectionMode = false
                     }
                 } else {
-                                    // Just remove from the array in place
-                await MainActor.run {
-                    viewModel.listeningHistory.removeAll { selectedEntries.contains($0.id) }
-                    selectedEntries.removeAll()
-                    isSelectionMode = false
+                    // Just remove from the array in place
+                    await MainActor.run {
+                        viewModel.listeningHistory.removeAll { selectedEntries.contains($0.id) }
+                        selectedEntries.removeAll()
+                        isSelectionMode = false
+                    }
                 }
+                
+                isDeleting = false
+                NotificationCenter.default.post(name: .listeningHistoryDidChange, object: nil)
+            } catch {
+                isDeleting = false
+            }
+        }
+    }
+    
+    // MARK: - Song Blocking
+    
+    private func toggleSongBlock(for songId: UUID) {
+        Task {
+            guard let currentUserId = authViewModel.user?.id,
+                  let userId = UUID(uuidString: currentUserId) else {
+                return
             }
             
-            isDeleting = false
-            NotificationCenter.default.post(name: .listeningHistoryDidChange, object: nil)
-        } catch {
-            isDeleting = false
-        }
+            do {
+                if blockedSongIds.contains(songId) {
+                    // Unblock
+                    try await songBlockService.unblockSong(userId: userId, songId: songId)
+                    await MainActor.run {
+                        blockedSongIds.remove(songId)
+                    }
+                } else {
+                    // Block
+                    try await songBlockService.blockSong(userId: userId, songId: songId)
+                    await MainActor.run {
+                        blockedSongIds.insert(songId)
+                    }
+                }
+                
+                // Clear cache to refresh data
+                if let userId = UUID(uuidString: profile.id) {
+                    SupabaseService.shared.clearListeningHistoryCache(for: userId)
+                }
+                
+            } catch {
+                // Handle error
+                print("Error toggling song block: \(error)")
+            }
         }
     }
 }
@@ -448,6 +482,8 @@ struct ListeningHistoryEditRow: View {
     let isSelected: Bool
     let onToggleSelection: () -> Void
     let onDelete: () -> Void
+    let onBlock: () -> Void
+    let isBlocked: Bool
     
     var body: some View {
         HStack(spacing: 12) {
@@ -481,19 +517,43 @@ struct ListeningHistoryEditRow: View {
                 Text(entry.timestamp.timeAgoDisplay())
                     .appTextStyle(.caption)
                     .foregroundColor(.secondary)
+                
+                // Show blocked status
+                if isBlocked {
+                    HStack(spacing: 4) {
+                        Image(systemName: "slash.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundColor(.orange)
+                        Text("Blocked from history")
+                            .font(.system(size: 10))
+                            .foregroundColor(.orange)
+                    }
+                }
             }
             
             Spacer()
             
-            // Delete button (only show in non-selection mode)
+            // Action buttons
             if !isSelectionMode {
-                Button(action: onDelete) {
-                    Image(systemName: "minus.circle.fill")
-                        .font(.system(size: 24))
-                        .foregroundColor(.red)
+                HStack(spacing: 8) {
+                    // Block/Unblock button
+                    Button(action: onBlock) {
+                        Image(systemName: isBlocked ? "slash.circle" : "slash.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundColor(isBlocked ? .orange : .gray)
+                    }
+                    .disabled(isDeleting)
+                    .opacity(isDeleting ? 0.5 : 1.0)
+                    
+                    // Delete button
+                    Button(action: onDelete) {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.system(size: 24))
+                            .foregroundColor(.red)
+                    }
+                    .disabled(isDeleting)
+                    .opacity(isDeleting ? 0.5 : 1.0)
                 }
-                .disabled(isDeleting)
-                .opacity(isDeleting ? 0.5 : 1.0)
             }
         }
         .padding(.vertical, 8)
