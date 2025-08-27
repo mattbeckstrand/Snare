@@ -11,6 +11,9 @@ class HomeViewCacheManager: ObservableObject {
     @Published var cachedFollowingActivity: [FeedItem] = []
     @Published var cachedRecentlyPlayed: [Song] = []
     @Published var cachedFollowingUsers: [Profile] = []
+    // Frozen/presented avatar carousel ordering (keeps order stable until manual refresh)
+    @Published var presentedFollowingUsers: [Profile] = []
+    private var isCarouselOrderFrozen: Bool = false
     
     // Profile-specific caching for fast friend switching
     private var profileListeningHistoryCache: [String: (data: [ListeningHistory], timestamp: Date)] = [:]
@@ -61,6 +64,8 @@ class HomeViewCacheManager: ObservableObject {
             if PerformanceFeatures.enableAvatarPrefetch {
                 AvatarPrefetcher.shared.prefetchFirst(users: self.cachedFollowingUsers, count: 8)
             }
+            // Keep presented list in sync with cached list according to freeze state
+            self.syncPresentedUsersFromCached()
         }
     }
     
@@ -653,6 +658,9 @@ class HomeViewCacheManager: ObservableObject {
                 
                 // Notify that following users have been updated
                 NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
+                #if DEBUG
+                self.debugLogCurrentOrders(reason: "loadAndSortFollowingUsers(final)")
+                #endif
             }
             
             // Cache the following users
@@ -1285,6 +1293,25 @@ class HomeViewCacheManager: ObservableObject {
             NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
         }
     }
+
+    /// Gentle, non-destructive refresh that preserves existing cached data and avoids skeleton flashes
+    /// - Note: Does not clear caches or flip loading to true when data exists. Fetches fresh data in background
+    ///   and posts notifications so views can update without a temporary empty state.
+    func gentleRefreshAllData() async {
+        // Refresh everything in parallel without clearing existing caches
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await self.loadFollowingActivity() }
+            group.addTask { await self.loadRecentlyPlayed() }
+            group.addTask { await self.loadAndSortFollowingUsers(forceRefresh: true) }
+        }
+
+        // Notify dependents to update UI once background loads finish
+        await MainActor.run {
+            NotificationCenter.default.post(name: .recentPlaysUpdated, object: nil)
+            NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
+            NotificationCenter.default.post(name: .followingActivityUpdated, object: nil)
+        }
+    }
     
     /// ENHANCED: Refresh recent plays with sync coordination - SIMPLIFIED to prevent crashes
     func refreshRecentPlaysWithSync() async {
@@ -1449,6 +1476,7 @@ class HomeViewCacheManager: ObservableObject {
         cachedFollowingActivity.removeAll()
         cachedRecentlyPlayed.removeAll()
         cachedFollowingUsers.removeAll()
+        presentedFollowingUsers.removeAll()
         
         // Reset timestamps
         lastFeedFetch = nil
@@ -1684,6 +1712,80 @@ class HomeViewCacheManager: ObservableObject {
         case .repost(let repost):
             return repost.createdAt
         }
+    }
+}
+
+// MARK: - Carousel Freeze/Unfreeze and Sync
+extension HomeViewCacheManager {
+    /// Freeze the current avatar carousel order. Subsequent data refreshes will not reorder it.
+    func freezeCarouselOrder() {
+        guard !isCarouselOrderFrozen else { return }
+        isCarouselOrderFrozen = true
+        // Take a snapshot of the current cached order
+        presentedFollowingUsers = cachedFollowingUsers
+        #if DEBUG
+        debugLogCurrentOrders(reason: "freezeCarouselOrder")
+        #endif
+    }
+    /// Unfreeze the avatar carousel and present the current cached order.
+    func unfreezeCarouselOrder() {
+        isCarouselOrderFrozen = false
+        presentedFollowingUsers = cachedFollowingUsers
+        #if DEBUG
+        debugLogCurrentOrders(reason: "unfreezeCarouselOrder")
+        #endif
+    }
+    /// Keep presented users in sync with cached data while preserving order if frozen.
+    func syncPresentedUsersFromCached() {
+        if isCarouselOrderFrozen {
+            // Keep the same order of IDs that were already presented, but update their structs from cache.
+            let cacheById = Dictionary(uniqueKeysWithValues: cachedFollowingUsers.map { ($0.id.lowercased(), $0) })
+            var updated: [Profile] = []
+            updated.reserveCapacity(presentedFollowingUsers.count)
+            for user in presentedFollowingUsers {
+                let key = user.id.lowercased()
+                if let fresh = cacheById[key] {
+                    updated.append(fresh)
+                }
+                // If user disappeared from cache (privacy/filter) we drop it from the presented list.
+            }
+            presentedFollowingUsers = updated
+        } else {
+            presentedFollowingUsers = cachedFollowingUsers
+        }
+        #if DEBUG
+        debugLogCurrentOrders(reason: isCarouselOrderFrozen ? "syncPresentedUsersFromCached(frozen)" : "syncPresentedUsersFromCached(live)")
+        #endif
+    }
+    /// Print a concise snapshot of avatar ordering for diagnosis
+    func debugLogCurrentOrders(reason: String, limit: Int = 12) {
+        #if DEBUG
+        func row(_ u: Profile) -> String {
+            let hasRing = NewMusicIndicatorService.shared.hasNewMusic(for: u.id)
+            let lastViewed = NewMusicIndicatorService.shared.getLastViewedTime(for: u.id)
+            let lastViewedMins: Int = lastViewed == Date.distantPast ? -1 : Int(Date().timeIntervalSince(lastViewed) / 60)
+            let custom = HomeViewCacheManager.hasRealCustomAvatar(u)
+            let name = u.display_name ?? u.username ?? "(unknown)"
+            let ring = hasRing ? "🔵" : "⚪"
+            let customMark = custom ? "⭐" : "·"
+            return "\(ring)\(customMark) \(name) [id=\(u.id.prefix(6)).. lastViewed=\(lastViewedMins)m]"
+        }
+        print("[AvatarOrder][\(reason)] presented=\(presentedFollowingUsers.count) cached=\(cachedFollowingUsers.count) frozen=\(isCarouselOrderFrozen)")
+        let p = presentedFollowingUsers.prefix(limit)
+        if !p.isEmpty {
+            print("[AvatarOrder][presented top] ->")
+            for (i,u) in p.enumerated() { print(String(format: "%2d. %@", i+1, row(u))) }
+        } else {
+            print("[AvatarOrder][presented top] (empty)")
+        }
+        let c = cachedFollowingUsers.prefix(limit)
+        if !c.isEmpty {
+            print("[AvatarOrder][cached    top] ->")
+            for (i,u) in c.enumerated() { print(String(format: "%2d. %@", i+1, row(u))) }
+        } else {
+            print("[AvatarOrder][cached    top] (empty)")
+        }
+        #endif
     }
 }
 
