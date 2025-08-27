@@ -53,8 +53,8 @@ struct DiscoverView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .sheet(item: $selectedScenarioForResults) { sc in
-            ScenarioResultsView(scenario: sc)
+        .sheet(item: $selectedScenarioForResults) { scenario in
+            ScenarioResultsView(scenario: scenario)
         }
         .sheet(isPresented: $showAllScenarios) {
             AllScenariosView()
@@ -962,6 +962,8 @@ struct AllScenariosView: View {
     @State private var isLoading = true
     @State private var errorMessage: String?
     @State private var selectedScenarioForResults: Scenario?
+    @State private var selectedScenarioForSubmission: Scenario?
+    @State private var selectedScenarioForVoting: Scenario?
     
     var body: some View {
         NavigationView {
@@ -998,6 +1000,12 @@ struct AllScenariosView: View {
                                     scenarioWithStats: scenarioWithStats,
                                     onViewResults: { scenario in
                                         selectedScenarioForResults = scenario
+                                    },
+                                    onSubmitSong: { scenario in
+                                        selectedScenarioForSubmission = scenario
+                                    },
+                                    onVoteSongs: { scenario in
+                                        selectedScenarioForVoting = scenario
                                     }
                                 )
                             }
@@ -1019,6 +1027,12 @@ struct AllScenariosView: View {
         }
         .sheet(item: $selectedScenarioForResults) { scenario in
             ScenarioResultsView(scenario: scenario)
+        }
+        .sheet(item: $selectedScenarioForSubmission) { scenario in
+            ScenarioSubmissionSheet(scenario: scenario)
+        }
+        .sheet(item: $selectedScenarioForVoting) { scenario in
+            ScenarioVotingView(scenario: scenario)
         }
         .onAppear {
             loadAllScenarios()
@@ -1051,6 +1065,8 @@ struct AllScenariosView: View {
 struct AllScenariosCard: View {
     let scenarioWithStats: ScenarioWithStats
     let onViewResults: ((Scenario) -> Void)?
+    let onSubmitSong: ((Scenario) -> Void)?
+    let onVoteSongs: ((Scenario) -> Void)?
     
     private var statusText: String {
         if scenarioWithStats.isExpired {
@@ -1135,22 +1151,19 @@ struct AllScenariosCard: View {
                 .frame(maxWidth: .infinity)
             } else if scenarioWithStats.canSubmit {
                 Button("Submit Song") {
-                    // This would typically open the submission sheet
-                    // For now, we'll just show a placeholder
+                    onSubmitSong?(scenarioWithStats.scenario)
                 }
                 .buttonStyle(ScenarioButtonStyle(color: .blue))
                 .frame(maxWidth: .infinity)
             } else if scenarioWithStats.canVote {
                 Button("Vote & View Songs") {
-                    // This would typically open the voting view
-                    // For now, we'll just show a placeholder
+                    onVoteSongs?(scenarioWithStats.scenario)
                 }
                 .buttonStyle(ScenarioButtonStyle(color: .blue))
                 .frame(maxWidth: .infinity)
             } else {
                 Button("View Songs") {
-                    // This would typically open the voting view
-                    // For now, we'll just show a placeholder
+                    onVoteSongs?(scenarioWithStats.scenario)
                 }
                 .buttonStyle(ScenarioButtonStyle(color: .gray))
                 .frame(maxWidth: .infinity)
