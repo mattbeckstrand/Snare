@@ -1239,7 +1239,13 @@ struct HomeView: View {
                 await NewMusicIndicatorService.shared.updateNewMusicIndicators()
             }
             group.addTask {
+                // Keep cache; attempt a delta refresh first, then fallback to full fetch
                 await viewModel.refreshForYouDelta()
+                // Read actor-isolated state on the main actor
+                let needsFull: Bool = await MainActor.run { viewModel.forYouActivity.isEmpty && !viewModel.isForYouLoading }
+                if needsFull {
+                    await viewModel.fetchForYouActivityOptimized()
+                }
             }
         }
     }

@@ -1076,15 +1076,32 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
 
             // Persist a small cache for fast warm loads
             cacheForYouActivity(Array(items.prefix(40)))
+            
+            // Prune any items that may have been deleted (safety net)
+            await pruneDeletedForYouItems()
 
         } catch {
             await MainActor.run {
-                self.forYouFeedError = "Failed to load For You feed."
-                self.forYouActivity = []
-                self.displayedForYouActivity = []
-                self.hasMoreForYouActivity = false
+                // Try to use cached data on error; if available, keep showing it without error
+                if let cached = self.loadCachedForYouActivity(), !cached.isEmpty {
+                    self.forYouFeedError = nil
+                    // Do not overwrite current lists if they already have items; only fill if empty
+                    if self.forYouActivity.isEmpty {
+                        self.forYouActivity = cached
+                        self.displayedForYouActivity = Array(cached.prefix(self.forYouPageSize))
+                        self.forYouCurrentPage = 1
+                        self.hasMoreForYouActivity = cached.count > self.forYouPageSize
+                        self.forYouTopTimestamp = cached.first?.timestamp
+                    }
+                } else {
+                    // No cache available – show error but keep any existing items intact
+                    self.forYouFeedError = "Failed to load For You feed."
+                    // Do NOT clear forYouActivity/displayedForYouActivity here to preserve last good state
+                }
             }
         }
+        // Also prune items that may have been deleted server-side
+        await pruneDeletedForYouItems()
     }
 
     /// Pagination for For You feed
@@ -1140,6 +1157,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
 
     /// Fetch only new items since the current top timestamp and merge at the top.
     func refreshForYouDelta() async {
+        // Clear any previous error so UI can show content after a successful delta
+        await MainActor.run { self.forYouFeedError = nil }
         // Occasional full refresh every ~2 minutes to ensure deletions are reflected
         if let lastFull = lastForYouFullFetch, Date().timeIntervalSince(lastFull) > 120 {
             await fetchForYouActivityOptimized()
@@ -1200,6 +1219,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         } catch {
             // Silent failure
         }
+        // Also prune items that may have been deleted server-side
+        await pruneDeletedForYouItems()
     }
     
     /// Special refresh after posting that preserves recently posted content at the top
@@ -1353,6 +1374,71 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         forYouTopTimestamp = nil
         UserDefaults.standard.removeObject(forKey: forYouCacheKey)
         UserDefaults.standard.removeObject(forKey: forYouCacheTimeKey)
+    }
+
+    /// Remove items from the For You feed that no longer exist on the server (e.g., author deleted)
+    private func pruneDeletedForYouItems() async {
+        do {
+            let client = SupabaseService.shared.client
+            // Snapshot current feed on main actor
+            let snapshot: [FeedItem] = await MainActor.run { self.forYouActivity }
+            // Collect up to 50 of each type from the top for efficiency
+            var reviewIds: [String] = []
+            var discoveryIds: [String] = []
+            for item in snapshot.prefix(50) {
+                switch item {
+                case .review(let fav, _):
+                    reviewIds.append(fav.id.uuidString)
+                case .discovery(let disc, _):
+                    discoveryIds.append(disc.id.uuidString)
+                default:
+                    continue
+                }
+            }
+            struct IdRow: Decodable { let id: String }
+            var existingReviewIds = Set<String>()
+            var existingDiscoveryIds = Set<String>()
+            if !reviewIds.isEmpty {
+                let rows: [IdRow] = try await client.database
+                    .from("reviews")
+                    .select("id")
+                    .in("id", values: reviewIds)
+                    .execute()
+                    .value
+                existingReviewIds = Set(rows.map { $0.id.lowercased() })
+            }
+            if !discoveryIds.isEmpty {
+                let rows: [IdRow] = try await client.database
+                    .from("discoveries")
+                    .select("id")
+                    .in("id", values: discoveryIds)
+                    .execute()
+                    .value
+                existingDiscoveryIds = Set(rows.map { $0.id.lowercased() })
+            }
+            let removedReviewIds = Set(reviewIds.map { $0.lowercased() }).subtracting(existingReviewIds)
+            let removedDiscoveryIds = Set(discoveryIds.map { $0.lowercased() }).subtracting(existingDiscoveryIds)
+            guard !removedReviewIds.isEmpty || !removedDiscoveryIds.isEmpty else { return }
+            await MainActor.run {
+                self.forYouActivity.removeAll { item in
+                    switch item {
+                    case .review(let fav, _):
+                        return removedReviewIds.contains(fav.id.uuidString.lowercased())
+                    case .discovery(let disc, _):
+                        return removedDiscoveryIds.contains(disc.id.uuidString.lowercased())
+                    default:
+                        return false
+                    }
+                }
+                // Keep displayed list consistent and cache updated
+                let desiredCount = max(self.displayedForYouActivity.count, self.forYouPageSize)
+                self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredCount))
+                self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
+                self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
+            }
+        } catch {
+            // Ignore pruning errors silently
+        }
     }
 }
 
