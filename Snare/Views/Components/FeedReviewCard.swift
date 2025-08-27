@@ -135,7 +135,7 @@ struct FeedReviewCard: View {
             headerRow
             
             // Middle row - Album art and rating
-            HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
                 // Left side - Album art
                 artworkSection
                 
@@ -144,16 +144,29 @@ struct FeedReviewCard: View {
                     // Music info
                     VStack(alignment: .leading, spacing: 4) {
                         Text(title)
-                            .appTextStyle(.body)
+                            .appTextStyle(.headline)
                             .fontWeight(.semibold)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                         if !subtitle.isEmpty {
                             Text(subtitle)
-                                .appTextStyle(.secondary)
+                                .appTextStyle(.body)
                                 .foregroundColor(.secondary)
                                 .lineLimit(1)
                                 .multilineTextAlignment(.leading)
+                        }
+                        
+                        // Review indicator
+                        if let review = favorite.review, !review.isEmpty {
+                            HStack(spacing: 4) {
+                                Image(systemName: favorite.itemType == "song" ? "music.note" : "square.stack")
+                                    .font(.system(size: 12))
+                                    .foregroundColor(.blue)
+                                Text(favorite.itemType == "song" ? "Song" : "Album")
+                                    .appTextStyle(.caption)
+                                    .foregroundColor(.blue)
+                                    .fontWeight(.medium)
+                            }
                         }
                     }
                     
@@ -209,7 +222,7 @@ struct FeedReviewCard: View {
                 }
 
                 // Social bar - Full width
-                HStack(spacing: 16) {
+                HStack(spacing: 24) {
                     commentButton
                     repostButton
                     likeButton
