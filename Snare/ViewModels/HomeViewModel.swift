@@ -117,10 +117,54 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     if let idUuid = notif.object as? UUID { return idUuid.uuidString }
                     return nil
                 }()
-                guard let _ = deletedId else { return }
+                guard let deletedId = deletedId else { return }
                 Task { @MainActor in
-                    self.invalidateForYouCache()
-                    await self.fetchForYouActivityOptimized()
+                    // Immediately remove from Following feed arrays
+                    self.followingActivity.removeAll { item in
+                        if case .review(let review, _) = item {
+                            return review.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+                    self.displayedFollowingActivity.removeAll { item in
+                        if case .review(let review, _) = item {
+                            return review.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+                    
+                    // Also update the cache that the UI actually renders from
+                    HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { item in
+                        if case .review(let review, _) = item {
+                            return review.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+                    
+                    // Also remove from For You arrays so UI stays in sync there too
+                    self.forYouActivity.removeAll { item in
+                        if case .review(let review, _) = item {
+                            return review.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+                    self.displayedForYouActivity.removeAll { item in
+                        if case .review(let review, _) = item {
+                            return review.id.uuidString == deletedId
+                        }
+                        return false
+                    }
+                    // Recompute displayed For You list to maintain pagination/count
+                    let desiredForYouCount = self.displayedForYouActivity.count
+                    self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredForYouCount))
+                    self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
+                    self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
+
+                    // Recompute displayed list to maintain pagination
+                    self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
+                    
+                    // Mark cache as fresh to prevent immediate background refresh
+                    HomeViewCacheManager.shared.bumpFeedCacheFreshness()
                 }
             }
             .store(in: &cancellables)
@@ -974,7 +1018,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     // CENTRALIZED: Use HomeViewCacheManager for recent plays update
                     await HomeViewCacheManager.shared.updateRecentPlaysData()
                 }
-                group.addTask { await self.refreshForYouDelta() }
+                group.addTask { await self.refreshForYouDelta(isManualRefresh: true) }
             }
             
             let refreshTime = Date().timeIntervalSince(startTime)
@@ -1156,9 +1200,15 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
 
     /// Fetch only new items since the current top timestamp and merge at the top.
-    func refreshForYouDelta() async {
+    func refreshForYouDelta(isManualRefresh: Bool = false) async {
         // Clear any previous error so UI can show content after a successful delta
         await MainActor.run { self.forYouFeedError = nil }
+        
+        // For manual refreshes (pull-to-refresh), always check for deletions
+        if isManualRefresh {
+            await pruneDeletedForYouItems()
+        }
+        
         // Occasional full refresh every ~2 minutes to ensure deletions are reflected
         if let lastFull = lastForYouFullFetch, Date().timeIntervalSince(lastFull) > 120 {
             await fetchForYouActivityOptimized()

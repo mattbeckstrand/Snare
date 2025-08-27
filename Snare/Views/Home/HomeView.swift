@@ -1240,7 +1240,8 @@ struct HomeView: View {
             }
             group.addTask {
                 // Keep cache; attempt a delta refresh first, then fallback to full fetch
-                await viewModel.refreshForYouDelta()
+                // Pass isManualRefresh: true to ensure deleted items are pruned
+                await viewModel.refreshForYouDelta(isManualRefresh: true)
                 // Read actor-isolated state on the main actor
                 let needsFull: Bool = await MainActor.run { viewModel.forYouActivity.isEmpty && !viewModel.isForYouLoading }
                 if needsFull {
