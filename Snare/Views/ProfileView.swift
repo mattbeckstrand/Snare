@@ -72,6 +72,9 @@ struct ProfileView: View {
     @State private var albumRatings: [String: Double] = [:]
     @State private var artistRatings: [String: Double] = [:]
 
+    // Cache tab numbers to prevent bouncing
+    @State private var cachedTabNumbers: [ProfileTab: String] = [:]
+
     // New: Interactive stats tab
     enum ProfileTab: String, CaseIterable {
         case listens = "Listens"
@@ -156,59 +159,58 @@ struct ProfileView: View {
     
     // Helper: tab number - smooth loading with cached values to prevent glitchy behavior
     private func tabNumber(for tab: ProfileTab) -> String {
-        // Use cached values when available to prevent flickering
-        let hasCachedData = viewModel.user != nil || !viewModel.listeningHistory.isEmpty || viewModel.totalListeningHistoryCount > 0
+        // Return cached value if available to prevent recalculation on every render
+        if let cached = cachedTabNumbers[tab] {
+            return cached
+        }
         
-        // If we have any cached data, show it immediately to prevent glitchy "—" behavior
-        if hasCachedData {
-            switch tab {
-            case .listens:
-                // Check if user has access to listening history features
-                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-                
-                if !hasAccess {
-                    return "0" // Show 0 instead of "—" to prevent glitchy behavior
-                }
-                
-                // Show cached count if available, otherwise show 0
-                if viewModel.totalListeningHistoryCount > 0 {
-                    return "\(viewModel.totalListeningHistoryCount)"
-                } else if !viewModel.listeningHistory.isEmpty {
-                    return "\(viewModel.listeningHistory.count)"
-                } else {
-                    return "0" // Show 0 instead of "—" to prevent glitchy behavior
-                }
-                
-            case .reviews:
-                // Always show a number to prevent glitchy behavior
-                return "\(max(reviewsCount, 0))"
-                
-            case .playlists:
-                // Check if user has access to listening history features
-                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-                
-                if !hasAccess {
-                    return "0" // Show 0 instead of "—" to prevent glitchy behavior
-                }
-                
-                // Show count of selected playlists
-                let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
-                return "\(selectedPlaylistIds.count)"
-                
-            case .replies:
-                // Always show a number to prevent glitchy behavior
-                return "\(max(viewModel.replyCount, 0))"
+        let number = calculateTabNumber(for: tab)
+        cachedTabNumbers[tab] = number
+        return number
+    }
+    
+    // Separate calculation function for tab numbers
+    private func calculateTabNumber(for tab: ProfileTab) -> String {
+        // Always return a stable number once we have any data
+        // This prevents the bouncing between placeholder and actual values
+        
+        switch tab {
+        case .listens:
+            // Check if user has access to listening history features
+            let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
+            
+            if !hasAccess {
+                return "0" // Stable value for non-Apple Music users
             }
+            
+            // Return cached count immediately if available
+            if viewModel.totalListeningHistoryCount > 0 {
+                return "\(viewModel.totalListeningHistoryCount)"
+            } else if !viewModel.listeningHistory.isEmpty {
+                return "\(viewModel.listeningHistory.count)"
+            } else {
+                return "0" // Stable fallback instead of "—"
+            }
+            
+        case .reviews:
+            // Always return a stable number
+            return "\(max(reviewsCount, 0))"
+            
+        case .playlists:
+            let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
+            
+            if !hasAccess {
+                return "0" // Stable value for non-Apple Music users
+            }
+            
+            // Return cached count immediately
+            let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
+            return "\(selectedPlaylistIds.count)"
+            
+        case .replies:
+            // Always return a stable number
+            return "\(max(viewModel.replyCount, 0))"
         }
-        
-        // Show a subtle loading indicator instead of "—" to prevent jarring changes
-        if viewModel.isLoading {
-            return "..." // Subtle loading indicator
-        }
-        
-        // Only show "—" if we have absolutely no data at all and not loading
-        // This prevents the glitchy flickering behavior
-        return "—"
     }
     
     // Helper: get connected platforms
@@ -515,12 +517,14 @@ struct ProfileView: View {
             if tab == .replies {
                 Task {
                     await viewModel.forceRefreshReplyCount()
+                    clearTabNumberCache() // Clear cache to update numbers
                 }
             }
             // Sync playlists to database when playlists tab is selected
             if tab == .playlists {
                 Task {
                     await viewModel.syncPlaylistsToDatabase()
+                    clearTabNumberCache() // Clear cache to update numbers
                 }
             }
         }) {
@@ -640,12 +644,14 @@ struct ProfileView: View {
         if selectedProfileTab == .replies {
             Task {
                 await viewModel.forceRefreshReplyCount()
+                clearTabNumberCache() // Clear cache to update numbers
             }
         }
         // Sync playlists to database when switching to playlists tab
         if selectedProfileTab == .playlists {
             Task {
                 await viewModel.syncPlaylistsToDatabase()
+                clearTabNumberCache() // Clear cache to update numbers
             }
         }
     }
@@ -661,12 +667,14 @@ struct ProfileView: View {
         if selectedProfileTab == .replies {
             Task {
                 await viewModel.forceRefreshReplyCount()
+                clearTabNumberCache() // Clear cache to update numbers
             }
         }
         // Sync playlists to database when switching to playlists tab
         if selectedProfileTab == .playlists {
             Task {
                 await viewModel.syncPlaylistsToDatabase()
+                clearTabNumberCache() // Clear cache to update numbers
             }
         }
     }
@@ -702,6 +710,9 @@ struct ProfileView: View {
         .background(Color.clear) // Prevent gray overlay during refresh
         .refreshable {
             Task {
+                // Clear tab number cache to ensure fresh numbers are displayed
+                clearTabNumberCache()
+                
                 await SyncManager.shared.quickSync()
                 // Force refresh all data
                 await viewModel.forceRefreshAll()
@@ -774,6 +785,8 @@ struct ProfileView: View {
                         await SyncManager.shared.quickSync()
                     }
                     
+                    // Clear tab number cache to ensure fresh numbers are displayed
+                    clearTabNumberCache()
 
 
                     
@@ -1834,6 +1847,10 @@ struct ProfileSearchResultRow: View {
 private extension ProfileView {
     var isCurrentUser: Bool {
         return authViewModel.user?.id == viewModel.user?.id
+    }
+    
+    func clearTabNumberCache() {
+        cachedTabNumbers.removeAll()
     }
     
     func loadAllRatings() async {
