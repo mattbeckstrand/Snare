@@ -235,11 +235,14 @@ struct HomeView: View {
                 }
                 let vm = viewModel
                 if newVal == 1 {
-                    print("[HomeView] Ensuring For You is fresh on selection.")
+                    // Switched to For You: start auto-delta and ensure freshness
+                    vm.startForYouAutoRefreshCycle()
                     Task { await vm.refreshForYouDelta() }
+                } else {
+                    // Switched away from For You: pause auto-delta
+                    _ = vm.pauseForYouAutoRefresh()
                 }
                 // If we're in the final tutorial step and the user switches to For You, complete tutorial
-                // (This is a backup in case the menu button action didn't trigger)
                 if vm.tutorialPhase == .switchToForYouIntro && newVal == 1 {
                     print("[Tutorial] Feed switched to For You during final step (backup). Completing tutorial.")
                     vm.dismissFirstReviewPrompt()
@@ -262,6 +265,11 @@ struct HomeView: View {
             .onReceive(NotificationCenter.default.publisher(for: .followingUsersUpdated)) { _ in
                 // Force UI refresh when following users are updated
                 // The @StateObject should automatically trigger a UI update, but we can force it if needed
+                print("[HomeView] NOTIFICATION: followingUsersUpdated received at \(Date())")
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .followingActivityUpdated)) { _ in
+                print("[HomeView] NOTIFICATION: followingActivityUpdated received at \(Date()) - cache has \(homeViewCache.cachedFollowingActivity.count) items")
+                // This notification should trigger UI refresh when background fetch completes
             }
             .onReceive(NotificationCenter.default.publisher(for: .dismissSongSelection)) { _ in
                 showSongSelectionForReview = false
@@ -748,7 +756,14 @@ struct HomeView: View {
                             LazyVStack(spacing: 4) {
                                 ForEach(Array(homeViewCache.cachedFollowingActivity.enumerated()), id: \.element.id) { index, activity in
                                     followingActivityRow(for: activity)
-                                        .onAppear { viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity) }
+                                        .onAppear { 
+                                            if index == 0 {
+                                                let count = homeViewCache.cachedFollowingActivity.count
+                                                let itemId = activity.id
+                                                print("[HomeView] UI: Following feed rendered with \(count) items, first item: \(itemId)")
+                                            }
+                                            viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity) 
+                                        }
                                     // Show tutorial overlays after first review based on phase
                                     if index == 0 {
 
@@ -1218,37 +1233,37 @@ struct HomeView: View {
 
 
             private func performRefresh() async {
-        // Background refresh that keeps content visible - NO AUTOMATIC SYNC
-        // Only load fresh data without triggering syncs
-        
-        // Load fresh data in parallel without clearing existing cache
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask {
-                // Load fresh following activity without invalidating cache first
-                let _ = await homeViewCache.getFollowingActivity(forceRefresh: true)
-            }
-            group.addTask {
-                // Refresh following users in background without clearing cache first
-                await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
-            }
-            group.addTask {
-                // Update recent plays data
-                await homeViewCache.updateRecentPlaysData()
-            }
-            group.addTask {
-                await NewMusicIndicatorService.shared.updateNewMusicIndicators()
-            }
-            group.addTask {
-                // Keep cache; attempt a delta refresh first, then fallback to full fetch
-                // Pass isManualRefresh: true to ensure deleted items are pruned
-                await viewModel.refreshForYouDelta(isManualRefresh: true)
-                // Read actor-isolated state on the main actor
-                let needsFull: Bool = await MainActor.run { viewModel.forYouActivity.isEmpty && !viewModel.isForYouLoading }
-                if needsFull {
-                    await viewModel.fetchForYouActivityOptimized()
+        print("[HomeView] performRefresh: Starting manual refresh at \(Date())")
+        await MainActor.run {
+            print("[HomeView] performRefresh: Pre-refresh cache has \(homeViewCache.cachedFollowingActivity.count) items")
+        }
+        // Run refresh only for the active tab to avoid cross-feed interference
+        if selectedFeedSegment == 1 {
+            // For You only
+            await viewModel.manualForYouRefreshPruneThenDeltaOrFull(maxValidateCount: 20)
+        } else {
+            // Following only
+            // Ensure For You auto-delta is paused during Following manual refresh to prevent -999 cancellations
+            let wasRunning = viewModel.pauseForYouAutoRefresh()
+            defer { viewModel.resumeForYouAutoRefreshIfNeeded(wasRunning) }
+            await homeViewCache.pauseFollowingFetchForPrune()
+            await homeViewCache.validateTopFollowingItemsExistence(maxCount: 20)
+            await homeViewCache.pruneDeletedFollowingItems(maxCount: 50, source: "manual_refresh")
+            // Background following updates
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    print("[HomeView] performRefresh: About to call getFollowingActivity(forceRefresh: true)")
+                    let _ = await homeViewCache.getFollowingActivity(forceRefresh: true)
+                    await MainActor.run {
+                        print("[HomeView] performRefresh: getFollowingActivity returned, cache now has \(homeViewCache.cachedFollowingActivity.count) items")
+                    }
                 }
+                group.addTask { await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true) }
+                group.addTask { await homeViewCache.updateRecentPlaysData() }
+                group.addTask { await NewMusicIndicatorService.shared.updateNewMusicIndicators() }
             }
         }
+        print("[HomeView] performRefresh: Manual refresh completed at \(Date())")
     }
 
     private func validateProfileExists(_ profileId: UUID) async -> Bool {

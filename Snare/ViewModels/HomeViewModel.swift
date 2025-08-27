@@ -91,6 +91,15 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
         
         // Start lightweight periodic For You delta refresh to keep it fresh while app is active
+        startForYouAutoRefreshCycle()
+    }
+    
+    deinit {
+        forYouAutoRefreshTask?.cancel()
+    }
+
+    // MARK: - For You Auto Refresh Control
+    func startForYouAutoRefreshCycle() {
         forYouAutoRefreshTask?.cancel()
         forYouAutoRefreshTask = Task.detached { [weak self] in
             while !(Task.isCancelled) {
@@ -102,9 +111,33 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
         }
     }
-    
-    deinit {
+    func pauseForYouAutoRefresh() -> Bool {
+        let wasRunning = forYouAutoRefreshTask != nil
         forYouAutoRefreshTask?.cancel()
+        forYouAutoRefreshTask = nil
+        return wasRunning
+    }
+    func resumeForYouAutoRefreshIfNeeded(_ wasRunning: Bool) {
+        if wasRunning {
+            startForYouAutoRefreshCycle()
+        }
+    }
+
+    /// Coordinated manual refresh for For You: pause auto, prune top-N, then delta/full, resume auto.
+    func manualForYouRefreshPruneThenDeltaOrFull(maxValidateCount: Int = 20) async {
+        // Prevent overlapping manual orchestrations
+        if let existing = refreshTask { _ = await existing.value; return }
+        let task = Task {
+            let wasRunning = pauseForYouAutoRefresh()
+            defer { resumeForYouAutoRefreshIfNeeded(wasRunning) }
+            // Validate/prune top few items first to ensure immediate correctness
+            await validateTopForYouItemsExistence(maxCount: maxValidateCount)
+            // Run delta with 2-minute full-fetch gate logic inside
+            await refreshForYouDelta(isManualRefresh: false)
+        }
+        refreshTask = task
+        _ = await task.value
+        refreshTask = nil
     }
     
     private func setupNotificationObservers() {
@@ -1122,7 +1155,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             cacheForYouActivity(Array(items.prefix(40)))
             
             // Prune any items that may have been deleted (safety net)
-            await pruneDeletedForYouItems()
+            await pruneDeletedForYouItems(source: "full_fetch")
 
         } catch {
             await MainActor.run {
@@ -1206,11 +1239,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         
         // For manual refreshes (pull-to-refresh), always check for deletions
         if isManualRefresh {
+            print("[ForYou] Manual delta refresh started at \(Date())")
             await validateTopForYouItemsExistence(maxCount: 20)
         }
         
         // Occasional full refresh every ~2 minutes to ensure deletions are reflected
         if let lastFull = lastForYouFullFetch, Date().timeIntervalSince(lastFull) > 120 {
+            print("[ForYou] Triggering full refresh due to 2-minute cadence at \(Date()) (last full was \(Int(Date().timeIntervalSince(lastFull)))s ago)")
             await fetchForYouActivityOptimized()
             await MainActor.run { lastForYouFullFetch = Date() }
             return
@@ -1270,17 +1305,22 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             // Silent failure
         }
         // Also prune items that may have been deleted server-side
-        await pruneDeletedForYouItems()
+        await pruneDeletedForYouItems(source: isManualRefresh ? "delta_refresh_manual" : "delta_refresh_auto")
     }
 
     /// Validate that the top few For You items still exist on the server and remove any that do not.
     /// This runs only during manual refreshes to keep the feed accurate with minimal overhead.
     private func validateTopForYouItemsExistence(maxCount: Int = 20) async {
+        print("[ForYou] validateTop: Starting validation of top \(maxCount) items at \(Date())")
         do {
             let client = SupabaseService.shared.client
             // Snapshot the exact items the UI is showing at the top
             let snapshot: [FeedItem] = await MainActor.run { Array(self.displayedForYouActivity.prefix(maxCount)) }
-            guard !snapshot.isEmpty else { return }
+            print("[ForYou] validateTop: Checking \(snapshot.count) items from displayedForYouActivity")
+            guard !snapshot.isEmpty else { 
+                print("[ForYou] validateTop: No items to validate, returning")
+                return 
+            }
 
             var reviewIds: [String] = []
             var discoveryIds: [String] = []
@@ -1320,7 +1360,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
 
             let removedReviewIds = Set(reviewIds.map { $0.lowercased() }).subtracting(existingReviewIds)
             let removedDiscoveryIds = Set(discoveryIds.map { $0.lowercased() }).subtracting(existingDiscoveryIds)
-            guard !removedReviewIds.isEmpty || !removedDiscoveryIds.isEmpty else { return }
+            print("[ForYou] validateTop: Found \(reviewIds.count) reviews, \(discoveryIds.count) discoveries to check")
+            print("[ForYou] validateTop: Server has \(existingReviewIds.count) existing reviews, \(existingDiscoveryIds.count) existing discoveries")
+            print("[ForYou] validateTop: Will remove \(removedReviewIds.count) reviews, \(removedDiscoveryIds.count) discoveries")
+            guard !removedReviewIds.isEmpty || !removedDiscoveryIds.isEmpty else { 
+                print("[ForYou] validateTop: No items to remove, all items still exist on server")
+                return 
+            }
 
             await MainActor.run {
                 let beforeCount = self.forYouActivity.count
@@ -1340,9 +1386,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
                 self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
                 let afterCount = self.forYouActivity.count
-                print("[ForYou] validateTop removed: \(beforeCount - afterCount). Reviews removed=\(removedReviewIds.count) Discoveries removed=\(removedDiscoveryIds.count)")
+                print("[ForYou] Manual refresh prune at \(Date()) removed=\(beforeCount - afterCount) (reviews=\(removedReviewIds.count), discoveries=\(removedDiscoveryIds.count))")
             }
         } catch {
+            print("[ForYou] validateTop: Error during validation: \(error)")
             // If validation fails, do nothing; keep current UI intact
         }
     }
@@ -1501,11 +1548,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
 
     /// Remove items from the For You feed that no longer exist on the server (e.g., author deleted)
-    private func pruneDeletedForYouItems() async {
+    private func pruneDeletedForYouItems(source: String = "unspecified") async {
+        print("[ForYou] pruneDeletedForYouItems: Starting prune with source=\(source) at \(Date())")
         do {
             let client = SupabaseService.shared.client
             // Snapshot current feed on main actor
             let snapshot: [FeedItem] = await MainActor.run { self.forYouActivity }
+            print("[ForYou] pruneDeletedForYouItems: Checking \(snapshot.count) total items in forYouActivity")
             // Collect up to 50 of each type from the top for efficiency
             var reviewIds: [String] = []
             var discoveryIds: [String] = []
@@ -1542,7 +1591,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
             let removedReviewIds = Set(reviewIds.map { $0.lowercased() }).subtracting(existingReviewIds)
             let removedDiscoveryIds = Set(discoveryIds.map { $0.lowercased() }).subtracting(existingDiscoveryIds)
-            guard !removedReviewIds.isEmpty || !removedDiscoveryIds.isEmpty else { return }
+            print("[ForYou] pruneDeletedForYouItems: Found \(reviewIds.count) reviews, \(discoveryIds.count) discoveries in top 50")
+            print("[ForYou] pruneDeletedForYouItems: Server has \(existingReviewIds.count) existing reviews, \(existingDiscoveryIds.count) existing discoveries")
+            print("[ForYou] pruneDeletedForYouItems: Will remove \(removedReviewIds.count) reviews, \(removedDiscoveryIds.count) discoveries")
+            guard !removedReviewIds.isEmpty || !removedDiscoveryIds.isEmpty else { 
+                print("[ForYou] pruneDeletedForYouItems: No items to remove from top 50, all still exist on server")
+                return 
+            }
             await MainActor.run {
                 self.forYouActivity.removeAll { item in
                     switch item {
@@ -1559,8 +1614,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredCount))
                 self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
                 self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
+                let totalRemoved = removedReviewIds.count + removedDiscoveryIds.count
+                print("[ForYou] Prune (source=\(source)) at \(Date()) removed=\(totalRemoved) (reviews=\(removedReviewIds.count), discoveries=\(removedDiscoveryIds.count))")
             }
         } catch {
+            print("[ForYou] pruneDeletedForYouItems: Error during pruning: \(error)")
             // Ignore pruning errors silently
         }
     }

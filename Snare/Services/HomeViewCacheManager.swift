@@ -42,6 +42,9 @@ class HomeViewCacheManager: ObservableObject {
     private let profileService = ProfileService.shared
     private let supabaseService = SupabaseService.shared
     
+    // Track current Following fetch task to allow cancellation during manual prune
+    private var followingFetchTask: Task<Void, Never>? = nil
+    
     private init() {
         // Load cached data immediately
         loadCachedData()
@@ -105,8 +108,10 @@ class HomeViewCacheManager: ObservableObject {
     func getFollowingActivity(forceRefresh: Bool = false) async -> [FeedItem] {
         // If force refresh is requested, load fresh data in background but return cached immediately
         if forceRefresh {
+            print("[Following] getFollowingActivity(forceRefresh:true) returning cached immediately and starting background load at \(Date())")
             // Start loading fresh data with higher priority for better responsiveness
-            Task.detached(priority: .userInitiated) {
+            followingFetchTask?.cancel()
+            followingFetchTask = Task.detached(priority: .userInitiated) {
                 await self.loadFollowingActivity()
             }
             // Return cached data immediately (even if stale) for instant UI
@@ -121,7 +126,8 @@ class HomeViewCacheManager: ObservableObject {
         }
         
         // Load fresh data in background with higher priority
-        Task.detached(priority: .userInitiated) {
+        followingFetchTask?.cancel()
+        followingFetchTask = Task.detached(priority: .userInitiated) {
             await self.loadFollowingActivity()
         }
         
@@ -131,9 +137,17 @@ class HomeViewCacheManager: ObservableObject {
     
             private func loadFollowingActivity() async {
         // Global re-entry guard regardless of cache state
-        guard !isFeedFetchInProgress else { return }
+        guard !isFeedFetchInProgress else { 
+            print("[Following] loadFollowingActivity: Already in progress, skipping")
+            return 
+        }
+        if Task.isCancelled { return }
+        print("[Following] loadFollowingActivity: Starting fetch at \(Date())")
         isFeedFetchInProgress = true
-        defer { isFeedFetchInProgress = false }
+        defer { 
+            isFeedFetchInProgress = false 
+            print("[Following] loadFollowingActivity: Completed fetch at \(Date())")
+        }
         let __perf_start = CFAbsoluteTimeGetCurrent()
         defer {
 #if DEBUG
@@ -150,6 +164,7 @@ class HomeViewCacheManager: ObservableObject {
         
         do {
             let startTime = Date()
+            if Task.isCancelled { return }
             
             // Use shared data manager for following users (much faster)
             var followingUsers = await sharedDataManager.getFollowingUsers()
@@ -261,6 +276,7 @@ class HomeViewCacheManager: ObservableObject {
                 
                 var results: [String: Any?] = [:]
                 for await (key, value) in group {
+                    if Task.isCancelled { return ([ListeningHistory](), [UserFavorite](), [Discovery](), [Repost]()) }
                     results[key] = value
                 }
                 
@@ -280,6 +296,7 @@ class HomeViewCacheManager: ObservableObject {
                 reposts: reposts,
                 userIdsToFetch: userIdsToFetch
             )
+            if Task.isCancelled { return }
 
             // Preserve very recent locally-inserted top items to avoid flicker after posting
             // This protects against eventual consistency where new posts aren't in server results yet
@@ -306,9 +323,28 @@ class HomeViewCacheManager: ObservableObject {
             
             // Update cache
             await MainActor.run {
+                let oldIds = Set(self.cachedFollowingActivity.map { "\($0.id)" })
+                let newIds = Set(processedFeed.map { "\($0.id)" })
+                let removedIds = oldIds.subtracting(newIds)
+                let addedIds = newIds.subtracting(oldIds)
+                let oldCount = self.cachedFollowingActivity.count
+                print("[Following] Cache: Setting cachedFollowingActivity from \(oldCount) to \(processedFeed.count) items")
                 self.cachedFollowingActivity = processedFeed
+                print("[Following] Cache: @Published cachedFollowingActivity updated, should trigger SwiftUI refresh")
                 self.lastFeedFetch = Date()
                 self.feedError = nil
+                if !removedIds.isEmpty || !addedIds.isEmpty {
+                    print("[Following] Cache updated at \(Date()) added=\(addedIds.count) removed=\(removedIds.count)")
+                    print("[Following] Cache: oldCount=\(oldCount) newCount=\(processedFeed.count)")
+                    if !removedIds.isEmpty {
+                        print("[Following] Cache: REMOVED IDs: \(Array(removedIds).prefix(3))")
+                    }
+                } else {
+                    print("[Following] Cache updated at \(Date()) with no add/remove changes")
+                }
+                print("[Following] Cache: About to post followingActivityUpdated notification")
+                NotificationCenter.default.post(name: .followingActivityUpdated, object: nil)
+                print("[Following] Cache: followingActivityUpdated notification posted")
             }
             
             // Cache the processed feed
@@ -323,6 +359,17 @@ class HomeViewCacheManager: ObservableObject {
         if shouldSetLoading {
             isFeedLoading = false
         }
+    }
+
+    /// Cancel any in-flight Following fetch to avoid racing/cancelling prune queries during manual refresh
+    func pauseFollowingFetchForPrune() async {
+        if followingFetchTask != nil {
+            print("[Following] pauseFollowingFetchForPrune: Cancelling in-flight following fetch before prune")
+        }
+        followingFetchTask?.cancel()
+        followingFetchTask = nil
+        // Small delay to allow underlying requests to tear down cleanly
+        try? await Task.sleep(nanoseconds: 100_000_000)
     }
     
     // MARK: - Recently Played Management
@@ -992,6 +1039,7 @@ class HomeViewCacheManager: ObservableObject {
     
     /// Immediately remove an item from the cache by ID for responsive deletions
     func removeItemFromCache(id: String) {
+        let before = cachedFollowingActivity.count
         cachedFollowingActivity.removeAll { item in
             switch item {
             case .review(let review, _):
@@ -1006,15 +1054,192 @@ class HomeViewCacheManager: ObservableObject {
                 return false
             }
         }
+        let after = cachedFollowingActivity.count
+        let removed = before - after
+        if removed > 0 {
+            print("[Following] Cache removal by id at \(Date()) removed=\(removed) id=\(id)")
+        }
+    }
+
+    // MARK: - Following Prune & Validation
+    private var isFollowingPruneInProgress = false
+    
+    /// Validate that the top few Following items still exist on the server and remove any that do not (reviews/discoveries only)
+    func validateTopFollowingItemsExistence(maxCount: Int = 20) async {
+        print("[Following] validateTop: Starting validation of top \(maxCount) items at \(Date())")
+        // Prevent overlapping prunes/validations
+        guard !isFollowingPruneInProgress else {
+            print("[Following] validateTop: Prune already in progress, skipping")
+            return
+        }
+        isFollowingPruneInProgress = true
+        defer { isFollowingPruneInProgress = false }
+        do {
+            // Snapshot the exact items the UI is likely showing
+            let snapshot: [FeedItem] = await MainActor.run { Array(self.cachedFollowingActivity.prefix(maxCount)) }
+            print("[Following] validateTop: Checking \(snapshot.count) items from cachedFollowingActivity")
+            guard !snapshot.isEmpty else { 
+                print("[Following] validateTop: No items to validate, returning")
+                return 
+            }
+            
+            var reviewIds: [String] = []
+            var discoveryIds: [String] = []
+            let recentThreshold = Date().addingTimeInterval(-60)
+            for item in snapshot {
+                let ts = self.getTimestamp(for: item)
+                // Do not skip top items; we want immediate deletion correctness.
+                switch item {
+                case .review(let fav, _):
+                    reviewIds.append(fav.id.uuidString)
+                case .discovery(let disc, _):
+                    discoveryIds.append(disc.id.uuidString)
+                default:
+                    continue
+                }
+            }
+            guard !reviewIds.isEmpty || !discoveryIds.isEmpty else {
+                print("[Following] validateTop: No review/discovery IDs to validate after threshold filter")
+                return
+            }
+            
+            struct IdRow: Decodable { let id: String }
+            var existingReviewIds = Set<String>()
+            var existingDiscoveryIds = Set<String>()
+            let client = supabaseService.client
+            if !reviewIds.isEmpty {
+                let rows: [IdRow] = try await client.database
+                    .from("reviews")
+                    .select("id")
+                    .in("id", values: reviewIds)
+                    .execute()
+                    .value
+                existingReviewIds = Set(rows.map { $0.id.lowercased() })
+            }
+            if !discoveryIds.isEmpty {
+                let rows: [IdRow] = try await client.database
+                    .from("discoveries")
+                    .select("id")
+                    .in("id", values: discoveryIds)
+                    .execute()
+                    .value
+                existingDiscoveryIds = Set(rows.map { $0.id.lowercased() })
+            }
+            let removedReviewIds = Set(reviewIds.map { $0.lowercased() }).subtracting(existingReviewIds)
+            let removedDiscoveryIds = Set(discoveryIds.map { $0.lowercased() }).subtracting(existingDiscoveryIds)
+            print("[Following] validateTop: Found reviews=\(reviewIds.count), discoveries=\(discoveryIds.count); server has reviews=\(existingReviewIds.count), discoveries=\(existingDiscoveryIds.count)")
+            if removedReviewIds.isEmpty && removedDiscoveryIds.isEmpty {
+                print("[Following] validateTop: No items to remove in top \(maxCount)")
+                return
+            }
+            await MainActor.run {
+                self.cachedFollowingActivity.removeAll { item in
+                    switch item {
+                    case .review(let fav, _):
+                        return removedReviewIds.contains(fav.id.uuidString.lowercased())
+                    case .discovery(let disc, _):
+                        return removedDiscoveryIds.contains(disc.id.uuidString.lowercased())
+                    default:
+                        return false
+                    }
+                }
+                let totalRemoved = removedReviewIds.count + removedDiscoveryIds.count
+                print("[Following] validateTop: Removed=\(totalRemoved) (reviews=\(removedReviewIds.count), discoveries=\(removedDiscoveryIds.count))")
+            }
+        } catch {
+            print("[Following] validateTop: Error during validation: \(error)")
+        }
+    }
+    
+    /// Prune deleted items from a larger window of Following items (reviews/discoveries only)
+    func pruneDeletedFollowingItems(maxCount: Int = 50, source: String = "unspecified") async {
+        print("[Following] pruneDeletedFollowingItems: Starting prune with source=\(source) at \(Date())")
+        // Prevent overlapping prunes
+        guard !isFollowingPruneInProgress else {
+            print("[Following] pruneDeletedFollowingItems: Already in progress, skipping")
+            return
+        }
+        isFollowingPruneInProgress = true
+        defer { isFollowingPruneInProgress = false }
+        do {
+            let snapshot: [FeedItem] = await MainActor.run { Array(self.cachedFollowingActivity.prefix(maxCount)) }
+            print("[Following] pruneDeletedFollowingItems: Checking \(snapshot.count) items in cachedFollowingActivity")
+            var reviewIds: [String] = []
+            var discoveryIds: [String] = []
+            let recentThreshold = Date().addingTimeInterval(-60)
+            for item in snapshot {
+                let ts = self.getTimestamp(for: item)
+                switch item {
+                case .review(let fav, _):
+                    reviewIds.append(fav.id.uuidString)
+                case .discovery(let disc, _):
+                    discoveryIds.append(disc.id.uuidString)
+                default:
+                    continue
+                }
+            }
+            struct IdRow: Decodable { let id: String }
+            var existingReviewIds = Set<String>()
+            var existingDiscoveryIds = Set<String>()
+            let client = supabaseService.client
+            if !reviewIds.isEmpty {
+                let rows: [IdRow] = try await client.database
+                    .from("reviews")
+                    .select("id")
+                    .in("id", values: reviewIds)
+                    .execute()
+                    .value
+                existingReviewIds = Set(rows.map { $0.id.lowercased() })
+            }
+            if !discoveryIds.isEmpty {
+                let rows: [IdRow] = try await client.database
+                    .from("discoveries")
+                    .select("id")
+                    .in("id", values: discoveryIds)
+                    .execute()
+                    .value
+                existingDiscoveryIds = Set(rows.map { $0.id.lowercased() })
+            }
+            let removedReviewIds = Set(reviewIds.map { $0.lowercased() }).subtracting(existingReviewIds)
+            let removedDiscoveryIds = Set(discoveryIds.map { $0.lowercased() }).subtracting(existingDiscoveryIds)
+            print("[Following] pruneDeletedFollowingItems: Found reviews=\(reviewIds.count), discoveries=\(discoveryIds.count) in top \(maxCount)")
+            print("[Following] pruneDeletedFollowingItems: Server has reviews=\(existingReviewIds.count), discoveries=\(existingDiscoveryIds.count)")
+            guard !removedReviewIds.isEmpty || !removedDiscoveryIds.isEmpty else {
+                print("[Following] pruneDeletedFollowingItems: No items to remove, all still exist on server")
+                return
+            }
+            await MainActor.run {
+                self.cachedFollowingActivity.removeAll { item in
+                    switch item {
+                    case .review(let fav, _):
+                        return removedReviewIds.contains(fav.id.uuidString.lowercased())
+                    case .discovery(let disc, _):
+                        return removedDiscoveryIds.contains(disc.id.uuidString.lowercased())
+                    default:
+                        return false
+                    }
+                }
+                let totalRemoved = removedReviewIds.count + removedDiscoveryIds.count
+                print("[Following] Prune (source=\(source)) at \(Date()) removed=\(totalRemoved) (reviews=\(removedReviewIds.count), discoveries=\(removedDiscoveryIds.count))")
+            }
+        } catch {
+            print("[Following] pruneDeletedFollowingItems: Error during pruning: \(error)")
+        }
     }
     
     /// Remove a repost from the cache by content ID and user ID for responsive unreposting
     func removeRepostFromCache(contentId: UUID, userId: UUID) {
+        let before = cachedFollowingActivity.count
         cachedFollowingActivity.removeAll { item in
             if case .repost(let repost) = item {
                 return repost.contentId == contentId && repost.userId == userId
             }
             return false
+        }
+        let after = cachedFollowingActivity.count
+        let removed = before - after
+        if removed > 0 {
+            print("[Following] Cache removal of repost at \(Date()) removed=\(removed) contentId=\(contentId.uuidString) userId=\(userId.uuidString)")
         }
     }
     
