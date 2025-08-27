@@ -69,7 +69,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private var forYouTopTimestamp: Date?
     private let forYouCacheKey = "cached_for_you_activity"
     private let forYouCacheTimeKey = "cached_for_you_activity_time"
-    private let forYouCacheDuration: TimeInterval = 300 // 5 minutes
+    private let forYouCacheDuration: TimeInterval = 60 // 1 minute (reduced to keep feed fresh)
+    private var lastForYouFullFetch: Date? = nil
+    private var forYouAutoRefreshTask: Task<Void, Never>? = nil
     
     // Computed properties from managers
     var isLoading: Bool { loadingStateManager.isLoading }
@@ -87,6 +89,22 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         Task {
             await preloadCriticalData()
         }
+        
+        // Start lightweight periodic For You delta refresh to keep it fresh while app is active
+        forYouAutoRefreshTask?.cancel()
+        forYouAutoRefreshTask = Task.detached { [weak self] in
+            while !(Task.isCancelled) {
+                try? await Task.sleep(nanoseconds: 15_000_000_000) // 15 seconds
+                await MainActor.run {
+                    guard let self = self else { return }
+                    Task { await self.refreshForYouDelta() }
+                }
+            }
+        }
+    }
+    
+    deinit {
+        forYouAutoRefreshTask?.cancel()
     }
     
     private func setupNotificationObservers() {
@@ -94,55 +112,15 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         NotificationCenter.default.publisher(for: .reviewDeleted)
             .sink { [weak self] notif in
                 guard let self = self else { return }
-                // Accept both String and UUID identifiers
                 let deletedId: String? = {
                     if let idStr = notif.object as? String { return idStr }
                     if let idUuid = notif.object as? UUID { return idUuid.uuidString }
                     return nil
                 }()
-                guard let deletedId = deletedId else { return }
+                guard let _ = deletedId else { return }
                 Task { @MainActor in
-                    // Immediately remove from Following feed arrays
-                    self.followingActivity.removeAll { item in
-                        if case .review(let fav, _) = item {
-                            return fav.id.uuidString == deletedId
-                        }
-                        return false
-                    }
-                    self.displayedFollowingActivity.removeAll { item in
-                        if case .review(let fav, _) = item {
-                            return fav.id.uuidString == deletedId
-                        }
-                        return false
-                    }
-                    
-                    // Also update the cache that the UI actually renders from
-                    HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { item in
-                        if case .review(let fav, _) = item {
-                            return fav.id.uuidString == deletedId
-                        }
-                        return false
-                    }
-                    
-                    // Also remove from For You arrays so UI stays in sync there too
-                    self.forYouActivity.removeAll { item in
-                        if case .review(let fav, _) = item {
-                            return fav.id.uuidString == deletedId
-                        }
-                        return false
-                    }
-                    self.displayedForYouActivity.removeAll { item in
-                        if case .review(let fav, _) = item {
-                            return fav.id.uuidString == deletedId
-                        }
-                        return false
-                    }
-                    
-                    // Recompute displayed list to maintain pagination
-                    self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
-                    
-                    // Mark cache as fresh to prevent immediate background refresh
-                    HomeViewCacheManager.shared.bumpFeedCacheFreshness()
+                    self.invalidateForYouCache()
+                    await self.fetchForYouActivityOptimized()
                 }
             }
             .store(in: &cancellables)
@@ -197,6 +175,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         }
                         return false
                     }
+                    // Recompute displayed For You list to maintain pagination/count
+                    let desiredForYouCount = self.displayedForYouActivity.count
+                    self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredForYouCount))
+                    self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
+                    self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
 
                     // Recompute displayed list to maintain pagination
                     self.displayedFollowingActivity = Array(self.followingActivity.prefix(self.currentPage * self.pageSize))
@@ -211,7 +194,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         NotificationCenter.default.publisher(for: .repostCreated)
             .sink { [weak self] _ in
                 guard let self = self else { return }
-                Task { await self.refresh(force: true) }
+                Task {
+                    await self.fetchFollowingActivityOptimized()
+                }
             }
             .store(in: &cancellables)
         
@@ -315,22 +300,12 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             .sink { [weak self] notif in
                 guard let self = self else { return }
                 Task { @MainActor in
-                    // Immediately try a lightweight For You delta merge so the post appears at the top quickly
-                    Task { await self.refreshForYouDelta() }
-                    // Wait longer for the targeted reviewUpdated notification to handle this
-                    // Only refresh as fallback if targeted update doesn't work
-                    Task {
-                        try? await Task.sleep(nanoseconds: 3_000_000_000) // 3 seconds
-                        
-                        // Only refresh if we're still in posting state (means targeted update failed)
-                        if self.isPostingReview {
-                            await self.refresh(force: true)
-                        }
-                    }
+                    self.invalidateForYouCache()
+                    await self.fetchForYouActivityOptimized()
                 }
             }
             .store(in: &cancellables)
-
+        
         // Observe review updates with actual data to insert into feed
         NotificationCenter.default.publisher(for: .reviewUpdated)
             .sink { [weak self] notif in
@@ -421,16 +396,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             .sink { [weak self] notif in
                 guard let self = self else { return }
                 Task { @MainActor in
-                    
-                    // Clear posting state immediately for UI feedback
                     self.isPostingDiscovery = false
                     self.pendingDiscoveryId = nil
-                    
-                    // Trigger a refresh to get the latest data
-                    Task {
-                        try? await Task.sleep(nanoseconds: 1_000_000_000) // 1 second
-                        await self.refresh(force: true)
-                    }
+                    self.invalidateForYouCache()
+                    await self.fetchForYouActivityOptimized()
                 }
             }
             .store(in: &cancellables)
@@ -1171,6 +1140,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
 
     /// Fetch only new items since the current top timestamp and merge at the top.
     func refreshForYouDelta() async {
+        // Occasional full refresh every ~2 minutes to ensure deletions are reflected
+        if let lastFull = lastForYouFullFetch, Date().timeIntervalSince(lastFull) > 120 {
+            await fetchForYouActivityOptimized()
+            await MainActor.run { lastForYouFullFetch = Date() }
+            return
+        }
+        if lastForYouFullFetch == nil { await MainActor.run { lastForYouFullFetch = Date() } }
+        
         // If no baseline, do a normal fetch
         guard let baseline = forYouTopTimestamp else {
             await fetchForYouActivityOptimized()
@@ -1369,6 +1346,13 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         } catch {
             return []
         }
+    }
+    
+    // MARK: - For You cache control
+    func invalidateForYouCache() {
+        forYouTopTimestamp = nil
+        UserDefaults.standard.removeObject(forKey: forYouCacheKey)
+        UserDefaults.standard.removeObject(forKey: forYouCacheTimeKey)
     }
 }
 

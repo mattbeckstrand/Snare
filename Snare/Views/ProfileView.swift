@@ -1048,6 +1048,12 @@ struct ProfileView: View {
                 selectedReviewForDetail = nil
                 activeDiscoveryForDetail = nil
             }
+            // Refresh reviews tab when a review is deleted anywhere in the app
+            .onReceive(NotificationCenter.default.publisher(for: .reviewDeleted)) { _ in
+                Task {
+                    await viewModel.forceRefreshUserFavorites()
+                }
+            }
     }
     
     var body: some View {
@@ -1281,6 +1287,7 @@ struct UnifiedReviewsView: View {
                 if let review = reviewToDelete {
                     Task {
                         await deleteReview(review)
+                        await viewModel.forceRefreshUserFavorites()
                     }
                 }
                 reviewToDelete = nil

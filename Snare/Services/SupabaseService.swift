@@ -666,8 +666,11 @@ class SupabaseService: ObservableObject {
             .execute()
             .value
         
+        // Filter out blocked songs
+        let filteredResponse = await filterBlockedSongs(response, for: userId)
+        
         // Normalize artwork URLs for songs to fix musicKit:// URL issues
-        let normalizedResponse = normalizeListeningHistoryArtworkUrls(response)
+        let normalizedResponse = normalizeListeningHistoryArtworkUrls(filteredResponse)
         
         // ULTRA-FAST: Cache the result for future requests
         listeningHistoryCache[cacheKey] = (data: normalizedResponse, timestamp: Date())
@@ -2409,6 +2412,23 @@ extension SupabaseService {
             .update(["spotify_id": spotifyId])
             .eq("id", value: id.uuidString)
             .execute()
+    }
+    
+    // MARK: - Blocked Songs Filtering
+    
+    /// Filter out blocked songs from listening history
+    /// - Parameters:
+    ///   - history: The listening history to filter
+    ///   - userId: The user ID to check blocked songs for
+    /// - Returns: Filtered listening history without blocked songs
+    private func filterBlockedSongs(_ history: [ListeningHistory], for userId: UUID) async -> [ListeningHistory] {
+        do {
+            let blockedSongIds = try await SongBlockService.shared.getBlockedSongs(for: userId)
+            return history.filter { !blockedSongIds.contains($0.songId) }
+        } catch {
+            // If we can't get blocked songs, return original history
+            return history
+        }
     }
 }
 
