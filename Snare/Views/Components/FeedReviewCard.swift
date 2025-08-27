@@ -51,164 +51,7 @@ struct FeedReviewCard: View {
                     .padding(.bottom, 4)
             }
             
-            VStack(alignment: .leading, spacing: 8) {
-                // Header row
-                HStack(spacing: 6) {
-                    if let userID = UUID(uuidString: profile?.id ?? "") {
-                        if let onUserTapped = onUserTapped {
-                            // Use callback when provided (for fullScreenCover contexts)
-                            Button(action: onUserTapped) {
-                                ProfileAvatar(
-                                    avatarUrl: profile?.avatar_url, 
-                                    size: 24
-                                )
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        } else {
-                            // Use NavigationLink when no callback provided (for normal navigation contexts)
-                            NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID, showCustomNavBar: true)) {
-                                ProfileAvatar(
-                                    avatarUrl: profile?.avatar_url, 
-                                    size: 24
-                                )
-                            }
-                            .buttonStyle(PlainButtonStyle())
-                        }
-                    } else {
-                        // Show avatar placeholder even without valid user ID
-                        ProfileAvatar(
-                            avatarUrl: profile?.avatar_url, 
-                            size: 24
-                        )
-                    }
-                    if let name = profile?.displayName ?? profile?.username {
-                        if let userID = UUID(uuidString: profile?.id ?? "") {
-                            if let onUserTapped = onUserTapped {
-                                // Use callback when provided (for fullScreenCover contexts)
-                                Button(action: onUserTapped) {
-                                    Text(name)
-                                        .appTextStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                            } else {
-                                // Use NavigationLink when no callback provided (for normal navigation contexts)
-                                NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID, showCustomNavBar: true)) {
-                                    Text(name)
-                                        .appTextStyle(.secondary)
-                                        .lineLimit(1)
-                                }
-                                .buttonStyle(PlainButtonStyle())
-                            }
-                        } else {
-                            Text(name)
-                                .appTextStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer()
-                    Text(favorite.createdAt.smartTimeAgoDisplay())
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                HStack(spacing: 12) {
-                    // Artwork with rating overlay
-                    ZStack(alignment: .topLeading) {
-                        // Artwork content
-                        if favorite.itemType == "song", let song = favorite.toSong() {
-                            MusicArtworkView(song: song)
-                                .aspectRatio(contentMode: .fill)
-                        } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                            AlbumArtworkView(
-                                albumName: album.title,
-                                artistName: album.artist,
-                                artworkUrl: album.artworkUrl
-                            )
-                                .aspectRatio(contentMode: .fill)
-                        } else if favorite.itemType == "artist" {
-                            // Always use ArtistArtworkView to ensure trimming/cropping logic runs
-                            ArtistArtworkView(artistName: favorite.artist ?? favorite.title ?? favorite.itemId, artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl)
-                                .aspectRatio(contentMode: .fill)
-                                .task {
-                                    // Fetch artwork URL once and store for cache hit on re-render
-                                    if artistArtworkUrl.isEmpty {
-                                        let url = await ArtistArtworkService.shared.getArtworkUrl(for: favorite.artist ?? favorite.title ?? favorite.itemId)
-                                        if !url.isEmpty {
-                                            artistArtworkUrl = url
-                                        }
-                                    }
-                                }
-                        } else {
-                            Color(.secondarySystemBackground)
-                                .onAppear {
-                                }
-                        }
-                        // Star rating overlay
-                        if let rating = favorite.rating, rating > 0 {
-                            HStack(spacing: 2) {
-                                Image(systemName: "star.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundColor(.yellow)
-                                Text(formatRating(rating))
-                                    .font(.system(size: 10, weight: .bold))
-                                    .foregroundColor(.white)
-                            }
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(Color.black.opacity(0.7))
-                            .cornerRadius(8)
-                            // Consistent 6pt inset now that all artwork is square
-                            .padding(6)
-                        }
-                    }
-                    .frame(width: 120, height: 120)
-                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .onTapGesture {
-                        onAlbumArtTapped?()
-                    }
-                    // Details column
-                    VStack(alignment: .leading, spacing: 6) {
-                        // (username/timestamp moved to headerRow)
-
-                        // Title & Artist
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(title)
-                                .appTextStyle(.body)
-                                .lineLimit(1)
-                            if !subtitle.isEmpty {
-                                Text(subtitle)
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                            }
-                        }
-
-                        // Review snippet if available
-                        if let snippet = reviewSnippet {
-                            Text(snippet)
-                                .appTextStyle(.secondary)
-                                .foregroundColor(.primary)
-                                .lineLimit(2)
-                        }
-
-                        // Social bar
-                        // Align buttons with equal spacing across the full width, matching Discovery layout
-                        HStack {
-                            commentButton
-                            Spacer()
-                            repostButton
-                            Spacer()
-                            likeButton
-                            Spacer()
-                            shareButton
-                        }
-                        .foregroundColor(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-                
+            mainContent
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
@@ -222,10 +65,7 @@ struct FeedReviewCard: View {
         .rotationEffect(.degrees(deleteRotation))
         .opacity(deleteOpacity)
         .onTapGesture { 
-            // Prefetch comments to speed up detail view
-            Task.detached {
-                try? await ReviewCommentService.shared.prefetchComments(for: favorite.id.uuidString)
-            }
+            // Navigate to detail view
             onCardTapped?() 
         }
         .onLongPressGesture(minimumDuration: 0.5) {
@@ -287,6 +127,211 @@ struct FeedReviewCard: View {
             )
         }
     }
+    
+    // MARK: - Computed Views
+    private var mainContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Top row - Profile info
+            headerRow
+            
+            // Middle row - Album art and rating
+            HStack(alignment: .center, spacing: 12) {
+                // Left side - Album art
+                artworkSection
+                
+                // Right side - Music info and rating
+                VStack(alignment: .leading, spacing: 8) {
+                    // Music info
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                            .appTextStyle(.headline)
+                            .fontWeight(.semibold)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        if !subtitle.isEmpty {
+                            Text(subtitle)
+                                .appTextStyle(.body)
+                                .foregroundColor(.secondary)
+                                .lineLimit(1)
+                                .multilineTextAlignment(.leading)
+                        }
+                        
+                        // Content type indicator below artist name
+                        if favorite.itemType == "song" || favorite.itemType == "album" {
+                            Text(favorite.itemType == "song" ? "Song" : "Album")
+                                .appTextStyle(.footnote)
+                                .foregroundColor(.blue)
+                                .fontWeight(.medium)
+                        }
+                    }
+                    
+                    // Rating aligned with center of album art
+                    if let rating = favorite.rating, rating > 0 {
+                        HStack(spacing: 4) {
+                            ForEach(0..<5, id: \.self) { index in
+                                let starValue = Double(index) + 1.0
+                                let symbol: String = {
+                                    if rating >= starValue {
+                                        return "star.fill"
+                                    } else if rating >= starValue - 0.5 {
+                                        return "star.leadinghalf.filled"
+                                    } else {
+                                        return "star"
+                                    }
+                                }()
+                                Image(systemName: symbol)
+                                    .font(.system(size: 14))
+                                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            
+            // Bottom section - Review text and action buttons (full width)
+            VStack(alignment: .leading, spacing: 8) {
+                // Review text
+                if let snippet = reviewSnippet {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(isExpanded ? (favorite.review ?? "") : snippet)
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.primary)
+                            .lineLimit(nil)
+                            .multilineTextAlignment(.leading)
+                        
+                        // Show more/less button
+                        if let fullReview = favorite.review, fullReview.count > 280 {
+                            Button(action: {
+                                withAnimation(.easeInOut(duration: 0.2)) {
+                                    isExpanded.toggle()
+                                }
+                            }) {
+                                Text(isExpanded ? "Show less" : "Show more")
+                                    .appTextStyle(.caption)
+                                    .foregroundColor(.blue)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                        }
+                    }
+                }
+
+                // Social bar - Full width
+                HStack(spacing: 24) {
+                    commentButton
+                    repostButton
+                    likeButton
+                    shareButton
+                    Spacer()
+                }
+                .foregroundColor(.secondary)
+            }
+        }
+    }
+    
+    private var headerRow: some View {
+        HStack(spacing: 6) {
+            if let userID = UUID(uuidString: profile?.id ?? "") {
+                if let onUserTapped = onUserTapped {
+                    // Use callback when provided (for fullScreenCover contexts)
+                    Button(action: onUserTapped) {
+                        ProfileAvatar(
+                            avatarUrl: profile?.avatar_url, 
+                            size: 24
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                } else {
+                    // Use NavigationLink when no callback provided (for normal navigation contexts)
+                    NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID, showCustomNavBar: true)) {
+                        ProfileAvatar(
+                            avatarUrl: profile?.avatar_url, 
+                            size: 24
+                        )
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                }
+            } else {
+                // Show avatar placeholder even without valid user ID
+                ProfileAvatar(
+                    avatarUrl: profile?.avatar_url, 
+                    size: 24
+                )
+            }
+            if let name = profile?.displayName ?? profile?.username {
+                if let userID = UUID(uuidString: profile?.id ?? "") {
+                    if let onUserTapped = onUserTapped {
+                        // Use callback when provided (for fullScreenCover contexts)
+                        Button(action: onUserTapped) {
+                            Text(name)
+                                .appTextStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } else {
+                        // Use NavigationLink when no callback provided (for normal navigation contexts)
+                        NavigationLink(destination: ProfileNavigationHelper.profileView(for: userID, showCustomNavBar: true)) {
+                            Text(name)
+                                .appTextStyle(.secondary)
+                                .lineLimit(1)
+                            }
+                        .buttonStyle(PlainButtonStyle())
+                    }
+                } else {
+                    Text(name)
+                        .appTextStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            Spacer()
+            
+            // Top right corner - Timestamp and content type
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(favorite.createdAt.smartTimeAgoDisplay())
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
+            }
+        }
+    }
+    
+    private var artworkSection: some View {
+        ZStack(alignment: .topLeading) {
+            // Artwork content
+            if favorite.itemType == "song", let song = favorite.toSong() {
+                MusicArtworkView(song: song)
+                    .aspectRatio(contentMode: .fill)
+            } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                AlbumArtworkView(
+                    albumName: album.title,
+                    artistName: album.artist,
+                    artworkUrl: album.artworkUrl
+                )
+                    .aspectRatio(contentMode: .fill)
+            } else if favorite.itemType == "artist" {
+                // Always use ArtistArtworkView to ensure trimming/cropping logic runs
+                ArtistArtworkView(artistName: favorite.artist ?? favorite.title ?? favorite.itemId, artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl)
+                    .aspectRatio(contentMode: .fill)
+                    .task {
+                        // Fetch artwork URL once and store for cache hit on re-render
+                        if artistArtworkUrl.isEmpty {
+                            let url = await ArtistArtworkService.shared.getArtworkUrl(for: favorite.artist ?? favorite.title ?? favorite.itemId)
+                            if !url.isEmpty {
+                                artistArtworkUrl = url
+                            }
+                        }
+                    }
+            } else {
+                Color(.secondarySystemBackground)
+                    .onAppear {
+                    }
+            }
+        }
+        .frame(width: 120, height: 120)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .onTapGesture {
+            onAlbumArtTapped?()
+        }
+    }
 
     // MARK: Social state & buttons
     @State private var isLiked = false
@@ -298,10 +343,12 @@ struct FeedReviewCard: View {
     @State private var isLoadingRepost = false
     @State private var showOptionsSheet = false
     @State private var showReportSheet = false
+    @State private var showShareSheet = false
+    @State private var showFullReview = false
+    @State private var isExpanded = false // NEW: Track if review is expanded
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var socialStateManager = SocialStateManager.shared
-    @State private var showShareSheet = false
 
     private var likeButton: some View {
         Button(action: toggleLike) {
@@ -571,10 +618,10 @@ struct FeedReviewCard: View {
 
     private var reviewSnippet: String? {
         guard let text = favorite.review, !text.isEmpty else { return nil }
-        // return first 80 chars
+        // return first 280 chars
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.count <= 80 { return trimmed }
-        return String(trimmed.prefix(77)) + "…"
+        if trimmed.count <= 280 { return trimmed }
+        return String(trimmed.prefix(277)) + "…"
     }
 
     private func formatRating(_ rating: Double) -> String {
