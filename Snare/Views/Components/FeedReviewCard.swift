@@ -217,12 +217,14 @@ struct FeedReviewCard: View {
                 }
 
                 // Social bar - Full width
-                HStack(spacing: 24) {
+                HStack {
                     commentButton
-                    repostButton
-                    likeButton
-                    shareButton
                     Spacer()
+                    repostButton
+                    Spacer()
+                    likeButton
+                    Spacer()
+                    shareButton
                 }
                 .foregroundColor(.secondary)
             }
