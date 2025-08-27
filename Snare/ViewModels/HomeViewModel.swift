@@ -1206,7 +1206,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         
         // For manual refreshes (pull-to-refresh), always check for deletions
         if isManualRefresh {
-            await pruneDeletedForYouItems()
+            await validateTopForYouItemsExistence(maxCount: 20)
         }
         
         // Occasional full refresh every ~2 minutes to ensure deletions are reflected
@@ -1271,6 +1271,80 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         }
         // Also prune items that may have been deleted server-side
         await pruneDeletedForYouItems()
+    }
+
+    /// Validate that the top few For You items still exist on the server and remove any that do not.
+    /// This runs only during manual refreshes to keep the feed accurate with minimal overhead.
+    private func validateTopForYouItemsExistence(maxCount: Int = 20) async {
+        do {
+            let client = SupabaseService.shared.client
+            // Snapshot the exact items the UI is showing at the top
+            let snapshot: [FeedItem] = await MainActor.run { Array(self.displayedForYouActivity.prefix(maxCount)) }
+            guard !snapshot.isEmpty else { return }
+
+            var reviewIds: [String] = []
+            var discoveryIds: [String] = []
+            for item in snapshot {
+                switch item {
+                case .review(let fav, _):
+                    reviewIds.append(fav.id.uuidString)
+                case .discovery(let disc, _):
+                    discoveryIds.append(disc.id.uuidString)
+                default:
+                    continue
+                }
+            }
+
+            struct IdRow: Decodable { let id: String }
+            var existingReviewIds = Set<String>()
+            var existingDiscoveryIds = Set<String>()
+
+            if !reviewIds.isEmpty {
+                let rows: [IdRow] = try await client.database
+                    .from("reviews")
+                    .select("id")
+                    .in("id", values: reviewIds)
+                    .execute()
+                    .value
+                existingReviewIds = Set(rows.map { $0.id.lowercased() })
+            }
+            if !discoveryIds.isEmpty {
+                let rows: [IdRow] = try await client.database
+                    .from("discoveries")
+                    .select("id")
+                    .in("id", values: discoveryIds)
+                    .execute()
+                    .value
+                existingDiscoveryIds = Set(rows.map { $0.id.lowercased() })
+            }
+
+            let removedReviewIds = Set(reviewIds.map { $0.lowercased() }).subtracting(existingReviewIds)
+            let removedDiscoveryIds = Set(discoveryIds.map { $0.lowercased() }).subtracting(existingDiscoveryIds)
+            guard !removedReviewIds.isEmpty || !removedDiscoveryIds.isEmpty else { return }
+
+            await MainActor.run {
+                let beforeCount = self.forYouActivity.count
+                self.forYouActivity.removeAll { item in
+                    switch item {
+                    case .review(let fav, _):
+                        return removedReviewIds.contains(fav.id.uuidString.lowercased())
+                    case .discovery(let disc, _):
+                        return removedDiscoveryIds.contains(disc.id.uuidString.lowercased())
+                    default:
+                        return false
+                    }
+                }
+                // Keep displayed list consistent and cache updated
+                let desiredCount = max(self.displayedForYouActivity.count, self.forYouPageSize)
+                self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredCount))
+                self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
+                self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
+                let afterCount = self.forYouActivity.count
+                print("[ForYou] validateTop removed: \(beforeCount - afterCount). Reviews removed=\(removedReviewIds.count) Discoveries removed=\(removedDiscoveryIds.count)")
+            }
+        } catch {
+            // If validation fails, do nothing; keep current UI intact
+        }
     }
     
     /// Special refresh after posting that preserves recently posted content at the top
