@@ -135,7 +135,7 @@ struct FeedReviewCard: View {
             headerRow
             
             // Middle row - Album art and rating
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 // Left side - Album art
                 artworkSection
                 
@@ -156,17 +156,12 @@ struct FeedReviewCard: View {
                                 .multilineTextAlignment(.leading)
                         }
                         
-                        // Review indicator
-                        if let review = favorite.review, !review.isEmpty {
-                            HStack(spacing: 4) {
-                                Image(systemName: favorite.itemType == "song" ? "music.note" : "square.stack")
-                                    .font(.system(size: 12))
-                                    .foregroundColor(.blue)
-                                Text(favorite.itemType == "song" ? "Song" : "Album")
-                                    .appTextStyle(.caption)
-                                    .foregroundColor(.blue)
-                                    .fontWeight(.medium)
-                            }
+                        // Content type indicator below artist name
+                        if favorite.itemType == "song" || favorite.itemType == "album" {
+                            Text(favorite.itemType == "song" ? "Song" : "Album")
+                                .appTextStyle(.footnote)
+                                .foregroundColor(.blue)
+                                .fontWeight(.medium)
                         }
                     }
                     
@@ -185,7 +180,7 @@ struct FeedReviewCard: View {
                                     }
                                 }()
                                 Image(systemName: symbol)
-                                    .font(.system(size: 18))
+                                    .font(.system(size: 14))
                                     .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
                             }
                         }
@@ -289,9 +284,13 @@ struct FeedReviewCard: View {
                 }
             }
             Spacer()
-            Text(favorite.createdAt.smartTimeAgoDisplay())
-                .appTextStyle(.caption)
-                .foregroundColor(.secondary)
+            
+            // Top right corner - Timestamp and content type
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(favorite.createdAt.smartTimeAgoDisplay())
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
     }
     
@@ -327,7 +326,7 @@ struct FeedReviewCard: View {
                     }
             }
         }
-        .frame(width: 100, height: 100)
+        .frame(width: 120, height: 120)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .onTapGesture {
             onAlbumArtTapped?()
