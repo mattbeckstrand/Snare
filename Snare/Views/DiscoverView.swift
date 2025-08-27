@@ -13,6 +13,7 @@ struct DiscoverView: View {
     @State private var showAllNewReleases = false
     @State private var showAllPopularAlbums = false
     @State private var showAllTopSongs = false
+    @State private var showAllScenarios = false
     @State private var selectedProfileForNavigation: UUID? = nil
     @State private var selectedScenarioForResults: Scenario? = nil
     @State private var scenarioPage: Int = 0
@@ -54,6 +55,9 @@ struct DiscoverView: View {
         .navigationViewStyle(StackNavigationViewStyle())
         .sheet(item: $selectedScenarioForResults) { sc in
             ScenarioResultsView(scenario: sc)
+        }
+        .sheet(isPresented: $showAllScenarios) {
+            AllScenariosView()
         }
         .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
             UserProfileView(userID: profileId, showCustomNavBar: true)
@@ -338,7 +342,7 @@ struct DiscoverView: View {
                 Spacer()
                 
                 Button("See all") {
-                    // Present songdrop timeline
+                    showAllScenarios = true
                 }
                 .appTextStyle(.secondary)
                 .foregroundColor(AppColors.accent)
@@ -947,6 +951,217 @@ struct TopSongsSheet: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - All Scenarios View
+struct AllScenariosView: View {
+    @ObservedObject private var scenarioService = ScenarioService.shared
+    @Environment(\.dismiss) private var dismiss
+    @State private var allScenarios: [ScenarioWithStats] = []
+    @State private var isLoading = true
+    @State private var errorMessage: String?
+    @State private var selectedScenarioForResults: Scenario?
+    
+    var body: some View {
+        NavigationView {
+            ZStack {
+                Color(.systemBackground).ignoresSafeArea()
+                
+                if isLoading {
+                    VStack {
+                        ProgressView("Loading scenarios...")
+                            .padding()
+                    }
+                } else if let errorMessage = errorMessage {
+                    VStack(spacing: 16) {
+                        Image(systemName: "exclamationmark.triangle")
+                            .font(.largeTitle)
+                            .foregroundColor(.orange)
+                        Text("Error")
+                            .font(.headline)
+                        Text(errorMessage)
+                            .font(.body)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.center)
+                        Button("Try Again") {
+                            loadAllScenarios()
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .padding()
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 20) {
+                            ForEach(allScenarios, id: \.scenario.id) { scenarioWithStats in
+                                AllScenariosCard(
+                                    scenarioWithStats: scenarioWithStats,
+                                    onViewResults: { scenario in
+                                        selectedScenarioForResults = scenario
+                                    }
+                                )
+                            }
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                    }
+                }
+            }
+            .navigationTitle("SongDrops")
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Done") {
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .sheet(item: $selectedScenarioForResults) { scenario in
+            ScenarioResultsView(scenario: scenario)
+        }
+        .onAppear {
+            loadAllScenarios()
+        }
+    }
+    
+    private func loadAllScenarios() {
+        Task {
+            isLoading = true
+            errorMessage = nil
+            
+            do {
+                // Fetch more scenarios with a larger limit and window
+                let scenarios = try await scenarioService.fetchScenarioTimeline(limit: 20, windowDays: 30)
+                await MainActor.run {
+                    allScenarios = scenarios
+                    isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    errorMessage = "Failed to load scenarios: \(error.localizedDescription)"
+                    isLoading = false
+                }
+            }
+        }
+    }
+}
+
+// MARK: - All Scenarios Card
+struct AllScenariosCard: View {
+    let scenarioWithStats: ScenarioWithStats
+    let onViewResults: ((Scenario) -> Void)?
+    
+    private var statusText: String {
+        if scenarioWithStats.isExpired {
+            return "Completed"
+        } else if scenarioWithStats.timeRemaining > 0 {
+            return "Active"
+        } else {
+            return "Expired"
+        }
+    }
+    
+    private var statusColor: Color {
+        if scenarioWithStats.isExpired {
+            return .green
+        } else if scenarioWithStats.timeRemaining > 0 {
+            return .blue
+        } else {
+            return .orange
+        }
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            // Header with status
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(scenarioWithStats.scenario.title)
+                        .appTextStyle(.secondary)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                    
+                    Text(scenarioWithStats.scenario.description)
+                        .appTextStyle(.caption)
+                        .foregroundColor(.secondary)
+                        .lineLimit(2)
+                }
+                
+                Spacer()
+                
+                // Status badge
+                Text(statusText)
+                    .appTextStyle(.footnote)
+                    .fontWeight(.medium)
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(statusColor)
+                    )
+            }
+            
+            // Stats row
+            HStack(spacing: 16) {
+                HStack(spacing: 6) {
+                    Image(systemName: "music.note")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text("\(scenarioWithStats.submissionCount) submissions")
+                        .appTextStyle(.caption)
+                        .foregroundColor(.secondary)
+                }
+                
+                HStack(spacing: 6) {
+                    Image(systemName: "calendar")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                    Text(scenarioWithStats.scenario.createdAt.formatted(date: .abbreviated, time: .omitted))
+                        .appTextStyle(.caption)
+                        .foregroundColor(.secondary)
+                }
+                
+                Spacer()
+            }
+            
+            // Action button
+            if scenarioWithStats.isExpired {
+                Button("🏆 View Results") {
+                    onViewResults?(scenarioWithStats.scenario)
+                }
+                .buttonStyle(ScenarioButtonStyle(color: AppColors.accent))
+                .frame(maxWidth: .infinity)
+            } else if scenarioWithStats.canSubmit {
+                Button("Submit Song") {
+                    // This would typically open the submission sheet
+                    // For now, we'll just show a placeholder
+                }
+                .buttonStyle(ScenarioButtonStyle(color: .blue))
+                .frame(maxWidth: .infinity)
+            } else if scenarioWithStats.canVote {
+                Button("Vote & View Songs") {
+                    // This would typically open the voting view
+                    // For now, we'll just show a placeholder
+                }
+                .buttonStyle(ScenarioButtonStyle(color: .blue))
+                .frame(maxWidth: .infinity)
+            } else {
+                Button("View Songs") {
+                    // This would typically open the voting view
+                    // For now, we'll just show a placeholder
+                }
+                .buttonStyle(ScenarioButtonStyle(color: .gray))
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(Color(.secondarySystemBackground))
+                .shadow(color: .black.opacity(0.06), radius: 4, x: 0, y: 2)
+        )
     }
 }
 
