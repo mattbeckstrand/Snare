@@ -94,12 +94,13 @@ struct MusicReelsView: View {
                     }
                     
                     Spacer()
+                        .frame(height: 40)
                     
                     // Current song content with real-time swipe feedback
                     if !viewModel.recommendations.isEmpty {
                         let currentSong = viewModel.recommendations[currentIndex]
                         
-                        VStack(spacing: 20) {
+                        VStack(spacing: 16) {
                             // Real-time swipe feedback overlay
                             if isDragging {
                                 VStack {
@@ -113,7 +114,7 @@ struct MusicReelsView: View {
                                                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                                                 .foregroundColor(.white)
                                         }
-                                        .padding(.top, 20)
+                                        .padding(.top, 16)
                                         .opacity(min(abs(dragOffset.height) / 100.0, 1.0))
                                     } else if dragOffset.height > 0 && currentIndex > 0 {
                                         // Swipe down feedback
@@ -125,7 +126,7 @@ struct MusicReelsView: View {
                                                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                                                 .foregroundColor(.white)
                                         }
-                                        .padding(.top, 20)
+                                        .padding(.top, 16)
                                         .opacity(min(abs(dragOffset.height) / 100.0, 1.0))
                                     } else if dragOffset.height > 0 && currentIndex == 0 {
                                         // Swipe down to dismiss feedback
@@ -137,7 +138,7 @@ struct MusicReelsView: View {
                                                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                                                 .foregroundColor(.white)
                                         }
-                                        .padding(.top, 20)
+                                        .padding(.top, 16)
                                         .opacity(min(abs(dragOffset.height) / 100.0, 1.0))
                                     } else if dragOffset.width > 0 {
                                         // Swipe right feedback
@@ -149,7 +150,7 @@ struct MusicReelsView: View {
                                                 .font(.system(size: 16, weight: .semibold, design: .rounded))
                                                 .foregroundColor(.white)
                                         }
-                                        .padding(.top, 20)
+                                        .padding(.top, 16)
                                         .opacity(min(abs(dragOffset.width) / 100.0, 1.0))
                                     }
                                 }
@@ -236,7 +237,7 @@ struct MusicReelsView: View {
                             }
                             
                             // Song info below album cover
-                            VStack(spacing: 10) {
+                            VStack(spacing: 8) {
                                 Text(currentSong.title)
                                     .font(.system(size: 24, weight: .bold, design: .rounded))
                                     .foregroundColor(.white)
@@ -288,7 +289,7 @@ struct MusicReelsView: View {
                                     )
                             }
                             .opacity(viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying ? 1.0 : 0.0)
-                            .padding(.top, 8)
+                            .padding(.top, 6)
                             .frame(height: 40) // Reserve space so pause/play does not shift layout
                             .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
                             .animation(.easeOut(duration: 0.1), value: isDragging)
