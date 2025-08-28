@@ -212,6 +212,8 @@ struct MusicReelsView: View {
                     albumArtworkView(for: currentSong)
                     songInfoView(for: currentSong)
                     previewProgressView(for: currentSong)
+                    // New: Thumbs up/down rating system
+                    songRatingView(for: currentSong)
                     addToLibraryView(for: currentSong)
                 }
                 .offset(y: slideOffset)
@@ -463,6 +465,81 @@ struct MusicReelsView: View {
         .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
         .animation(.easeInOut(duration: 0.2), value: viewModel.isAdded(song))
         .animation(.easeInOut(duration: 0.2), value: viewModel.isAdding(song))
+    }
+    
+    // MARK: - Song Rating View (NEW)
+    private func songRatingView(for song: Song) -> some View {
+        HStack(spacing: 20) {
+            // Thumbs Down Button
+            Button(action: {
+                Task {
+                    await viewModel.rateSong(song, rating: .thumbsDown)
+                }
+            }) {
+                VStack(spacing: 4) {
+                    Image(systemName: viewModel.getRating(for: song) == .thumbsDown ? "hand.thumbsdown.fill" : "hand.thumbsdown")
+                        .font(.system(size: 28, weight: .medium))
+                        .foregroundColor(viewModel.getRating(for: song) == .thumbsDown ? .red : .white.opacity(0.7))
+                    
+                    Text("Not for me")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.7))
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+            .scaleEffect(viewModel.getRating(for: song) == .thumbsDown ? 1.1 : 1.0)
+            .animation(.easeInOut(duration: 0.2), value: viewModel.getRating(for: song))
+            
+            // Skip/Neutral Button (center)
+            Button(action: {
+                Task {
+                    await viewModel.rateSong(song, rating: .neutral)
+                }
+            }) {
+                VStack(spacing: 4) {
+                    Image(systemName: "arrow.right.circle")
+                        .font(.system(size: 24, weight: .medium))
+                        .foregroundColor(.white.opacity(0.6))
+                    
+                    Text("Skip")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+            
+            // Thumbs Up Button
+            Button(action: {
+                Task {
+                    await viewModel.rateSong(song, rating: .thumbsUp)
+                }
+            }) {
+                VStack(spacing: 4) {
+                    Image(systemName: viewModel.getRating(for: song) == .thumbsUp ? "hand.thumbsup.fill" : "hand.thumbsup")
+                        .font(.system(size: 28, weight: .medium))
+                        .foregroundColor(viewModel.getRating(for: song) == .thumbsUp ? .green : .white.opacity(0.7))
+                    
+                    Text("Love it!")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundColor(.white.opacity(0.7))
+                }
+            }
+            .buttonStyle(PlainButtonStyle())
+            .scaleEffect(viewModel.getRating(for: song) == .thumbsUp ? 1.1 : 1.0)
+            .animation(.easeInOut(duration: 0.2), value: viewModel.getRating(for: song))
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 16)
+        .background(
+            RoundedRectangle(cornerRadius: 25)
+                .fill(Color.black.opacity(0.3))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 25)
+                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
+                )
+        )
+        .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
+        .animation(.easeOut(duration: 0.1), value: isDragging)
     }
     
     // MARK: - Drag Gesture

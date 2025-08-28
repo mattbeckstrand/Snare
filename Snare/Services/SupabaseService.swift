@@ -18,6 +18,9 @@ class SupabaseService: ObservableObject {
     private lazy var authService = AuthService.shared
     private let musicService = MusicService.shared
     
+    // Cache for song ratings (optional lightweight session cache)
+    private var songRatingCache: [String: SongRating] = [:]
+    
     public var useMockData: Bool = false
     
     // Simple in-memory cache so we don't repeatedly hit Supabase for song records we already fetched this session.
@@ -1922,6 +1925,45 @@ class SupabaseService: ObservableObject {
             .execute()
     }
 
+}
+
+// MARK: - Song Ratings
+extension SupabaseService {
+    /// Upsert a song rating for the current user and song.
+    func saveSongRating(_ rating: SongRating) async throws {
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
+        }
+        // Prepare payload matching DB schema
+        struct SongRatingInsert: Encodable {
+            let id: String
+            let user_id: String
+            let song_id: String
+            let rating: String
+            let timestamp: Date
+            let context: [String: AnyEncodable]
+        }
+        let payload = SongRatingInsert(
+            id: rating.id.uuidString,
+            user_id: user.id.uuidString,
+            song_id: rating.songId.uuidString,
+            rating: rating.rating.rawValue,
+            timestamp: rating.timestamp,
+            context: [
+                "timeOfDay": AnyEncodable(rating.context.timeOfDay),
+                "dayOfWeek": AnyEncodable(rating.context.dayOfWeek),
+                "sessionId": AnyEncodable(rating.context.sessionId),
+                "previousRating": AnyEncodable(rating.context.previousRating?.rawValue ?? "null"),
+                "listenDuration": AnyEncodable(rating.context.listenDuration ?? 0),
+                "source": AnyEncodable(rating.context.source)
+            ]
+        )
+        // Upsert to enforce unique (user_id, song_id)
+        try await client.database
+            .from("reels_ratings")
+            .upsert(payload, onConflict: "user_id,song_id")
+            .execute()
+    }
 }
 
 // MARK: - Supporting Data Structures

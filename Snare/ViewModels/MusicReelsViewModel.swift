@@ -16,6 +16,9 @@ class MusicReelsViewModel: ObservableObject {
     // 30-second preview progress tracking
     @Published var previewProgress: Double = 0.0
     @Published var previewTimeRemaining: Int = 30
+    // Song ratings state
+    @Published var songRatings: [String: SongRating.RatingType] = [:]
+    @Published var ratingSongIds: Set<UUID> = []
     
     private var audioPlayer: AVPlayer?
     private var cancellables = Set<AnyCancellable>()
@@ -68,6 +71,73 @@ class MusicReelsViewModel: ObservableObject {
             }
         }
     }
+    
+    // MARK: - Song Rating Methods
+    func rateSong(_ song: Song, rating: SongRating.RatingType) async {
+        guard !ratingSongIds.contains(song.id) else { return }
+        ratingSongIds.insert(song.id)
+        defer { ratingSongIds.remove(song.id) }
+        
+        await MainActor.run { songRatings[song.id.uuidString] = rating }
+        
+        do {
+            let context = createRatingContext(for: song, rating: rating)
+            let ratingRecord = SongRating(
+                id: UUID(),
+                userId: AuthService.shared.session?.user.id.uuidString ?? "",
+                songId: song.id,
+                rating: rating,
+                timestamp: Date(),
+                context: context
+            )
+            try await SupabaseService.shared.saveSongRating(ratingRecord)
+            await updateRecommendations(based: rating, for: song)
+        } catch {
+            await MainActor.run { songRatings.removeValue(forKey: song.id.uuidString) }
+        }
+    }
+    
+    func getRating(for song: Song) -> SongRating.RatingType? {
+        songRatings[song.id.uuidString]
+    }
+    
+    private func createRatingContext(for song: Song, rating: SongRating.RatingType) -> SongRating.RatingContext {
+        let calendar = Calendar.current
+        let hour = calendar.component(.hour, from: Date())
+        let weekday = calendar.component(.weekday, from: Date())
+        let timeOfDay: String
+        switch hour {
+        case 6..<12: timeOfDay = "morning"
+        case 12..<17: timeOfDay = "afternoon"
+        case 17..<21: timeOfDay = "evening"
+        default: timeOfDay = "night"
+        }
+        let dayOfWeek = calendar.weekdaySymbols[weekday - 1].lowercased()
+        let previous = songRatings[song.id.uuidString]
+        let duration = previewStartTime.map { Date().timeIntervalSince($0) }
+        return SongRating.RatingContext(
+            timeOfDay: timeOfDay,
+            dayOfWeek: dayOfWeek,
+            sessionId: UUID().uuidString,
+            previousRating: previous,
+            listenDuration: duration,
+            source: "reels"
+        )
+    }
+    
+    private func updateRecommendations(based rating: SongRating.RatingType, for song: Song) async {
+        switch rating {
+        case .thumbsUp: await updateUserPreferences(for: song, affinity: 1.0)
+        case .thumbsDown: await updateUserPreferences(for: song, affinity: -0.5)
+        case .neutral: await updateUserPreferences(for: song, affinity: -0.1)
+        }
+    }
+    
+    private func updateUserPreferences(for song: Song, affinity: Double) async {
+        // Hook into MusicRecommendationService if/when needed.
+    }
+    
+    
     
     func onSongChanged(to index: Int) {
         guard index < recommendations.count else { return }
