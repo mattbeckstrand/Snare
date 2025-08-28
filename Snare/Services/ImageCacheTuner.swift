@@ -34,7 +34,8 @@ final class ImageCacheTuner {
 extension ImageCacheTuner: ImageDownloaderDelegate {
     func imageDownloader(_ downloader: Kingfisher.ImageDownloader, willDownloadImageForURL url: URL, with request: URLRequest?) {
         inFlightCount += 1
-        print("PERF Downloader willDownload: \(url.absoluteString) in_flight=\(inFlightCount)")
+        let host = url.host ?? "(unknown)"
+        print("PERF Downloader willDownload: url=\(url.absoluteString) host=\(host) in_flight=\(inFlightCount)")
     }
     func imageDownloader(_ downloader: Kingfisher.ImageDownloader, didDownload data: Data, for url: URL, with response: URLResponse?) {
         let kb = Double(data.count) / 1024.0
@@ -42,7 +43,8 @@ extension ImageCacheTuner: ImageDownloaderDelegate {
         totalDownloadedBytes += data.count
         totalCompletedDownloads += 1
         let avgKB = totalCompletedDownloads > 0 ? (Double(totalDownloadedBytes) / 1024.0) / Double(totalCompletedDownloads) : 0
-        print(String(format: "PERF Downloader didDownload: %@ (%.1f KB) in_flight=%d avg_payload=%.1f KB", url.absoluteString, kb, inFlightCount, avgKB))
+        let host = url.host ?? "(unknown)"
+        print(String(format: "PERF Downloader didDownload: %@ host=%@ (%.1f KB) in_flight=%d avg_payload=%.1f KB", url.absoluteString, host, kb, inFlightCount, avgKB))
     }
 }
 #endif

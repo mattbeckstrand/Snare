@@ -15,6 +15,28 @@ enum PerformanceFeatures {
         set { UserDefaults.standard.set(newValue, forKey: "perf_enableStableAvatarCacheKey") }
     }
 
+    // HomeView first paint tuning
+    static var staggerFollowingUsersAfterFirstPaint: Bool {
+        get { UserDefaults.standard.object(forKey: "perf_staggerFollowingUsersAfterFirstPaint") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "perf_staggerFollowingUsersAfterFirstPaint") }
+    }
+
+    static var followingUsersStaggerMs: Int {
+        get { UserDefaults.standard.object(forKey: "perf_followingUsersStaggerMs") as? Int ?? 800 }
+        set { UserDefaults.standard.set(newValue, forKey: "perf_followingUsersStaggerMs") }
+    }
+
+    static var enableFollowingUsersDebounce: Bool {
+        get { UserDefaults.standard.object(forKey: "perf_enableFollowingUsersDebounce") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "perf_enableFollowingUsersDebounce") }
+    }
+
+    // Preserve cached HomeView data across launches to enable instant first paint
+    static var preserveHomeViewCachesOnStartup: Bool {
+        get { UserDefaults.standard.object(forKey: "perf_preserveHomeViewCachesOnStartup") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "perf_preserveHomeViewCachesOnStartup") }
+    }
+
     // Artwork pipeline
     static var enableArtworkDualCacheKeys: Bool {
         get { UserDefaults.standard.object(forKey: "perf_enableArtworkDualCacheKeys") as? Bool ?? true }

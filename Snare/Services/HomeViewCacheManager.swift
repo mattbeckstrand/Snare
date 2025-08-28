@@ -30,6 +30,7 @@ class HomeViewCacheManager: ObservableObject {
     private var lastFeedFetch: Date?
     private var lastRecentlyPlayedFetch: Date?
     private var lastFollowingUsersFetch: Date?
+    private var isFollowingUsersInFlight: Bool = false
     
     // Cache durations (very aggressive for speed)
     private let feedCacheDuration: TimeInterval = 300 // 5 minutes
@@ -484,6 +485,9 @@ class HomeViewCacheManager: ObservableObject {
             if filteredUsers != cachedFollowingUsers {
                 await MainActor.run {
                     self.cachedFollowingUsers = filteredUsers
+                    #if DEBUG
+                    print("PERF Cache: following users ready (\(filteredUsers.count))")
+                    #endif
                     NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
                 }
                 cacheService.save(object: filteredUsers, for: key("homeview_following_users_cache"))
@@ -514,6 +518,9 @@ class HomeViewCacheManager: ObservableObject {
             await MainActor.run {
                 self.cachedFollowingUsers = finalUsers
                 // Notify that following users have been updated
+                #if DEBUG
+                print("PERF Cache: following users ready (\(finalUsers.count))")
+                #endif
                 NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
             }
             cacheService.save(object: finalUsers, for: key("homeview_following_users_cache"))
@@ -530,6 +537,16 @@ class HomeViewCacheManager: ObservableObject {
         #if DEBUG
         let __perf_start = CFAbsoluteTimeGetCurrent()
         #endif
+        if PerformanceFeatures.enableFollowingUsersDebounce {
+            if isFollowingUsersInFlight {
+                #if DEBUG
+                print("PERF Cache.loadAndSortFollowingUsers: debounce (already in-flight)")
+                #endif
+                return cachedFollowingUsers
+            }
+        }
+        isFollowingUsersInFlight = true
+        defer { isFollowingUsersInFlight = false }
         // If not force refresh, return cached if available and fresh
         if !forceRefresh,
            !cachedFollowingUsers.isEmpty,
@@ -611,6 +628,12 @@ class HomeViewCacheManager: ObservableObject {
             let otherUsers = allUsers.filter { $0.id.lowercased() != currentUserId.lowercased() }
             
             
+            // Ensure blue-ring indicators are fresh so sorting prioritizes correctly
+            #if DEBUG
+            print("PERF Cache: indicators updated (pre-sort)")
+            #endif
+            await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+
             // Use centralized sorting logic for consistent ordering
             #if DEBUG
             let __t_sort_start = CFAbsoluteTimeGetCurrent()
@@ -657,6 +680,9 @@ class HomeViewCacheManager: ObservableObject {
                 self.lastFollowingUsersFetch = Date()
                 
                 // Notify that following users have been updated
+                #if DEBUG
+                print("PERF Cache: following users ready (\(filteredUsers.count))")
+                #endif
                 NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
                 #if DEBUG
                 self.debugLogCurrentOrders(reason: "loadAndSortFollowingUsers(final)")
@@ -925,11 +951,13 @@ class HomeViewCacheManager: ObservableObject {
         guard let _ = authService.session?.user.id else {
             return
         }
-
         // Wipe legacy global caches once (for users upgrading without reinstall)
-        cacheService.remove(for: "homeview_feed_cache")
-        cacheService.remove(for: key("homeview_following_users_cache"))
-        cacheService.remove(for: key("homeview_recently_played_cache"))
+        // Preserve caches at startup when enabled to allow instant first paint
+        if !PerformanceFeatures.preserveHomeViewCachesOnStartup {
+            cacheService.remove(for: "homeview_feed_cache")
+            cacheService.remove(for: key("homeview_following_users_cache"))
+            cacheService.remove(for: key("homeview_recently_played_cache"))
+        }
         // Load cached feed
         if let cachedFeed: [FeedItem] = cacheService.load(type: [FeedItem].self, for: key("homeview_feed_cache")) {
             cachedFollowingActivity = cachedFeed
@@ -945,6 +973,9 @@ class HomeViewCacheManager: ObservableObject {
             // Ensure current user is first when loading from cache
             // Note: We can't use await here since this is called from init, so we'll do it in a Task
             cachedFollowingUsers = cachedUsers
+            #if DEBUG
+            print("PERF Startup: loaded cached following users count=\(cachedUsers.count)")
+            #endif
             
             // Schedule a correction in the background
             Task {

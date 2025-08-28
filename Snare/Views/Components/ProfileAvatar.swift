@@ -16,10 +16,42 @@ struct ProfileAvatar: View {
     let userId: String?
     /// When true, shows a special indicator for the current user
     let isCurrentUser: Bool
+    #if DEBUG
+    /// Optional debug index (e.g., position in avatar carousel) for instrumentation
+    let debugIndex: Int?
+    /// Creation timestamp to measure time-to-first-image
+    private let __creationTime = CFAbsoluteTimeGetCurrent()
+    @State private var __debugHitType: String = "none"
+    #endif
     
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     @State private var showFullScreenPreview = false
 
+    #if DEBUG
+    init(
+        avatarUrl: String?, 
+        size: CGFloat = 56,
+        borderWidth: CGFloat = 0,
+        borderColor: Color = .clear,
+        enablePreview: Bool = false,
+        allowEdit: Bool = false,
+        showNewMusicIndicator: Bool = false,
+        userId: String? = nil,
+        isCurrentUser: Bool = false,
+        debugIndex: Int? = nil
+    ) {
+        self.avatarUrl = avatarUrl
+        self.size = size
+        self.borderWidth = borderWidth
+        self.borderColor = borderColor
+        self.enablePreview = enablePreview
+        self.allowEdit = allowEdit
+        self.showNewMusicIndicator = showNewMusicIndicator
+        self.userId = userId
+        self.isCurrentUser = isCurrentUser
+        self.debugIndex = debugIndex
+    }
+    #else
     init(
         avatarUrl: String?, 
         size: CGFloat = 56,
@@ -41,12 +73,21 @@ struct ProfileAvatar: View {
         self.userId = userId
         self.isCurrentUser = isCurrentUser
     }
+    #endif
     
     var body: some View {
         // Prefer stable cache key by userId when enabled to avoid signed URL churn
         let url = URL(string: avatarUrl ?? "")
         let stableKey = (PerformanceFeatures.enableStableAvatarCacheKey ? (userId.map { "avatar:user:\($0)" }) : nil)
-        KFImage(url)
+        let source: Source? = {
+            guard let url = url else { return nil }
+            if let stableKey = stableKey {
+                return .network(ImageResource(downloadURL: url, cacheKey: stableKey))
+            } else {
+                return .network(ImageResource(downloadURL: url))
+            }
+        }()
+        KFImage(source: source)
             .placeholder {
                 avatarPlaceholder
             }
@@ -61,7 +102,12 @@ struct ProfileAvatar: View {
                 }
                 #if DEBUG
                 let key = stableKey ?? (avatarUrl ?? "")
-                print("PERF Avatar cache store: key=\(key)")
+                let durationMs = (CFAbsoluteTimeGetCurrent() - __creationTime) * 1000
+                if let idx = debugIndex, idx < 8 {
+                    print(String(format: "PERF Avatar success: idx=%d key=%@ hit=%@ duration=%.0f ms", idx, key, __debugHitType, durationMs))
+                } else {
+                    print(String(format: "PERF Avatar success: key=%@ hit=%@ duration=%.0f ms", key, __debugHitType, durationMs))
+                }
                 #endif
             }
             .onFailure { _ in }
@@ -81,6 +127,9 @@ struct ProfileAvatar: View {
                 #if DEBUG
                 // Log whether image exists in memory or disk cache for hit/miss analysis
                 let key = stableKey ?? (avatarUrl ?? "")
+                if let idx = debugIndex, idx < 8 {
+                    print("PERF Avatar start: idx=\(idx) key=\(key)")
+                }
                 KingfisherManager.shared.cache.retrieveImage(forKey: key) { result in
                     switch result {
                     case .success(let v):
@@ -91,11 +140,14 @@ struct ProfileAvatar: View {
                             case .disk: src = "disk"
                             default: src = "none"
                             }
+                            __debugHitType = src
                             print("PERF Avatar cache hit: key=\(key) source=\(src)")
                         } else {
+                            __debugHitType = "none"
                             print("PERF Avatar cache miss: key=\(key)")
                         }
                     case .failure:
+                        __debugHitType = "none"
                         print("PERF Avatar cache miss: key=\(key)")
                     }
                 }

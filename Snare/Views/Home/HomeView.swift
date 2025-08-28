@@ -43,6 +43,9 @@ struct HomeView: View {
     @State private var didRunInitialPreload = false
     // Feed toggle: 0 = Following, 1 = For You (default For You for new users)
     @State private var selectedFeedSegment: Int = 1
+    #if DEBUG
+    @State private var didLogAvatarUsersReady = false
+    #endif
     var body: some View {
         homeViewContent
     }
@@ -274,6 +277,14 @@ struct HomeView: View {
                 // The @StateObject should automatically trigger a UI update, but we can force it if needed
                 print("[HomeView] NOTIFICATION: followingUsersUpdated received at \(Date())")
             }
+            #if DEBUG
+            .onChange(of: homeViewCache.cachedFollowingUsers.count) { newCount in
+                if newCount > 0 && !didLogAvatarUsersReady {
+                    didLogAvatarUsersReady = true
+                    print("PERF Avatar users became non-empty: count=\(newCount)")
+                }
+            }
+            #endif
             .onReceive(NotificationCenter.default.publisher(for: .followingActivityUpdated)) { _ in
                 print("[HomeView] NOTIFICATION: followingActivityUpdated received at \(Date()) - cache has \(homeViewCache.cachedFollowingActivity.count) items")
                 // This notification should trigger UI refresh when background fetch completes
@@ -675,16 +686,11 @@ struct HomeView: View {
                                         Task { await followingMusicVM.selectUser(user) }
                                     }) {
                                             VStack(spacing: 4) {
-                                                                                         ProfileAvatar(
-                                             avatarUrl: user.avatar_url,
-                                             size: 70,
-                                             showNewMusicIndicator: newMusicService.hasNewMusic(for: user.id),
-                                             userId: user.id
-                                         )
+                                                                                         carouselAvatar(user: user, index: index)
                                                 .onAppear {
                                                     #if DEBUG
-                                                    if index == 0 { print("PERF Avatar carousel draw start") }
-                                                    if index == 7 { print("PERF Avatar carousel draw end (first 8)") }
+                                                    if index == 0 { print("PERF Avatar carousel LazyHStack first render (idx=0)") }
+                                                    if index == 7 { print("PERF Avatar carousel first8 rendered (idx=7)") }
                                                     #endif
                                                 }
                                                 Text(user.display_name ?? user.username ?? "Unknown")
@@ -708,6 +714,18 @@ struct HomeView: View {
                         // Prefetch top avatars early (flagged)
                         if PerformanceFeatures.enableAvatarPrefetch {
                             AvatarPrefetcher.shared.prefetchFirst(users: homeViewCache.cachedFollowingUsers, count: 8)
+                        }
+                        #if DEBUG
+                        if !homeViewCache.cachedFollowingUsers.isEmpty {
+                            print("PERF Avatar section ready: users=\(homeViewCache.cachedFollowingUsers.count)")
+                        }
+                        #endif
+                        if PerformanceFeatures.staggerFollowingUsersAfterFirstPaint {
+                            let delayMs = PerformanceFeatures.followingUsersStaggerMs
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
+                                _ = await homeViewCache.getFollowingUsers()
+                            }
                         }
                         // ULTRA-FAST: Preload listening history for first 3 users in background (non-blocking)
                         Task.detached(priority: .background) {
@@ -878,6 +896,26 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func carouselAvatar(user: Profile, index: Int) -> some View {
+        #if DEBUG
+        ProfileAvatar(
+            avatarUrl: user.avatar_url,
+            size: 70,
+            showNewMusicIndicator: newMusicService.hasNewMusic(for: user.id),
+            userId: user.id,
+            debugIndex: index
+        )
+        #else
+        ProfileAvatar(
+            avatarUrl: user.avatar_url,
+            size: 70,
+            showNewMusicIndicator: newMusicService.hasNewMusic(for: user.id),
+            userId: user.id
+        )
+        #endif
     }
     
     private var feedCardSkeleton: some View {

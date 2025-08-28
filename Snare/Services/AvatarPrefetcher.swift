@@ -11,8 +11,8 @@ final class AvatarPrefetcher: ObservableObject {
     private let cache = KingfisherManager.shared.cache
     private let downloader = KingfisherManager.shared.downloader
 
-    // Limit concurrent prefetches to avoid network saturation.
-    private let maxConcurrentPrefetches = 5
+    // Limit concurrent prefetches to avoid network saturation and to keep slots free for visible images.
+    private let maxConcurrentPrefetches = 2
     private var inFlight: Set<String> = [] // userId keys
     private var queued: [String] = []
     private var cancellables: [String: DownloadTask] = [:]
@@ -38,6 +38,9 @@ final class AvatarPrefetcher: ObservableObject {
                 queued.append(user.id)
             }
         }
+        #if DEBUG
+        print("PERF Prefetch schedule: queued=\(queued.count) in_flight=\(inFlight.count)")
+        #endif
         drainQueue(users: users)
     }
 
@@ -62,13 +65,30 @@ final class AvatarPrefetcher: ObservableObject {
                 guard let self = self else { return }
                 switch result {
                 case .success(let value) where value.image != nil:
+                    #if DEBUG
+                    print("PERF Prefetch hit: user=\(userId) key=\(stableKey) (memory/disk)")
+                    #endif
                     Task { @MainActor in
                         self.inFlight.remove(userId)
                         self.drainQueue(users: users)
                     }
                 default:
-                    // Otherwise prefetch, then store under both keys (stable and URL)
-                    let task = self.downloader.downloadImage(with: url, options: [.backgroundDecode]) { result in
+                    // Otherwise prefetch with background priority, then store under both keys (stable and URL)
+                    #if DEBUG
+                    let host = url.host ?? "(unknown)"
+                    Task { @MainActor in
+                        let q = self.queued.count
+                        let f = self.inFlight.count + 1
+                        print("PERF Prefetch start: user=\(userId) host=\(host) priority=0.1 queued=\(q) in_flight=\(f)")
+                    }
+                    #endif
+                    let task = self.downloader.downloadImage(
+                        with: url,
+                        options: [
+                            .backgroundDecode,
+                            .downloadPriority(0.1)
+                        ]
+                    ) { result in
                         Task { @MainActor in
                             self.inFlight.remove(userId)
                             switch result {
@@ -76,7 +96,23 @@ final class AvatarPrefetcher: ObservableObject {
                                 let image = imageResult.image
                                 self.cache.store(image, forKey: stableKey)
                                 self.cache.store(image, forKey: url.absoluteString)
+                                #if DEBUG
+                                let host = url.host ?? "(unknown)"
+                                Task { @MainActor in
+                                    let q = self.queued.count
+                                    let f = self.inFlight.count
+                                    print("PERF Prefetch done: user=\(userId) host=\(host) queued=\(q) in_flight=\(f)")
+                                }
+                                #endif
                             case .failure:
+                                #if DEBUG
+                                let host = url.host ?? "(unknown)"
+                                Task { @MainActor in
+                                    let q = self.queued.count
+                                    let f = self.inFlight.count
+                                    print("PERF Prefetch fail: user=\(userId) host=\(host) queued=\(q) in_flight=\(f)")
+                                }
+                                #endif
                                 break
                             }
                             self.cancellables.removeValue(forKey: userId)
