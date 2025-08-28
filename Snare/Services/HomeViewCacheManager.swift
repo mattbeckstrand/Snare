@@ -537,6 +537,9 @@ class HomeViewCacheManager: ObservableObject {
         #if DEBUG
         let __perf_start = CFAbsoluteTimeGetCurrent()
         #endif
+        #if DEBUG
+        print("[AvatarOrder] loadAndSortFollowingUsers(start) forceRefresh=\(forceRefresh) cachedCount=\(cachedFollowingUsers.count) frozen=\(isCarouselOrderFrozen)")
+        #endif
         if PerformanceFeatures.enableFollowingUsersDebounce {
             if isFollowingUsersInFlight {
                 #if DEBUG
@@ -633,12 +636,28 @@ class HomeViewCacheManager: ObservableObject {
             print("PERF Cache: indicators updated (pre-sort)")
             #endif
             await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+            #if DEBUG
+            let ringCountPreSort = allUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }.count
+            print("[AvatarOrder] indicators updated: ringCount(pre-sort)=\(ringCountPreSort) of total=\(allUsers.count)")
+            #endif
 
-            // Use centralized sorting logic for consistent ordering
+            // Choose sorting strategy
             #if DEBUG
             let __t_sort_start = CFAbsoluteTimeGetCurrent()
             #endif
-            var sortedOtherUsers = HomeViewCacheManager.sortProfilesByPriority(otherUsers, currentUserId: currentUserId)
+            var sortedOtherUsers: [Profile]
+            if ringCountPreSort == 0 {
+                // Activity-first fallback with daily rotation tie-breaker
+                sortedOtherUsers = HomeViewCacheManager.sortProfilesActivityFirst(
+                    otherUsers,
+                    currentUserId: currentUserId,
+                    recentActivity: recentActivity,
+                    sevenDayCounts: userActivityCounts
+                )
+            } else {
+                // Normal priority (rings/custom avatar/lastViewed/alphabetical)
+                sortedOtherUsers = HomeViewCacheManager.sortProfilesByPriority(otherUsers, currentUserId: currentUserId)
+            }
             #if DEBUG
             let __ms_sort = (CFAbsoluteTimeGetCurrent() - __t_sort_start) * 1000
             print(String(format: "PERF Cache.sort_profiles: %.1f ms (count=%d)", __ms_sort, otherUsers.count))
@@ -672,6 +691,10 @@ class HomeViewCacheManager: ObservableObject {
             #if DEBUG
             let __ms_filter = (CFAbsoluteTimeGetCurrent() - __t_filter_start) * 1000
             print(String(format: "PERF Cache.carousel_filter: %.1f ms (input=%d, output=%d)", __ms_filter, verifiedUsers.count, filteredUsers.count))
+            #endif
+            #if DEBUG
+            let ringCountFiltered = filteredUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }.count
+            print("[AvatarOrder] post-filter: ringCount=\(ringCountFiltered) presentedCount=\(presentedFollowingUsers.count) cachedCount=\(cachedFollowingUsers.count)")
             #endif
             
             // Update cache with filtered users
@@ -770,6 +793,74 @@ class HomeViewCacheManager: ObservableObject {
             let name2 = user2.display_name ?? user2.username ?? ""
             
             return name1.localizedCaseInsensitiveCompare(name2) == .orderedAscending
+        }
+    }
+
+    /// Activity-first fallback when no blue rings are present.
+    /// Priorities:
+    /// 1) Most recently played (desc)
+    /// 2) 7-day play count (desc)
+    /// 3) Least recently viewed (asc)
+    /// 4) Daily rotation (deterministic per day)
+    /// 5) Alphabetical
+    static func sortProfilesActivityFirst(
+        _ profiles: [Profile],
+        currentUserId: String,
+        recentActivity: [ListeningHistory],
+        sevenDayCounts: [String: Int]
+    ) -> [Profile] {
+        guard profiles.count > 1 else { return profiles }
+
+        // Build most recent play timestamp per user
+        var mostRecentByUser: [String: Date] = [:]
+        for h in recentActivity {
+            let uid = h.userId.uuidString
+            if let existing = mostRecentByUser[uid] {
+                if h.timestamp > existing { mostRecentByUser[uid] = h.timestamp }
+            } else {
+                mostRecentByUser[uid] = h.timestamp
+            }
+        }
+
+        func lastViewed(_ id: String) -> Date {
+            return NewMusicIndicatorService.shared.getLastViewedTime(for: id)
+        }
+
+        func dailyRotationScore(for id: String, date: Date = Date()) -> Int {
+            let cal = Calendar.current
+            let year = cal.component(.year, from: date)
+            let dayOfYear = cal.ordinality(of: .day, in: .year, for: date) ?? 0
+            let seed = year * 1000 + dayOfYear
+            var acc = 0
+            for s in id.unicodeScalars { acc = (acc &+ Int(s.value)) % 10000 }
+            return (acc ^ seed) % 10000
+        }
+
+        #if DEBUG
+        let activeCount = profiles.filter { mostRecentByUser[$0.id] != nil }.count
+        print("[AvatarOrder] mode=activity-first activeUsers=\(activeCount) of \(profiles.count)")
+        #endif
+
+        return profiles.sorted { a, b in
+            let aRecent = mostRecentByUser[a.id] ?? Date.distantPast
+            let bRecent = mostRecentByUser[b.id] ?? Date.distantPast
+            if aRecent != bRecent { return aRecent > bRecent }
+
+            let a7 = sevenDayCounts[a.id] ?? 0
+            let b7 = sevenDayCounts[b.id] ?? 0
+            if a7 != b7 { return a7 > b7 }
+
+            let aViewed = lastViewed(a.id)
+            let bViewed = lastViewed(b.id)
+            if aViewed != bViewed { return aViewed < bViewed }
+
+            let aRot = dailyRotationScore(for: a.id)
+            let bRot = dailyRotationScore(for: b.id)
+            if aRot != bRot { return aRot < bRot }
+
+            let nameA = a.display_name ?? a.username ?? ""
+            let nameB = b.display_name ?? b.username ?? ""
+            return nameA.localizedCaseInsensitiveCompare(nameB) == .orderedAscending
         }
     }
     
