@@ -1213,10 +1213,26 @@ final class AppleMusicService {
                 throw AppleMusicError.apiError("Track not found")
             }
             
-            // Add to library - MusicKit.Song doesn't have addToLibrary method
-            // For now, we'll just log that we would add to library
-            // The actual implementation would require MusicLibraryAddable conformance
-            print("Would add song to Apple Music library: \(song.title)")
+            // Add to user's library
+            try await MusicLibrary.shared.add(song)
+        } catch {
+            throw AppleMusicError.apiError("Failed to add track to library: \(error.localizedDescription)")
+        }
+    }
+
+    /// Add a track to library by searching the Apple Music catalog using title + artist
+    func addToLibraryByTitleArtist(title: String, artist: String) async throws {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        do {
+            var searchRequest = MusicCatalogSearchRequest(term: "\(title) \(artist)", types: [MusicKit.Song.self])
+            searchRequest.limit = 1
+            let response = try await searchRequest.response()
+            guard let song = response.songs.first else {
+                throw AppleMusicError.apiError("No matching Apple Music track found")
+            }
+            try await MusicLibrary.shared.add(song)
         } catch {
             throw AppleMusicError.apiError("Failed to add track to library: \(error.localizedDescription)")
         }

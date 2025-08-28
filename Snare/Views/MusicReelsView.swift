@@ -291,16 +291,27 @@ struct MusicReelsView: View {
                             
                             // Add to Library button
                             Button(action: {
+                                guard !viewModel.isAdding(currentSong) && !viewModel.isAdded(currentSong) else { return }
                                 Task {
                                     await viewModel.addToLibrary(currentSong)
                                 }
                             }) {
                                 HStack(spacing: 12) {
-                                    Image(systemName: "plus.circle.fill")
-                                        .font(.system(size: 20, weight: .semibold))
-                                        .foregroundColor(.white)
-                                    
-                                    Text("Add to Library")
+                                    if viewModel.isAdded(currentSong) {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .font(.system(size: 20, weight: .semibold))
+                                            .foregroundColor(.white)
+                                            .scaleEffect(1.1)
+                                            .animation(.easeOut(duration: 0.2), value: viewModel.isAdded(currentSong))
+                                    } else if viewModel.isAdding(currentSong) {
+                                        ProgressView()
+                                            .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                                    } else {
+                                        Image(systemName: "plus.circle.fill")
+                                            .font(.system(size: 20, weight: .semibold))
+                                            .foregroundColor(.white)
+                                    }
+                                    Text(viewModel.isAdded(currentSong) ? "Added" : "Add to Library")
                                         .font(.system(size: 18, weight: .semibold, design: .rounded))
                                         .foregroundColor(.white)
                                 }
@@ -308,13 +319,16 @@ struct MusicReelsView: View {
                                 .padding(.vertical, 16)
                                 .background(
                                     RoundedRectangle(cornerRadius: 25)
-                                        .fill(Color.white.opacity(0.2))
+                                        .fill(viewModel.isAdded(currentSong) ? Color.green.opacity(0.85) : Color.white.opacity(0.2))
                                         .overlay(
                                             RoundedRectangle(cornerRadius: 25)
-                                                .stroke(Color.white.opacity(0.3), lineWidth: 1)
+                                                .stroke(Color.white.opacity(viewModel.isAdded(currentSong) ? 0.0 : 0.3), lineWidth: 1)
                                         )
                                 )
+                                .animation(.easeInOut(duration: 0.2), value: viewModel.isAdded(currentSong))
+                                .animation(.easeInOut(duration: 0.2), value: viewModel.isAdding(currentSong))
                             }
+                            .disabled(viewModel.isAdding(currentSong) || viewModel.isAdded(currentSong))
                             .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
                             .animation(.easeOut(duration: 0.1), value: isDragging)
                         }

@@ -1,6 +1,7 @@
 import SwiftUI
 import AVFoundation
 import Combine
+import UIKit
 
 @MainActor
 class MusicReelsViewModel: ObservableObject {
@@ -9,6 +10,9 @@ class MusicReelsViewModel: ObservableObject {
     @Published var currentPlayingSong: Song? = nil
     @Published var isPlaying = false
     @Published var error: String? = nil
+    // Add-to-library UI state
+    @Published var addingSongIds: Set<UUID> = []
+    @Published var addedSongIds: Set<UUID> = []
     
     private var audioPlayer: AVPlayer?
     private var cancellables = Set<AnyCancellable>()
@@ -51,7 +55,9 @@ class MusicReelsViewModel: ObservableObject {
                 resumePlayback()
             }
         } else {
-            playSong(song)
+            Task { [weak self] in
+                await self?.playSong(song)
+            }
         }
     }
     
@@ -67,11 +73,15 @@ class MusicReelsViewModel: ObservableObject {
         
         // Small delay to ensure smooth transition and prevent initialization conflicts
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            self.playSong(newSong)
+            Task { [weak self] in
+                await self?.playSong(newSong)
+            }
         }
     }
     
     func addToLibrary(_ song: Song) async {
+        addingSongIds.insert(song.id)
+        defer { addingSongIds.remove(song.id) }
         do {
             // Store the song in our database first
             try await musicService.storeSong(song)
@@ -85,11 +95,19 @@ class MusicReelsViewModel: ObservableObject {
                 try await addToAppleMusicLibrary(song)
             }
             
+            // Mark success for UI and haptic feedback
+            addedSongIds.insert(song.id)
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(.success)
         } catch {
             print("Error adding song to library: \(error)")
             self.error = "Failed to add song to library"
         }
     }
+
+    // Convenience helpers for the View
+    func isAdding(_ song: Song) -> Bool { addingSongIds.contains(song.id) }
+    func isAdded(_ song: Song) -> Bool { addedSongIds.contains(song.id) }
     
     func cleanup() {
         stopPlayback()
@@ -132,17 +150,35 @@ class MusicReelsViewModel: ObservableObject {
     
 
     
-    private func playSong(_ song: Song) {
+    private func playSong(_ song: Song) async {
         // Prevent multiple simultaneous calls
         guard currentPlayingSong?.id != song.id else { return }
         
         // Clean up any existing player first
         cleanup()
         
-        guard let previewUrl = song.previewUrl, !previewUrl.isEmpty else {
-            // If no preview URL, try to play from the music platform
-            Task {
-                await playFromMusicPlatform(song)
+        var resolvedPreviewUrl: String? = song.previewUrl
+        if (resolvedPreviewUrl ?? "").isEmpty {
+            // Try iTunes 30s preview by title + artist
+            let term = "\(song.title) \(song.artist)"
+            let itunesUrl = await ItunesPreviewService.shared.lookupPreviewUrl(term: term)
+            if !itunesUrl.isEmpty { resolvedPreviewUrl = itunesUrl }
+        }
+        if (resolvedPreviewUrl ?? "").isEmpty {
+            // As a last resort (only when connected to Spotify), try to find a Spotify preview via search
+            if musicServiceManager.isConnected(to: .spotify) {
+                if let first = try? await musicServiceManager.spotifyService.searchSongs(query: "\(song.title) \(song.artist)", limit: 1).first,
+                   let prev = first.previewUrl, !prev.isEmpty {
+                    resolvedPreviewUrl = prev
+                }
+            }
+        }
+        guard let previewUrl = resolvedPreviewUrl, !previewUrl.isEmpty else {
+            // If a provider is connected, play via provider; otherwise, no playback
+            if musicServiceManager.hasAnyConnection {
+                Task { await playFromMusicPlatform(song) }
+            } else {
+                self.error = "No preview available for this track."
             }
             return
         }
@@ -278,9 +314,12 @@ class MusicReelsViewModel: ObservableObject {
     }
     
     private func addToAppleMusicLibrary(_ song: Song) async throws {
-        guard let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty else { return }
-        
-        try await musicServiceManager.appleMusicService.addTrackToLibrary(trackId: appleMusicId)
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            try await musicServiceManager.appleMusicService.addTrackToLibrary(trackId: appleMusicId)
+            return
+        }
+        // If we don't have an Apple Music ID, try searching by title + artist
+        try await musicServiceManager.appleMusicService.addToLibraryByTitleArtist(title: song.title, artist: song.artist)
     }
 }
 
