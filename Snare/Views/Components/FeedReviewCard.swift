@@ -359,14 +359,14 @@ struct FeedReviewCard: View {
                     ProgressView().scaleEffect(0.5)
                 } else {
                     Image(systemName: isLiked ? "heart.fill" : "heart")
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundColor(isLiked ? .red : .secondary)
                 }
                 
                 if likeCount > 0 && !isLoadingLike {
                     Text("\(likeCount)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(isLiked ? .red : .secondary)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(.secondary)
                         .fixedSize()
                 }
             }
@@ -388,7 +388,7 @@ struct FeedReviewCard: View {
         }) {
             HStack(spacing: 4) {
                 Image(systemName: "message")
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundColor(.secondary)
                 
                 if commentCount > 0 {
@@ -408,13 +408,13 @@ struct FeedReviewCard: View {
         Button(action: { toggleRepost() }) {
             HStack(spacing: 4) {
                                         Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 16, weight: .medium))
+                    .font(.system(size: 14, weight: .medium))
                     .foregroundColor(isReposted ? .blue : .secondary)
                 
                 if repostCount > 0 {
                     Text("\(repostCount)")
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(isReposted ? .blue : .secondary)
+                        .foregroundColor(.secondary)
                         .fixedSize()
                 }
             }
@@ -429,7 +429,7 @@ struct FeedReviewCard: View {
     private var shareButton: some View {
         Button(action: { showShareSheet = true }) {
             Image(systemName: "square.and.arrow.up")
-                .font(.system(size: 16, weight: .medium))
+                .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.secondary)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 4)
