@@ -249,13 +249,21 @@ struct MusicReelsView: View {
                                     .font(.system(size: 24, weight: .bold, design: .rounded))
                                     .foregroundColor(.white)
                                     .multilineTextAlignment(.center)
-                                    .lineLimit(2)
+                                    .lineLimit(3)
+                                    .truncationMode(.tail)
+                                    .minimumScaleFactor(0.75)
+                                    .padding(.horizontal, 24)
+                                    .frame(maxWidth: 340)
                                 
                                 Text(currentSong.artist)
                                     .font(.system(size: 18, weight: .medium, design: .rounded))
                                     .foregroundColor(.white.opacity(0.9))
                                     .multilineTextAlignment(.center)
                                     .lineLimit(1)
+                                    .truncationMode(.tail)
+                                    .minimumScaleFactor(0.85)
+                                    .padding(.horizontal, 24)
+                                    .frame(maxWidth: 340)
                                 
                                 if !currentSong.album.isEmpty {
                                     Text(currentSong.album)
@@ -263,6 +271,10 @@ struct MusicReelsView: View {
                                         .foregroundColor(.white.opacity(0.7))
                                         .multilineTextAlignment(.center)
                                         .lineLimit(1)
+                                        .truncationMode(.tail)
+                                        .minimumScaleFactor(0.85)
+                                        .padding(.horizontal, 24)
+                                        .frame(maxWidth: 340)
                                 }
                             }
                             .offset(y: isDragging ? dragOffset.height * 0.2 : 0)
