@@ -76,7 +76,6 @@ struct HomeView: View {
                     await performRefresh()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .HomeTabReselected)) { _ in
-                    print("[HomeView] HomeTabReselected received - scrolling to top")
                     withAnimation(.easeInOut(duration: 0.3)) {
                         proxy.scrollTo("home_top_anchor", anchor: .top)
                     }
@@ -1299,9 +1298,11 @@ struct HomeView: View {
 
 
             private func performRefresh() async {
-        print("[HomeView] performRefresh: Starting manual refresh at \(Date())")
+        print("[ManualRefresh] start at \(Date())")
         await MainActor.run {
-            print("[HomeView] performRefresh: Pre-refresh cache has \(homeViewCache.cachedFollowingActivity.count) items")
+            let presentedTop = homeViewCache.presentedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
+            let cachedTop = homeViewCache.cachedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
+            print("[AvatarOrder][pre] presentedTop=[\(presentedTop)] cachedTop=[\(cachedTop)] frozen=\(!homeViewCache.presentedFollowingUsers.isEmpty)")
         }
         // Run refresh only for the active tab to avoid cross-feed interference
         if selectedFeedSegment == 1 {
@@ -1310,9 +1311,17 @@ struct HomeView: View {
 
             // Always recompute avatar order on manual refresh, even when on For You
             await HomeViewCacheManager.shared.unfreezeCarouselOrder()
+            await MainActor.run {
+                let presentedTop = homeViewCache.presentedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
+                print("[AvatarOrder][after unfreeze] presentedTop=[\(presentedTop)]")
+            }
             // Update indicators first so sorter has fresh ring state
             await NewMusicIndicatorService.shared.updateNewMusicIndicators()
             _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+            await MainActor.run {
+                let cachedTop = homeViewCache.cachedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
+                print("[AvatarOrder][post sort] cachedTop=[\(cachedTop)]")
+            }
             await HomeViewCacheManager.shared.freezeCarouselOrder()
             #if DEBUG
             HomeViewCacheManager.shared.debugLogCurrentOrders(reason: "performRefresh(ForYou-post-freeze)")
@@ -1330,11 +1339,8 @@ struct HomeView: View {
             // Background following updates
             await withTaskGroup(of: Void.self) { group in
                 group.addTask {
-                    print("[HomeView] performRefresh: About to call getFollowingActivity(forceRefresh: true)")
                     let _ = await homeViewCache.getFollowingActivity(forceRefresh: true)
-                    await MainActor.run {
-                        print("[HomeView] performRefresh: getFollowingActivity returned, cache now has \(homeViewCache.cachedFollowingActivity.count) items")
-                    }
+                    await MainActor.run { }
                 }
                 group.addTask {
                     await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
@@ -1348,7 +1354,11 @@ struct HomeView: View {
             HomeViewCacheManager.shared.debugLogCurrentOrders(reason: "performRefresh(post-freeze)")
             #endif
         }
-        print("[HomeView] performRefresh: Manual refresh completed at \(Date())")
+        await MainActor.run {
+            let presentedTop = homeViewCache.presentedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
+            let cachedTop = homeViewCache.cachedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
+            print("[ManualRefresh] done at \(Date()); [AvatarOrder][final] presentedTop=[\(presentedTop)] cachedTop=[\(cachedTop)]")
+        }
     }
 
     private func validateProfileExists(_ profileId: UUID) async -> Bool {
