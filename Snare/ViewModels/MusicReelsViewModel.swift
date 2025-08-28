@@ -234,13 +234,34 @@ class MusicReelsViewModel: ObservableObject {
     }
     
     func pausePlayback() {
+        // Pause local preview player if active
         audioPlayer?.pause()
         isPlaying = false
+        // Also pause any active platform playback
+        if currentPlayingSong != nil {
+            Task { [weak self] in
+                _ = try? await self?.musicServiceManager.pausePlayback()
+            }
+        }
     }
     
     func resumePlayback() {
-        audioPlayer?.play()
-        isPlaying = true
+        // Resume local preview player if available
+        if let player = audioPlayer {
+            player.play()
+            isPlaying = true
+            return
+        }
+        // Otherwise, resume via platform by attempting to play the current song again
+        if let song = currentPlayingSong {
+            Task { [weak self] in
+                do {
+                    try await self?.musicServiceManager.resumePlayback()
+                    await MainActor.run { self?.isPlaying = true }
+                } catch {
+                }
+            }
+        }
     }
     
     private func stopPlayback() {

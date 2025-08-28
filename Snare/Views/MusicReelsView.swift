@@ -16,6 +16,29 @@ struct MusicReelsView: View {
         ZStack {
             // Full screen background
             Color.black.ignoresSafeArea()
+            if !viewModel.recommendations.isEmpty {
+                let bgSong = viewModel.recommendations[currentIndex]
+                if !bgSong.albumArtUrl.isEmpty, let bgUrl = URL(string: bgSong.albumArtUrl) {
+                    AsyncImage(url: bgUrl) { image in
+                        image
+                            .resizable()
+                            .scaledToFill()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
+                            .blur(radius: 30)
+                            .opacity(0.35)
+                            .ignoresSafeArea()
+                    } placeholder: {
+                        Color.black.opacity(0.6).ignoresSafeArea()
+                    }
+                }
+                LinearGradient(
+                    gradient: Gradient(colors: [Color.black.opacity(0.65), Color.black.opacity(0.4), Color.black.opacity(0.65)]),
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+            }
             
             if viewModel.isLoading {
                 VStack {
@@ -156,34 +179,21 @@ struct MusicReelsView: View {
                                         .offset(y: isDragging ? dragOffset.height * 0.3 : 0)
                                         .animation(.easeOut(duration: 0.1), value: isDragging)
                                         .overlay(
-                                            // Play/Pause indicator overlay
+                                            // Subtle play indicator overlay only when paused
                                             ZStack {
-                                                if viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying {
-                                                    RoundedRectangle(cornerRadius: 20)
-                                                        .fill(Color.black.opacity(0.3))
-                                                    
-                                                    Image(systemName: "pause.fill")
-                                                        .font(.system(size: 40, weight: .bold))
-                                                        .foregroundColor(.white)
-                                                } else if viewModel.currentPlayingSong?.id == currentSong.id && !viewModel.isPlaying {
-                                                    RoundedRectangle(cornerRadius: 20)
-                                                        .fill(Color.black.opacity(0.3))
-                                                    
+                                                if viewModel.currentPlayingSong?.id == currentSong.id && !viewModel.isPlaying {
                                                     Image(systemName: "play.fill")
-                                                        .font(.system(size: 40, weight: .bold))
-                                                        .foregroundColor(.white)
+                                                        .font(.system(size: 32, weight: .semibold))
+                                                        .foregroundColor(Color.white.opacity(0.85))
                                                 }
                                             }
-                                            .opacity(viewModel.currentPlayingSong?.id == currentSong.id ? 1.0 : 0.0)
+                                            .allowsHitTesting(false)
+                                            .opacity(viewModel.currentPlayingSong?.id == currentSong.id && !viewModel.isPlaying ? 1.0 : 0.0)
                                             .animation(.easeInOut(duration: 0.2), value: viewModel.isPlaying)
                                         )
                                         .onTapGesture {
                                             if viewModel.currentPlayingSong?.id == currentSong.id {
-                                                if viewModel.isPlaying {
-                                                    viewModel.pausePlayback()
-                                                } else {
-                                                    viewModel.resumePlayback()
-                                                }
+                                                viewModel.isPlaying ? viewModel.pausePlayback() : viewModel.resumePlayback()
                                             } else {
                                                 viewModel.togglePlayback(for: currentSong)
                                             }
@@ -205,7 +215,11 @@ struct MusicReelsView: View {
                                         .offset(y: isDragging ? dragOffset.height * 0.3 : 0)
                                         .animation(.easeOut(duration: 0.1), value: isDragging)
                                         .onTapGesture {
-                                            viewModel.togglePlayback(for: currentSong)
+                                            if viewModel.currentPlayingSong?.id == currentSong.id {
+                                                viewModel.isPlaying ? viewModel.pausePlayback() : viewModel.resumePlayback()
+                                            } else {
+                                                viewModel.togglePlayback(for: currentSong)
+                                            }
                                         }
                                 }
                             } else {
@@ -437,11 +451,16 @@ struct MusicReelsView: View {
         .onAppear {
             viewModel.loadRecommendations()
             
-            // Auto-play the first song when reels open
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                if !viewModel.recommendations.isEmpty {
+            // Auto-play the first song if already loaded
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                if !viewModel.recommendations.isEmpty && viewModel.currentPlayingSong == nil && !viewModel.isPlaying {
                     viewModel.togglePlayback(for: viewModel.recommendations[0])
                 }
+            }
+        }
+        .onChange(of: viewModel.recommendations) { _, newRecs in
+            if let first = newRecs.first, viewModel.currentPlayingSong == nil && !viewModel.isPlaying {
+                viewModel.togglePlayback(for: first)
             }
         }
         .onDisappear {

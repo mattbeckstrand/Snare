@@ -472,6 +472,18 @@ class MusicServiceManager: ObservableObject {
         }
         isPlaying = false
     }
+
+    func resumePlayback() async throws {
+        if let current = currentSong {
+            if let _ = current.spotifyId, isPlatformConnected(.spotify) {
+                try? await spotifyService.resume()
+            }
+            if let _ = current.appleMusicId, isPlatformConnected(.appleMusic) {
+                try? await appleMusicService.resume()
+            }
+        }
+        isPlaying = true
+    }
     
     // MARK: - Playlists
     
