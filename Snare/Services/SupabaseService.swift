@@ -1958,11 +1958,27 @@ extension SupabaseService {
                 "source": AnyEncodable(rating.context.source)
             ]
         )
-        // Upsert to enforce unique (user_id, song_id)
-        try await client.database
-            .from("reels_ratings")
-            .upsert(payload, onConflict: "user_id,song_id")
-            .execute()
+        // Upsert with basic retry for transient failures
+        var attempt = 0
+        var lastError: Error?
+        while attempt < 2 {
+            do {
+                try await client.database
+                    .from("reels_ratings")
+                    .upsert(payload, onConflict: "user_id,song_id")
+                    .execute()
+                lastError = nil
+                break
+            } catch {
+                lastError = error
+                attempt += 1
+                if attempt < 2 {
+                    // brief backoff ~150ms
+                    try? await Task.sleep(nanoseconds: 150_000_000)
+                }
+            }
+        }
+        if let err = lastError { throw err }
     }
 }
 

@@ -82,10 +82,13 @@ class MusicReelsViewModel: ObservableObject {
         
         do {
             let context = createRatingContext(for: song, rating: rating)
+            // Ensure song exists in DB and use canonical ID to avoid FK errors
+            try await musicService.storeSong(song)
+            let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
             let ratingRecord = SongRating(
                 id: UUID(),
                 userId: AuthService.shared.session?.user.id.uuidString ?? "",
-                songId: song.id,
+                songId: canonicalSongId,
                 rating: rating,
                 timestamp: Date(),
                 context: context
