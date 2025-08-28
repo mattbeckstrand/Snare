@@ -7,15 +7,15 @@ struct MusicReelsView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = MusicReelsViewModel()
     @State private var currentIndex = 0
-    @State private var dragOffset: CGFloat = 0
+    @State private var dragOffset: CGSize = .zero
     @State private var isDragging = false
+    @State private var slideOffset: CGFloat = 0
+    @State private var isTransitioning = false
     
     var body: some View {
-                ZStack {
-            // Full screen background with subtle swipe movement
+        ZStack {
+            // Full screen background
             Color.black.ignoresSafeArea()
-                .offset(y: isDragging ? dragOffset * 0.1 : 0)
-                .animation(.easeOut(duration: 0.3), value: isDragging)
             
             if viewModel.isLoading {
                 VStack {
@@ -80,15 +80,15 @@ struct MusicReelsView: View {
                     
                     Spacer()
                     
-                    // Current song content with swipe feedback
+                    // Current song content with real-time swipe feedback
                     if !viewModel.recommendations.isEmpty {
                         let currentSong = viewModel.recommendations[currentIndex]
                         
                         VStack(spacing: 25) {
-                            // Swipe feedback overlay
+                            // Real-time swipe feedback overlay
                             if isDragging {
                                 VStack {
-                                    if dragOffset < 0 {
+                                    if dragOffset.height < 0 {
                                         // Swipe up feedback
                                         VStack(spacing: 8) {
                                             Image(systemName: "chevron.up")
@@ -99,8 +99,8 @@ struct MusicReelsView: View {
                                                 .foregroundColor(.white)
                                         }
                                         .padding(.top, 20)
-                                        .opacity(min(abs(dragOffset) / 100.0, 1.0))
-                                    } else if dragOffset > 0 && currentIndex > 0 {
+                                        .opacity(min(abs(dragOffset.height) / 100.0, 1.0))
+                                    } else if dragOffset.height > 0 && currentIndex > 0 {
                                         // Swipe down feedback
                                         VStack(spacing: 8) {
                                             Image(systemName: "chevron.down")
@@ -111,8 +111,8 @@ struct MusicReelsView: View {
                                                 .foregroundColor(.white)
                                         }
                                         .padding(.top, 20)
-                                        .opacity(min(abs(dragOffset) / 100.0, 1.0))
-                                    } else if dragOffset > 0 && currentIndex == 0 {
+                                        .opacity(min(abs(dragOffset.height) / 100.0, 1.0))
+                                    } else if dragOffset.height > 0 && currentIndex == 0 {
                                         // Swipe down to dismiss feedback
                                         VStack(spacing: 8) {
                                             Image(systemName: "xmark.circle")
@@ -123,13 +123,26 @@ struct MusicReelsView: View {
                                                 .foregroundColor(.white)
                                         }
                                         .padding(.top, 20)
-                                        .opacity(min(abs(dragOffset) / 100.0, 1.0))
+                                        .opacity(min(abs(dragOffset.height) / 100.0, 1.0))
+                                    } else if dragOffset.width > 0 {
+                                        // Swipe right feedback
+                                        VStack(spacing: 8) {
+                                            Image(systemName: "arrow.right.circle")
+                                                .font(.system(size: 32, weight: .bold))
+                                                .foregroundColor(.white)
+                                            Text("Exit")
+                                                .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                                .foregroundColor(.white)
+                                        }
+                                        .padding(.top, 20)
+                                        .opacity(min(abs(dragOffset.width) / 100.0, 1.0))
                                     }
                                 }
                                 .transition(.opacity.combined(with: .scale))
                                 .animation(.easeInOut(duration: 0.2), value: isDragging)
                             }
-                            // Album artwork with swipe feedback
+                            
+                            // Album artwork with real-time swipe movement
                             if !currentSong.albumArtUrl.isEmpty {
                                 AsyncImage(url: URL(string: currentSong.albumArtUrl)) { image in
                                     image
@@ -140,7 +153,41 @@ struct MusicReelsView: View {
                                         .cornerRadius(20)
                                         .shadow(color: .black.opacity(0.5), radius: 20, x: 0, y: 10)
                                         .scaleEffect(isDragging ? 1.05 : 1.0)
-                                        .animation(.easeInOut(duration: 0.2), value: isDragging)
+                                        .offset(y: isDragging ? dragOffset.height * 0.3 : 0)
+                                        .animation(.easeOut(duration: 0.1), value: isDragging)
+                                        .overlay(
+                                            // Play/Pause indicator overlay
+                                            ZStack {
+                                                if viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying {
+                                                    RoundedRectangle(cornerRadius: 20)
+                                                        .fill(Color.black.opacity(0.3))
+                                                    
+                                                    Image(systemName: "pause.fill")
+                                                        .font(.system(size: 40, weight: .bold))
+                                                        .foregroundColor(.white)
+                                                } else if viewModel.currentPlayingSong?.id == currentSong.id && !viewModel.isPlaying {
+                                                    RoundedRectangle(cornerRadius: 20)
+                                                        .fill(Color.black.opacity(0.3))
+                                                    
+                                                    Image(systemName: "play.fill")
+                                                        .font(.system(size: 40, weight: .bold))
+                                                        .foregroundColor(.white)
+                                                }
+                                            }
+                                            .opacity(viewModel.currentPlayingSong?.id == currentSong.id ? 1.0 : 0.0)
+                                            .animation(.easeInOut(duration: 0.2), value: viewModel.isPlaying)
+                                        )
+                                        .onTapGesture {
+                                            if viewModel.currentPlayingSong?.id == currentSong.id {
+                                                if viewModel.isPlaying {
+                                                    viewModel.pausePlayback()
+                                                } else {
+                                                    viewModel.resumePlayback()
+                                                }
+                                            } else {
+                                                viewModel.togglePlayback(for: currentSong)
+                                            }
+                                        }
                                 } placeholder: {
                                     RoundedRectangle(cornerRadius: 20)
                                         .fill(LinearGradient(
@@ -155,7 +202,11 @@ struct MusicReelsView: View {
                                                 .foregroundColor(.white.opacity(0.7))
                                         )
                                         .scaleEffect(isDragging ? 1.05 : 1.0)
-                                        .animation(.easeInOut(duration: 0.2), value: isDragging)
+                                        .offset(y: isDragging ? dragOffset.height * 0.3 : 0)
+                                        .animation(.easeOut(duration: 0.1), value: isDragging)
+                                        .onTapGesture {
+                                            viewModel.togglePlayback(for: currentSong)
+                                        }
                                 }
                             } else {
                                 RoundedRectangle(cornerRadius: 20)
@@ -171,7 +222,11 @@ struct MusicReelsView: View {
                                             .foregroundColor(.white.opacity(0.7))
                                     )
                                     .scaleEffect(isDragging ? 1.05 : 1.0)
-                                    .animation(.easeInOut(duration: 0.2), value: isDragging)
+                                    .offset(y: isDragging ? dragOffset.height * 0.3 : 0)
+                                    .animation(.easeOut(duration: 0.1), value: isDragging)
+                                    .onTapGesture {
+                                        viewModel.togglePlayback(for: currentSong)
+                                    }
                             }
                             
                             // Song info below album cover
@@ -196,26 +251,8 @@ struct MusicReelsView: View {
                                         .lineLimit(1)
                                 }
                             }
-                            
-                            // Play/Pause button for 30-second preview
-                            Button(action: {
-                                if viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying {
-                                    viewModel.pausePlayback()
-                                } else {
-                                    viewModel.togglePlayback(for: currentSong)
-                                }
-                            }) {
-                                ZStack {
-                                    Circle()
-                                        .fill(Color.white.opacity(0.2))
-                                        .frame(width: 60, height: 60)
-                                    
-                                    Image(systemName: viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 24, weight: .bold))
-                                        .foregroundColor(.white)
-                                }
-                            }
-                            .padding(.top, 15)
+                            .offset(y: isDragging ? dragOffset.height * 0.2 : 0)
+                            .animation(.easeOut(duration: 0.1), value: isDragging)
                             
                             // 30-second preview indicator
                             if viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying {
@@ -236,6 +273,8 @@ struct MusicReelsView: View {
                                         )
                                 }
                                 .padding(.top, 10)
+                                .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
+                                .animation(.easeOut(duration: 0.1), value: isDragging)
                             }
                             
                             // Add to Library button
@@ -264,111 +303,146 @@ struct MusicReelsView: View {
                                         )
                                 )
                             }
+                            .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
+                            .animation(.easeOut(duration: 0.1), value: isDragging)
                         }
+                        .offset(y: slideOffset)
                     }
                     
                     Spacer()
-                    
-                    // Enhanced swipe hint at bottom
-                    VStack(spacing: 12) {
-                        // Dynamic swipe indicator
-                        if isDragging {
-                            HStack(spacing: 20) {
-                                // Previous song hint
-                                if currentIndex > 0 {
-                                    VStack(spacing: 6) {
-                                        Image(systemName: "chevron.down")
-                                            .font(.system(size: 18, weight: .medium))
-                                            .foregroundColor(.white.opacity(0.8))
-                                        Text("Previous")
-                                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.6))
-                                    }
-                                }
-                                
-                                // Next song hint
-                                if currentIndex < viewModel.recommendations.count - 1 {
-                                    VStack(spacing: 6) {
-                                        Image(systemName: "chevron.up")
-                                            .font(.system(size: 18, weight: .medium))
-                                            .foregroundColor(.white.opacity(0.8))
-                                        Text("Next")
-                                            .font(.system(size: 12, weight: .medium, design: .rounded))
-                                            .foregroundColor(.white.opacity(0.6))
-                                    }
-                                }
-                            }
-                            .transition(.opacity.combined(with: .scale))
-                            .animation(.easeInOut(duration: 0.2), value: isDragging)
-                        } else {
-                            // Static hint when not swiping
-                            VStack(spacing: 8) {
-                                Image(systemName: "chevron.up")
-                                    .font(.system(size: 20, weight: .medium))
-                                    .foregroundColor(.white.opacity(0.7))
-                                Text("Swipe up for next song")
-                                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.7))
-                            }
-                        }
-                    }
-                    .padding(.bottom, 60)
                 }
-                .gesture(
-                    DragGesture()
-                        .onChanged { value in
-                            if !isDragging {
-                                isDragging = true
-                            }
-                            dragOffset = value.translation.height
-                        }
-                        .onEnded { value in
-                            isDragging = false
-                            let threshold: CGFloat = 50 // Lower threshold for more responsive swiping
-                            
-                            if abs(value.translation.height) > threshold {
-                                if value.translation.height < 0 && currentIndex < viewModel.recommendations.count - 1 {
-                                    // Swipe up - next song (TikTok style!)
-                                    // Haptic feedback for next song
-                                    let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-                                    impactFeedback.impactOccurred()
-                                    
-                                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0)) {
-                                        currentIndex += 1
-                                    }
-                                } else if value.translation.height > 0 && currentIndex > 0 {
-                                    // Swipe down - previous song
-                                    // Haptic feedback for previous song
-                                    let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-                                    impactFeedback.impactOccurred()
-                                    
-                                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8, blendDuration: 0)) {
-                                        currentIndex -= 1
-                                    }
-                                } else if value.translation.height > 0 && currentIndex == 0 {
-                                    // Swipe down from first song - dismiss
-                                    // Haptic feedback for dismiss
-                                    let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
-                                    impactFeedback.impactOccurred()
-                                    
-                                    withAnimation(.easeInOut(duration: 0.3)) {
-                                        dismiss()
-                                    }
-                                }
-                            }
-                            dragOffset = 0
-                        }
-                )
                 .onChange(of: currentIndex) { _, newIndex in
                     viewModel.onSongChanged(to: newIndex)
                 }
                 
             }
         }
+        .gesture(
+            DragGesture()
+                .onChanged { value in
+                    if !isTransitioning {
+                        if !isDragging {
+                            isDragging = true
+                        }
+                        dragOffset = value.translation
+                    }
+                }
+                .onEnded { value in
+                    if !isTransitioning {
+                        isDragging = false
+                        let verticalThreshold: CGFloat = 80
+                        let horizontalThreshold: CGFloat = 120
+                        
+                        // Check for horizontal swipe first (exit app)
+                        if abs(value.translation.width) > horizontalThreshold {
+                            if value.translation.width > 0 {
+                                // Swipe right - dismiss and return to HomeView
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
+                                impactFeedback.impactOccurred()
+                                
+                                // Dismiss the MusicReelsView and return to HomeView
+                                dismiss()
+                            }
+                        }
+                        // Check for vertical swipes
+                        else if abs(value.translation.height) > verticalThreshold {
+                            if value.translation.height < 0 && currentIndex < viewModel.recommendations.count - 1 {
+                                // Swipe up - next song
+                                print("🔄 Swipe UP detected - transitioning to next song")
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+                                impactFeedback.impactOccurred()
+                                isTransitioning = true
+                                
+                                // Slide current content up and out of view
+                                print("📱 Sliding current content UP and out of view")
+                                withAnimation(.easeInOut(duration: 0.3)) {
+                                    slideOffset = -UIScreen.main.bounds.height
+                                }
+                                
+                                // Change to next song after animation
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                    print("🔄 Changing to next song, index: \(currentIndex) -> \(currentIndex + 1)")
+                                    currentIndex += 1
+                                    
+                                    // Immediately set new content to start from BOTTOM (no animation)
+                                    print("⬇️ Setting new content to start from BOTTOM (slideOffset = \(UIScreen.main.bounds.height))")
+                                    withAnimation(nil) {
+                                        slideOffset = UIScreen.main.bounds.height
+                                    }
+                                    
+                                    // Force layout update before animation
+                                    DispatchQueue.main.async {
+                                        // Slide new content down from top to center
+                                        print("⬆️ Animating new content from bottom to center")
+                                        withAnimation(.spring(response: 0.6, dampingFraction: 0.8, blendDuration: 0)) {
+                                            slideOffset = 0
+                                        }
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                            isTransitioning = false
+                                        }
+                                    }
+                                }
+                            } else if value.translation.height > 0 && currentIndex > 0 {
+                                // Swipe down - previous song
+                                print("🔄 Swipe DOWN detected - transitioning to previous song")
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
+                                impactFeedback.impactOccurred()
+                                isTransitioning = true
+                                
+                                // Slide current content down and out of view
+                                print("📱 Sliding current content DOWN and out of view")
+                                withAnimation(.easeInOut(duration: 0.3)) {
+                                    slideOffset = UIScreen.main.bounds.height
+                                }
+                                
+                                // Change to previous song after animation
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                                    print("🔄 Changing to previous song, index: \(currentIndex) -> \(currentIndex - 1)")
+                                    currentIndex -= 1
+                                    
+                                    // Immediately set new content to start from TOP (no animation)
+                                    print("⬆️ Setting new content to start from TOP (slideOffset = \(-UIScreen.main.bounds.height))")
+                                    withAnimation(nil) {
+                                        slideOffset = -UIScreen.main.bounds.height
+                                    }
+                                    
+                                    // Force layout update before animation
+                                    DispatchQueue.main.async {
+                                        // Slide new content up from bottom to center
+                                        print("⬇️ Animating new content from top to center")
+                                        withAnimation(.spring(response: 0.6, dampingFraction: 0.8, blendDuration: 0)) {
+                                            slideOffset = 0
+                                        }
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                                            isTransitioning = false
+                                        }
+                                    }
+                                }
+                            } else if value.translation.height > 0 && currentIndex == 0 {
+                                // Swipe down from first song - dismiss
+                                let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
+                                impactFeedback.impactOccurred()
+                                
+                                withAnimation(.easeInOut(duration: 0.3)) {
+                                    dismiss()
+                                }
+                            }
+                        }
+                        dragOffset = .zero
+                    }
+                }
+        )
         .navigationBarHidden(true)
         .statusBarHidden(true)
         .onAppear {
             viewModel.loadRecommendations()
+            
+            // Auto-play the first song when reels open
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                if !viewModel.recommendations.isEmpty {
+                    viewModel.togglePlayback(for: viewModel.recommendations[0])
+                }
+            }
         }
         .onDisappear {
             viewModel.cleanup()
