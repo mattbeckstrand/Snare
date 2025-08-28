@@ -276,7 +276,7 @@ struct MusicReelsView: View {
                             // 30-second preview indicator with progress tracking
                             VStack(spacing: 8) {
                                 HStack {
-                                    Text("\(max(0, viewModel.previewTimeRemaining))s Preview")
+                                    Text("\(max(0, viewModel.previewTimeRemaining))s")
                                         .font(.system(size: 14, weight: .medium, design: .rounded))
                                         .foregroundColor(.white.opacity(0.8))
                                     Spacer()
