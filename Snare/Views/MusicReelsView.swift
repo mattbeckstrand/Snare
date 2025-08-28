@@ -268,28 +268,26 @@ struct MusicReelsView: View {
                             .offset(y: isDragging ? dragOffset.height * 0.2 : 0)
                             .animation(.easeOut(duration: 0.1), value: isDragging)
                             
-                            // 30-second preview indicator
-                            if viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying {
-                                VStack(spacing: 8) {
-                                    Text("30s Preview Playing")
-                                        .font(.system(size: 14, weight: .medium, design: .rounded))
-                                        .foregroundColor(.white.opacity(0.8))
-                                    
-                                    // Simple progress indicator
-                                    RoundedRectangle(cornerRadius: 2)
-                                        .fill(Color.white.opacity(0.3))
-                                        .frame(width: 200, height: 4)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 2)
-                                                .fill(Color.white)
-                                                .frame(width: 200, height: 4)
-                                                .scaleEffect(x: 0.3, y: 1.0, anchor: .leading)
-                                        )
-                                }
-                                .padding(.top, 10)
-                                .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
-                                .animation(.easeOut(duration: 0.1), value: isDragging)
+                            // 30-second preview indicator (reserved space to avoid layout shift)
+                            VStack(spacing: 8) {
+                                Text("30s Preview Playing")
+                                    .font(.system(size: 14, weight: .medium, design: .rounded))
+                                    .foregroundColor(.white.opacity(0.8))
+                                RoundedRectangle(cornerRadius: 2)
+                                    .fill(Color.white.opacity(0.3))
+                                    .frame(width: 200, height: 4)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 2)
+                                            .fill(Color.white)
+                                            .frame(width: 200, height: 4)
+                                            .scaleEffect(x: 0.3, y: 1.0, anchor: .leading)
+                                    )
                             }
+                            .opacity(viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying ? 1.0 : 0.0)
+                            .padding(.top, 10)
+                            .frame(height: 40) // Reserve space so pause/play does not shift layout
+                            .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
+                            .animation(.easeOut(duration: 0.1), value: isDragging)
                             
                             // Add to Library button
                             Button(action: {
@@ -388,7 +386,7 @@ struct MusicReelsView: View {
                                     DispatchQueue.main.async {
                                         // Slide new content down from top to center
                                         print("⬆️ Animating new content from bottom to center")
-                                        withAnimation(.spring(response: 0.6, dampingFraction: 0.8, blendDuration: 0)) {
+                                        withAnimation(.easeOut(duration: 0.28)) {
                                             slideOffset = 0
                                         }
                                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
@@ -424,7 +422,7 @@ struct MusicReelsView: View {
                                     DispatchQueue.main.async {
                                         // Slide new content up from bottom to center
                                         print("⬇️ Animating new content from top to center")
-                                        withAnimation(.spring(response: 0.6, dampingFraction: 0.8, blendDuration: 0)) {
+                                        withAnimation(.easeOut(duration: 0.28)) {
                                             slideOffset = 0
                                         }
                                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
