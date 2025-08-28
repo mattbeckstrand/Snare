@@ -165,7 +165,7 @@ struct MusicReelsView: View {
     private var mainContentView: some View {
         VStack(spacing: 0) {
             topBar
-            Spacer().frame(height: 40)
+            Spacer().frame(height: 12)
             songContentView
             Spacer()
         }
@@ -208,13 +208,16 @@ struct MusicReelsView: View {
             if !viewModel.recommendations.isEmpty {
                 let currentSong = viewModel.recommendations[currentIndex]
                 
-                VStack(spacing: 16) {
+                VStack(spacing: 18) {
+                    // Move artwork and controls upward a bit to reduce bottom congestion
                     albumArtworkView(for: currentSong)
+                        .padding(.top, 6)
                     songInfoView(for: currentSong)
                     previewProgressView(for: currentSong)
-                    // New: Thumbs up/down rating system
+                    // New: Thumbs up/down rating system (no box border)
                     songRatingView(for: currentSong)
                     addToLibraryView(for: currentSong)
+                        .padding(.top, 2)
                 }
                 .offset(y: slideOffset)
             }
@@ -422,55 +425,67 @@ struct MusicReelsView: View {
     
     // MARK: - Add to Library View
     private func addToLibraryView(for song: Song) -> some View {
-        HStack(spacing: 12) {
-            if viewModel.isAdded(song) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundColor(.green)
-                    .scaleEffect(1.1)
-                    .animation(.easeOut(duration: 0.2), value: viewModel.isAdded(song))
-            } else if viewModel.isAdding(song) {
-                ProgressView()
-                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                    .scaleEffect(1.2)
-            } else {
-                Image(systemName: "plus.circle")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundColor(.white.opacity(0.8))
-            }
-            
-            if !viewModel.isAdded(song) {
-                Text(viewModel.isAdding(song) ? "Adding..." : "Add to Library")
-                    .font(.system(size: 16, weight: .medium, design: .rounded))
-                    .foregroundColor(.white.opacity(0.8))
-            }
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(viewModel.isAdded(song) ? Color.green.opacity(0.15) : Color.white.opacity(0.1))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 20)
-                        .stroke(viewModel.isAdded(song) ? Color.green.opacity(0.3) : Color.white.opacity(0.2), lineWidth: 1)
-                )
-        )
-        .onTapGesture {
+        Button(action: {
             guard !viewModel.isAdding(song) && !viewModel.isAdded(song) else { return }
-            Task {
-                await viewModel.addToLibrary(song)
+            Task { await viewModel.addToLibrary(song) }
+        }) {
+            HStack(spacing: 10) {
+                if viewModel.isAdded(song) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .foregroundColor(.green)
+                        .font(.system(size: 18, weight: .semibold))
+                    Text("Added")
+                        .foregroundColor(.green)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                } else if viewModel.isAdding(song) {
+                    ProgressView()
+                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                    Text("Adding…")
+                        .foregroundColor(.white.opacity(0.9))
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                } else {
+                    Image(systemName: "plus")
+                        .foregroundColor(.black)
+                        .font(.system(size: 16, weight: .bold))
+                    Text("Add to Library")
+                        .foregroundColor(.black)
+                        .font(.system(size: 15, weight: .semibold, design: .rounded))
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(
+                Group {
+                    if viewModel.isAdded(song) {
+                        Capsule().fill(Color.green.opacity(0.15))
+                    } else if viewModel.isAdding(song) {
+                        Capsule().fill(Color.white.opacity(0.12))
+                    } else {
+                        // High-contrast pill for visual appeal against dark bg
+                        Capsule().fill(Color.white)
+                    }
+                }
+            )
+            .overlay(
+                Group {
+                    if viewModel.isAdded(song) {
+                        Capsule().stroke(Color.green.opacity(0.4), lineWidth: 1)
+                    } else if viewModel.isAdding(song) {
+                        Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1)
+                    }
+                }
+            )
+            .shadow(color: Color.black.opacity(0.25), radius: 10, x: 0, y: 6)
         }
+        .buttonStyle(PlainButtonStyle())
         .disabled(viewModel.isAdding(song) || viewModel.isAdded(song))
-        .contentShape(Rectangle())
-        .gesture(isDragging ? nil : DragGesture(minimumDistance: 0))
         .animation(.easeInOut(duration: 0.2), value: viewModel.isAdded(song))
         .animation(.easeInOut(duration: 0.2), value: viewModel.isAdding(song))
     }
     
     // MARK: - Song Rating View (NEW)
     private func songRatingView(for song: Song) -> some View {
-        HStack(spacing: 20) {
+        HStack(spacing: 28) {
             // Thumbs Down Button
             Button(action: {
                 Task {
@@ -490,24 +505,6 @@ struct MusicReelsView: View {
             .buttonStyle(PlainButtonStyle())
             .scaleEffect(viewModel.getRating(for: song) == .thumbsDown ? 1.1 : 1.0)
             .animation(.easeInOut(duration: 0.2), value: viewModel.getRating(for: song))
-            
-            // Skip/Neutral Button (center)
-            Button(action: {
-                Task {
-                    await viewModel.rateSong(song, rating: .neutral)
-                }
-            }) {
-                VStack(spacing: 4) {
-                    Image(systemName: "arrow.right.circle")
-                        .font(.system(size: 24, weight: .medium))
-                        .foregroundColor(.white.opacity(0.6))
-                    
-                    Text("Skip")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.6))
-                }
-            }
-            .buttonStyle(PlainButtonStyle())
             
             // Thumbs Up Button
             Button(action: {
@@ -530,15 +527,7 @@ struct MusicReelsView: View {
             .animation(.easeInOut(duration: 0.2), value: viewModel.getRating(for: song))
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 16)
-        .background(
-            RoundedRectangle(cornerRadius: 25)
-                .fill(Color.black.opacity(0.3))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 25)
-                        .stroke(Color.white.opacity(0.1), lineWidth: 1)
-                )
-        )
+        .padding(.vertical, 8)
         .contentShape(Rectangle())
         .gesture(isDragging ? nil : DragGesture(minimumDistance: 0))
     }
