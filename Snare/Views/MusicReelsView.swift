@@ -101,62 +101,6 @@ struct MusicReelsView: View {
                         let currentSong = viewModel.recommendations[currentIndex]
                         
                         VStack(spacing: 16) {
-                            // Real-time swipe feedback overlay
-                            if isDragging {
-                                VStack {
-                                    if dragOffset.height < 0 {
-                                        // Swipe up feedback
-                                        VStack(spacing: 8) {
-                                            Image(systemName: "chevron.up")
-                                                .font(.system(size: 32, weight: .bold))
-                                                .foregroundColor(.white)
-                                            Text("Next Song")
-                                                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                                                .foregroundColor(.white)
-                                        }
-                                        .padding(.top, 16)
-                                        .opacity(min(abs(dragOffset.height) / 100.0, 1.0))
-                                    } else if dragOffset.height > 0 && currentIndex > 0 {
-                                        // Swipe down feedback
-                                        VStack(spacing: 8) {
-                                            Image(systemName: "chevron.down")
-                                                .font(.system(size: 32, weight: .bold))
-                                                .foregroundColor(.white)
-                                            Text("Previous Song")
-                                                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                                                .foregroundColor(.white)
-                                        }
-                                        .padding(.top, 16)
-                                        .opacity(min(abs(dragOffset.height) / 100.0, 1.0))
-                                    } else if dragOffset.height > 0 && currentIndex == 0 {
-                                        // Swipe down to dismiss feedback
-                                        VStack(spacing: 8) {
-                                            Image(systemName: "xmark.circle")
-                                                .font(.system(size: 32, weight: .bold))
-                                                .foregroundColor(.white)
-                                            Text("Dismiss")
-                                                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                                                .foregroundColor(.white)
-                                        }
-                                        .padding(.top, 16)
-                                        .opacity(min(abs(dragOffset.height) / 100.0, 1.0))
-                                    } else if dragOffset.width > 0 {
-                                        // Swipe right feedback
-                                        VStack(spacing: 8) {
-                                            Image(systemName: "arrow.right.circle")
-                                                .font(.system(size: 32, weight: .bold))
-                                                .foregroundColor(.white)
-                                            Text("Exit")
-                                                .font(.system(size: 16, weight: .semibold, design: .rounded))
-                                                .foregroundColor(.white)
-                                        }
-                                        .padding(.top, 16)
-                                        .opacity(min(abs(dragOffset.width) / 100.0, 1.0))
-                                    }
-                                }
-                                .transition(.opacity.combined(with: .scale))
-                                .animation(.easeInOut(duration: 0.2), value: isDragging)
-                            }
                             
                             // Album artwork with real-time swipe movement
                             if !currentSong.albumArtUrl.isEmpty {
