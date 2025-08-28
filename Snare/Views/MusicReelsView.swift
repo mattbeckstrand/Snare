@@ -32,7 +32,7 @@ struct MusicReelsView: View {
                 backgroundView
                 contentView
             }
-            .gesture(dragGesture)
+            .highPriorityGesture(dragGesture)
             .navigationBarHidden(true)
             .statusBarHidden(true)
             .onAppear {
@@ -235,7 +235,7 @@ struct MusicReelsView: View {
                     .shadow(color: .black.opacity(0.5), radius: 20, x: 0, y: 10)
                     .scaleEffect(isDragging ? 1.05 : 1.0)
                     .offset(y: isDragging ? dragOffset.height * 0.3 : 0)
-                    .animation(.easeOut(duration: 0.1), value: isDragging)
+                    .transaction { t in t.disablesAnimations = true }
                     .overlay(playIndicatorOverlay(for: song))
                     .onTapGesture {
                         handleAlbumArtTap(for: song)
@@ -285,7 +285,7 @@ struct MusicReelsView: View {
             )
             .scaleEffect(isDragging ? 1.05 : 1.0)
             .offset(y: isDragging ? dragOffset.height * 0.3 : 0)
-            .animation(.easeOut(duration: 0.1), value: isDragging)
+            .transaction { t in t.disablesAnimations = true }
     }
     
     // MARK: - Song Info View
@@ -416,8 +416,8 @@ struct MusicReelsView: View {
         .opacity(viewModel.currentPlayingSong?.id == song.id && viewModel.isPlaying && viewModel.previewProgress > 0.0 ? 1.0 : 0.0)
         .padding(.top, 6)
         .frame(height: 40) // Reserve space so pause/play does not shift layout
-        .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
-        .animation(.easeOut(duration: 0.1), value: isDragging)
+        .contentShape(Rectangle())
+        .gesture(isDragging ? nil : DragGesture(minimumDistance: 0))
     }
     
     // MARK: - Add to Library View
@@ -462,7 +462,8 @@ struct MusicReelsView: View {
             }
         }
         .disabled(viewModel.isAdding(song) || viewModel.isAdded(song))
-        .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
+        .contentShape(Rectangle())
+        .gesture(isDragging ? nil : DragGesture(minimumDistance: 0))
         .animation(.easeInOut(duration: 0.2), value: viewModel.isAdded(song))
         .animation(.easeInOut(duration: 0.2), value: viewModel.isAdding(song))
     }
@@ -538,8 +539,8 @@ struct MusicReelsView: View {
                         .stroke(Color.white.opacity(0.1), lineWidth: 1)
                 )
         )
-        .offset(y: isDragging ? dragOffset.height * 0.1 : 0)
-        .animation(.easeOut(duration: 0.1), value: isDragging)
+        .contentShape(Rectangle())
+        .gesture(isDragging ? nil : DragGesture(minimumDistance: 0))
     }
     
     // MARK: - Drag Gesture
