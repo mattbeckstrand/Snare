@@ -45,9 +45,9 @@ extension HomeViewModel {
         ProfileService.shared.invalidateCurrentUserProfileCache()
         SharedDataManager.shared.invalidateProfileCache()
         
-        // Force cache refresh to remove tutorial content immediately
+        // Non-destructive background refresh to remove tutorial content without wiping caches
         Task {
-            await HomeViewCacheManager.shared.forceRefreshAllData()
+            await HomeViewCacheManager.shared.gentleRefreshAllData()
         }
         
         if let uid = AuthService.shared.session?.user.id {

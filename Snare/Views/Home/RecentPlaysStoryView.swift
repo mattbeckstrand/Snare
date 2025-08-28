@@ -54,6 +54,8 @@ struct RecentPlaysStoryView: View {
                 if newIndex < followingUsers.count {
                     let newProfile = followingUsers[newIndex]
                     viewedProfiles.insert(newProfile.id)
+                    // Immediately clear blue ring for this user
+                    NewMusicIndicatorService.shared.markProfileAsViewed(for: newProfile.id)
                     
                     // Preload adjacent users for a smoother swiping experience
                     Task.detached {
@@ -109,15 +111,11 @@ struct RecentPlaysStoryView: View {
             dismiss()
         }
         .onDisappear {
-            // Mark all viewed profiles as viewed and refresh the carousel order
+            // Mark all viewed profiles as viewed (do not reorder the carousel here)
             Task {
-                // Mark all profiles that were viewed during this session
                 for profileId in viewedProfiles {
                     NewMusicIndicatorService.shared.markProfileAsViewed(for: profileId)
                 }
-                
-                // Refresh the carousel order in background
-                await HomeViewCacheManager.shared.loadAndSortFollowingUsers(forceRefresh: true)
             }
         }
         .sheet(isPresented: $showOptionsSheet) {

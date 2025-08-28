@@ -440,9 +440,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                         ProfileService.shared.invalidateCurrentUserProfileCache()
                         SharedDataManager.shared.invalidateProfileCache()
                         
-                        // Force cache refresh to remove tutorial content immediately
+                        // Non-destructive background refresh to remove tutorial content without cache wipe
                         Task {
-                            await HomeViewCacheManager.shared.forceRefreshAllData()
+                            await HomeViewCacheManager.shared.gentleRefreshAllData()
                         }
                         
                         Task.detached(priority: .background) {

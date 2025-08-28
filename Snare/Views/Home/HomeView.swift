@@ -43,6 +43,9 @@ struct HomeView: View {
     @State private var didRunInitialPreload = false
     // Feed toggle: 0 = Following, 1 = For You (default For You for new users)
     @State private var selectedFeedSegment: Int = 1
+    #if DEBUG
+    @State private var didLogAvatarUsersReady = false
+    #endif
     var body: some View {
         homeViewContent
     }
@@ -79,7 +82,12 @@ struct HomeView: View {
                 }
 #if canImport(UIKit)
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-                    Task { await viewModel.refreshForYouDelta() }
+                    Task {
+                        await viewModel.refreshForYouDelta()
+                        // Recompute following users and freeze the avatar order on app foreground
+                        _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+                        await HomeViewCacheManager.shared.freezeCarouselOrder()
+                    }
                 }
 #endif
                 
@@ -223,6 +231,8 @@ struct HomeView: View {
                         let __perf_ms = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
                         print(String(format: "PERF HomeView.onAppear.preload: %.1f ms", __perf_ms))
                         #endif
+                        // One-time: freeze the avatar order after initial population
+                        await HomeViewCacheManager.shared.freezeCarouselOrder()
                     }
                 }
             }
@@ -267,6 +277,14 @@ struct HomeView: View {
                 // The @StateObject should automatically trigger a UI update, but we can force it if needed
                 print("[HomeView] NOTIFICATION: followingUsersUpdated received at \(Date())")
             }
+            #if DEBUG
+            .onChange(of: homeViewCache.cachedFollowingUsers.count) { newCount in
+                if newCount > 0 && !didLogAvatarUsersReady {
+                    didLogAvatarUsersReady = true
+                    print("PERF Avatar users became non-empty: count=\(newCount)")
+                }
+            }
+            #endif
             .onReceive(NotificationCenter.default.publisher(for: .followingActivityUpdated)) { _ in
                 print("[HomeView] NOTIFICATION: followingActivityUpdated received at \(Date()) - cache has \(homeViewCache.cachedFollowingActivity.count) items")
                 // This notification should trigger UI refresh when background fetch completes
@@ -462,7 +480,8 @@ struct HomeView: View {
             get: { followingMusicVM.selectedUser },
             set: { followingMusicVM.selectedUser = $0 }
         )) { profile in
-            RecentPlaysStoryView(initialProfile: profile, followingUsers: homeViewCache.cachedFollowingUsers)
+            let avatarUsers = homeViewCache.presentedFollowingUsers.isEmpty ? homeViewCache.cachedFollowingUsers : homeViewCache.presentedFollowingUsers
+            RecentPlaysStoryView(initialProfile: profile, followingUsers: avatarUsers)
                 .environmentObject(authViewModel)
                 // Prevent accidental pull-down dismissal while swiping horizontally
                 .interactiveDismissDisabled()
@@ -643,7 +662,8 @@ struct HomeView: View {
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
                             LazyHStack(spacing: 16) {
-                                ForEach(Array(homeViewCache.cachedFollowingUsers.enumerated()), id: \.element.id) { index, user in
+                                let avatarUsers = homeViewCache.presentedFollowingUsers.isEmpty ? homeViewCache.cachedFollowingUsers : homeViewCache.presentedFollowingUsers
+                                ForEach(Array(avatarUsers.enumerated()), id: \.element.id) { index, user in
                                     Button(action: {
                                         // ULTRA-FAST: Preload listening history in background (non-blocking)
                                         Task.detached(priority: .background) {
@@ -659,20 +679,18 @@ struct HomeView: View {
                                             }
                                         }
                                         
+                                        // Freeze avatar order until manual refresh to prevent flashing due to reordering
+                                        Task { await HomeViewCacheManager.shared.freezeCarouselOrder() }
+                                        
                                         // ULTRA-FAST: Use cached following users for instant sheet opening
                                         Task { await followingMusicVM.selectUser(user) }
                                     }) {
                                             VStack(spacing: 4) {
-                                                                                         ProfileAvatar(
-                                             avatarUrl: user.avatar_url,
-                                             size: 70,
-                                             showNewMusicIndicator: newMusicService.hasNewMusic(for: user.id),
-                                             userId: user.id
-                                         )
+                                                                                         carouselAvatar(user: user, index: index)
                                                 .onAppear {
                                                     #if DEBUG
-                                                    if index == 0 { print("PERF Avatar carousel draw start") }
-                                                    if index == 7 { print("PERF Avatar carousel draw end (first 8)") }
+                                                    if index == 0 { print("PERF Avatar carousel LazyHStack first render (idx=0)") }
+                                                    if index == 7 { print("PERF Avatar carousel first8 rendered (idx=7)") }
                                                     #endif
                                                 }
                                                 Text(user.display_name ?? user.username ?? "Unknown")
@@ -696,6 +714,18 @@ struct HomeView: View {
                         // Prefetch top avatars early (flagged)
                         if PerformanceFeatures.enableAvatarPrefetch {
                             AvatarPrefetcher.shared.prefetchFirst(users: homeViewCache.cachedFollowingUsers, count: 8)
+                        }
+                        #if DEBUG
+                        if !homeViewCache.cachedFollowingUsers.isEmpty {
+                            print("PERF Avatar section ready: users=\(homeViewCache.cachedFollowingUsers.count)")
+                        }
+                        #endif
+                        if PerformanceFeatures.staggerFollowingUsersAfterFirstPaint {
+                            let delayMs = PerformanceFeatures.followingUsersStaggerMs
+                            Task { @MainActor in
+                                try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
+                                _ = await homeViewCache.getFollowingUsers()
+                            }
                         }
                         // ULTRA-FAST: Preload listening history for first 3 users in background (non-blocking)
                         Task.detached(priority: .background) {
@@ -866,6 +896,26 @@ struct HomeView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func carouselAvatar(user: Profile, index: Int) -> some View {
+        #if DEBUG
+        ProfileAvatar(
+            avatarUrl: user.avatar_url,
+            size: 70,
+            showNewMusicIndicator: newMusicService.hasNewMusic(for: user.id),
+            userId: user.id,
+            debugIndex: index
+        )
+        #else
+        ProfileAvatar(
+            avatarUrl: user.avatar_url,
+            size: 70,
+            showNewMusicIndicator: newMusicService.hasNewMusic(for: user.id),
+            userId: user.id
+        )
+        #endif
     }
     
     private var feedCardSkeleton: some View {
@@ -1241,11 +1291,23 @@ struct HomeView: View {
         if selectedFeedSegment == 1 {
             // For You only
             await viewModel.manualForYouRefreshPruneThenDeltaOrFull(maxValidateCount: 20)
+
+            // Always recompute avatar order on manual refresh, even when on For You
+            await HomeViewCacheManager.shared.unfreezeCarouselOrder()
+            // Update indicators first so sorter has fresh ring state
+            await NewMusicIndicatorService.shared.updateNewMusicIndicators()
+            _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+            await HomeViewCacheManager.shared.freezeCarouselOrder()
+            #if DEBUG
+            HomeViewCacheManager.shared.debugLogCurrentOrders(reason: "performRefresh(ForYou-post-freeze)")
+            #endif
         } else {
             // Following only
             // Ensure For You auto-delta is paused during Following manual refresh to prevent -999 cancellations
             let wasRunning = viewModel.pauseForYouAutoRefresh()
             defer { viewModel.resumeForYouAutoRefreshIfNeeded(wasRunning) }
+            // Unfreeze carousel order just before recomputing following users
+            await HomeViewCacheManager.shared.unfreezeCarouselOrder()
             await homeViewCache.pauseFollowingFetchForPrune()
             await homeViewCache.validateTopFollowingItemsExistence(maxCount: 20)
             await homeViewCache.pruneDeletedFollowingItems(maxCount: 50, source: "manual_refresh")
@@ -1258,10 +1320,17 @@ struct HomeView: View {
                         print("[HomeView] performRefresh: getFollowingActivity returned, cache now has \(homeViewCache.cachedFollowingActivity.count) items")
                     }
                 }
-                group.addTask { await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true) }
+                group.addTask {
+                    await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+                }
                 group.addTask { await homeViewCache.updateRecentPlaysData() }
                 group.addTask { await NewMusicIndicatorService.shared.updateNewMusicIndicators() }
             }
+            // After refresh completes, freeze the avatar order and print diagnostic ordering
+            await HomeViewCacheManager.shared.freezeCarouselOrder()
+            #if DEBUG
+            HomeViewCacheManager.shared.debugLogCurrentOrders(reason: "performRefresh(post-freeze)")
+            #endif
         }
         print("[HomeView] performRefresh: Manual refresh completed at \(Date())")
     }
