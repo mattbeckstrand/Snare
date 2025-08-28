@@ -533,7 +533,7 @@ class HomeViewCacheManager: ObservableObject {
         return finalUsers
     }
     
-    func loadAndSortFollowingUsers(forceRefresh: Bool = false) async -> [Profile] {
+    func loadAndSortFollowingUsers(forceRefresh: Bool = false, bypassDebounce: Bool = false) async -> [Profile] {
         #if DEBUG
         let __perf_start = CFAbsoluteTimeGetCurrent()
         #endif
@@ -541,7 +541,7 @@ class HomeViewCacheManager: ObservableObject {
         print("[AvatarOrder] loadAndSortFollowingUsers(start) forceRefresh=\(forceRefresh) cachedCount=\(cachedFollowingUsers.count) frozen=\(isCarouselOrderFrozen)")
         #endif
         if PerformanceFeatures.enableFollowingUsersDebounce {
-            if isFollowingUsersInFlight {
+            if isFollowingUsersInFlight && !bypassDebounce {
                 #if DEBUG
                 print("PERF Cache.loadAndSortFollowingUsers: debounce (already in-flight)")
                 #endif
@@ -738,9 +738,22 @@ class HomeViewCacheManager: ObservableObject {
         } catch {
             #if DEBUG
             let __perf_ms_err = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
-            print(String(format: "PERF Cache.loadAndSortFollowingUsers error path: %.1f ms (returning cached=%d)", __perf_ms_err, cachedFollowingUsers.count))
+            print(String(format: "PERF Cache.loadAndSortFollowingUsers error path: %.1f ms (fallback resort from cached)", __perf_ms_err))
             #endif
-            return cachedFollowingUsers // Return cached data if available
+            // Fallback: Re-sort from cached data in-memory so manual refresh still updates order
+            let resorted = await resortUsers(cachedFollowingUsers)
+            let corrected = await ensureCurrentUserFirst(resorted)
+            let filtered = await filterProfilesForCarousel(corrected)
+            await MainActor.run {
+                self.cachedFollowingUsers = filtered
+                self.lastFollowingUsersFetch = Date()
+                NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
+                #if DEBUG
+                self.debugLogCurrentOrders(reason: "loadAndSortFollowingUsers(fallback)")
+                #endif
+            }
+            cacheService.save(object: filtered, for: key("homeview_following_users_cache"))
+            return filtered
         }
     }
     

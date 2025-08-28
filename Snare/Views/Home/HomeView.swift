@@ -1301,7 +1301,7 @@ struct HomeView: View {
             }
             // Update indicators first so sorter has fresh ring state
             await NewMusicIndicatorService.shared.updateNewMusicIndicators()
-            _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+            _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true, bypassDebounce: true)
             await MainActor.run {
                 let cachedTop = homeViewCache.cachedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
                 print("[AvatarOrder][post sort] cachedTop=[\(cachedTop)]")
@@ -1327,7 +1327,7 @@ struct HomeView: View {
                     await MainActor.run { }
                 }
                 group.addTask {
-                    await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+                    await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true, bypassDebounce: true)
                 }
                 group.addTask { await homeViewCache.updateRecentPlaysData() }
                 group.addTask { await NewMusicIndicatorService.shared.updateNewMusicIndicators() }
