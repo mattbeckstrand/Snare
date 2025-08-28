@@ -273,22 +273,33 @@ struct MusicReelsView: View {
                             .offset(y: isDragging ? dragOffset.height * 0.2 : 0)
                             .animation(.easeOut(duration: 0.1), value: isDragging)
                             
-                            // 30-second preview indicator (reserved space to avoid layout shift)
+                            // 30-second preview indicator with progress tracking
                             VStack(spacing: 8) {
-                                Text("30s Preview Playing")
-                                    .font(.system(size: 14, weight: .medium, design: .rounded))
-                                    .foregroundColor(.white.opacity(0.8))
+                                HStack {
+                                    Text("\(max(0, viewModel.previewTimeRemaining))s Preview")
+                                        .font(.system(size: 14, weight: .medium, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.8))
+                                    Spacer()
+                                    Text("\(max(0, Int(viewModel.previewProgress * 30)))s")
+                                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                                        .foregroundColor(.white.opacity(0.6))
+                                }
+                                .frame(width: 200)
+                                
+                                // Progress bar background
                                 RoundedRectangle(cornerRadius: 2)
                                     .fill(Color.white.opacity(0.3))
                                     .frame(width: 200, height: 4)
                                     .overlay(
+                                        // Animated progress bar
                                         RoundedRectangle(cornerRadius: 2)
                                             .fill(Color.white)
                                             .frame(width: 200, height: 4)
-                                            .scaleEffect(x: 0.3, y: 1.0, anchor: .leading)
+                                            .scaleEffect(x: max(0.0, min(1.0, viewModel.previewProgress)), y: 1.0, anchor: .leading)
+                                            .animation(.linear(duration: 0.1), value: viewModel.previewProgress)
                                     )
                             }
-                            .opacity(viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying ? 1.0 : 0.0)
+                            .opacity(viewModel.currentPlayingSong?.id == currentSong.id && viewModel.isPlaying && viewModel.previewProgress > 0.0 ? 1.0 : 0.0)
                             .padding(.top, 6)
                             .frame(height: 40) // Reserve space so pause/play does not shift layout
                             .offset(y: isDragging ? dragOffset.height * 0.1 : 0)

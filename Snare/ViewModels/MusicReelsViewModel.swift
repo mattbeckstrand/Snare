@@ -13,12 +13,17 @@ class MusicReelsViewModel: ObservableObject {
     // Add-to-library UI state
     @Published var addingSongIds: Set<UUID> = []
     @Published var addedSongIds: Set<UUID> = []
+    // 30-second preview progress tracking
+    @Published var previewProgress: Double = 0.0
+    @Published var previewTimeRemaining: Int = 30
     
     private var audioPlayer: AVPlayer?
     private var cancellables = Set<AnyCancellable>()
     private let musicServiceManager = MusicServiceManager.shared
     private let musicService = MusicService.shared
     private let recommendationService = MusicRecommendationService.shared
+    private var previewTimer: Timer?
+    private var previewStartTime: Date?
     
     init() {
         setupAudioSession()
@@ -31,6 +36,9 @@ class MusicReelsViewModel: ObservableObject {
         audioPlayer?.replaceCurrentItem(with: nil)
         audioPlayer = nil
         cancellables.removeAll()
+        // Clean up the preview timer
+        previewTimer?.invalidate()
+        previewTimer = nil
     }
     
     // MARK: - Public Methods
@@ -118,6 +126,9 @@ class MusicReelsViewModel: ObservableObject {
         // Ensure player is properly deallocated
         audioPlayer?.replaceCurrentItem(with: nil)
         audioPlayer = nil
+        
+        // Clean up the preview timer
+        stopPreviewTimer()
     }
     
     // MARK: - Private Methods
@@ -197,6 +208,8 @@ class MusicReelsViewModel: ObservableObject {
                     DispatchQueue.main.async {
                         self?.isPlaying = false
                         self?.currentPlayingSong = nil
+                        // Stop timer when there's an error
+                        self?.stopPreviewTimer()
                     }
                 }
             }
@@ -222,12 +235,14 @@ class MusicReelsViewModel: ObservableObject {
                         self?.audioPlayer?.play()
                         self?.isPlaying = true
                         self?.currentPlayingSong = song
-                                            case .failed:
-                            print("Audio playback failed for song: \(song.title)")
-                            self?.isPlaying = false
-                            self?.currentPlayingSong = nil
-                            // Clean up failed player
-                            self?.cleanup()
+                        // Start the timer only when playback is actually ready
+                        self?.startPreviewTimer()
+                    case .failed:
+                        print("Audio playback failed for song: \(song.title)")
+                        self?.isPlaying = false
+                        self?.currentPlayingSong = nil
+                        // Clean up failed player
+                        self?.cleanup()
                     case .unknown:
                         break
                     @unknown default:
@@ -243,19 +258,11 @@ class MusicReelsViewModel: ObservableObject {
                 DispatchQueue.main.async {
                     self?.isPlaying = false
                     self?.currentPlayingSong = nil
+                    // Stop timer when song finishes naturally
+                    self?.stopPreviewTimer()
                 }
             }
             .store(in: &cancellables)
-        
-        // Set up 30-second preview timer
-        DispatchQueue.main.asyncAfter(deadline: .now() + 30.0) { [weak self] in
-            guard let self = self,
-                  self.currentPlayingSong?.id == song.id,
-                  self.isPlaying else { return }
-            
-            // Stop playback after 30 seconds for preview
-            self.stopPlayback()
-        }
     }
     
     private func playFromMusicPlatform(_ song: Song) async {
@@ -263,6 +270,8 @@ class MusicReelsViewModel: ObservableObject {
             try await musicServiceManager.playSong(song)
             currentPlayingSong = song
             isPlaying = true
+            // Start the preview timer for platform playback
+            startPreviewTimer()
         } catch {
             print("Failed to play song from music platform: \(error)")
             self.error = "Failed to play song"
@@ -273,6 +282,8 @@ class MusicReelsViewModel: ObservableObject {
         // Pause local preview player if active
         audioPlayer?.pause()
         isPlaying = false
+        // Stop the preview timer when pausing
+        stopPreviewTimer()
         // Also pause any active platform playback
         if currentPlayingSong != nil {
             Task { [weak self] in
@@ -286,6 +297,8 @@ class MusicReelsViewModel: ObservableObject {
         if let player = audioPlayer {
             player.play()
             isPlaying = true
+            // Restart the preview timer when resuming
+            startPreviewTimer()
             return
         }
         // Otherwise, resume via platform by attempting to play the current song again
@@ -293,7 +306,11 @@ class MusicReelsViewModel: ObservableObject {
             Task { [weak self] in
                 do {
                     try await self?.musicServiceManager.resumePlayback()
-                    await MainActor.run { self?.isPlaying = true }
+                    await MainActor.run { 
+                        self?.isPlaying = true
+                        // Restart the preview timer when resuming platform playback
+                        self?.startPreviewTimer()
+                    }
                 } catch {
                 }
             }
@@ -305,6 +322,8 @@ class MusicReelsViewModel: ObservableObject {
         audioPlayer?.replaceCurrentItem(with: nil)
         isPlaying = false
         currentPlayingSong = nil
+        // Stop the preview timer when stopping playback
+        stopPreviewTimer()
     }
     
     private func addToSpotifyLibrary(_ song: Song) async throws {
@@ -320,6 +339,72 @@ class MusicReelsViewModel: ObservableObject {
         }
         // If we don't have an Apple Music ID, try searching by title + artist
         try await musicServiceManager.appleMusicService.addToLibraryByTitleArtist(title: song.title, artist: song.artist)
+    }
+    
+    private func startPreviewTimer() {
+        // Prevent multiple timers from running
+        stopPreviewTimer()
+        
+        // Reset progress
+        previewProgress = 0.0
+        previewTimeRemaining = 30
+        previewStartTime = Date()
+        
+        #if DEBUG
+        print("🎵 Preview timer started for song: \(currentPlayingSong?.title ?? "unknown")")
+        #endif
+        
+        // Create a timer that updates every 0.1 seconds for smooth progress
+        previewTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self = self,
+                  let startTime = self.previewStartTime,
+                  self.currentPlayingSong != nil else {
+                #if DEBUG
+                print("🎵 Preview timer stopped - guard conditions not met")
+                #endif
+                self?.stopPreviewTimer()
+                return
+            }
+            
+            let elapsed = Date().timeIntervalSince(startTime)
+            let remaining = max(0, 30 - elapsed)
+            
+            DispatchQueue.main.async {
+                self.previewProgress = min(1.0, elapsed / 30.0)
+                self.previewTimeRemaining = Int(ceil(remaining))
+                
+                // Stop when we reach 30 seconds
+                if elapsed >= 30.0 {
+                    #if DEBUG
+                    print("🎵 Preview timer completed - 30 seconds reached")
+                    #endif
+                    self.stopPlayback()
+                    self.stopPreviewTimer()
+                }
+                
+                // Safety timeout - prevent timer from running indefinitely
+                if elapsed > 35.0 {
+                    #if DEBUG
+                    print("🎵 Preview timer safety timeout triggered")
+                    #endif
+                    self.stopPreviewTimer()
+                }
+            }
+        }
+    }
+    
+    private func stopPreviewTimer() {
+        #if DEBUG
+        if previewTimer != nil {
+            print("🎵 Preview timer stopped")
+        }
+        #endif
+        
+        previewTimer?.invalidate()
+        previewTimer = nil
+        previewStartTime = nil
+        previewProgress = 0.0
+        previewTimeRemaining = 30
     }
 }
 
