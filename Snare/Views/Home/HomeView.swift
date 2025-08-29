@@ -37,6 +37,7 @@ struct HomeView: View {
     @State private var tutorialPhaseObserver: HomeViewModel.TutorialPhase = .none
     @State private var showMusicReels = false
     @State private var showMessages = false
+    @StateObject private var reelsViewModel = MusicReelsViewModel()
 
 
     
@@ -538,7 +539,10 @@ struct HomeView: View {
                 .environmentObject(authViewModel)
         }
         .fullScreenCover(isPresented: $showMusicReels) {
-            MusicReelsView()
+            MusicReelsView(viewModel: reelsViewModel)
+                .onAppear { print("[HomeView][ReelsCover] onAppear") }
+                .onDisappear { print("[HomeView][ReelsCover] onDisappear") }
+                .interactiveDismissDisabled()
         }
         .sheet(isPresented: $showMessages) {
             MessagesView()

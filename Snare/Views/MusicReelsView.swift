@@ -5,9 +5,12 @@ import UIKit
 
 struct MusicReelsView: View {
     @Environment(\.dismiss) private var dismiss
-    @StateObject private var viewModel = MusicReelsViewModel()
+    @StateObject private var viewModel: MusicReelsViewModel
     @StateObject private var artworkLoader = ArtworkLoader()
     @State private var currentIndex = 0
+    
+    // Stable identifier to prevent SwiftUI recreation
+    private let viewId: String
     @State private var dragOffset: CGSize = .zero
     @State private var isDragging = false
     @State private var slideOffset: CGFloat = 0
@@ -15,7 +18,6 @@ struct MusicReelsView: View {
     @State private var selectedSongForDetail: Song? = nil
     @State private var selectedArtistForDetail: String? = nil
     @State private var selectedAlbumForDetail: Album? = nil
-    @State private var navigationPath = NavigationPath()
     @State private var preservedReelIndex: Int = 0
     @State private var preservedSongId: UUID? = nil
     // Stable keys for restoration if UUIDs change across fetches
@@ -27,6 +29,26 @@ struct MusicReelsView: View {
     @State private var preservedAlbum: String? = nil
     @State private var isRestoringReel: Bool = false
     @State private var didStartAutoplay: Bool = false
+    @State private var reelHeight: CGFloat = UIScreen.main.bounds.height
+    @State private var didCleanupOnDisappear: Bool = false
+    @State private var lastDragCommitAt: CFTimeInterval = 0
+    @State private var lastDragUpdateAt: CFTimeInterval = 0
+    @State private var didInitialAppear: Bool = false
+    @State private var appearCount: Int = 0
+    @State private var disappearCount: Int = 0
+
+    // Callbacks to delegate navigation to the root NavigationStack
+    private let onOpenSong: ((Song) -> Void)?
+    private let onOpenArtist: ((String) -> Void)?
+    private let onOpenAlbum: ((Album) -> Void)?
+
+    init(viewModel: MusicReelsViewModel, onOpenSong: ((Song) -> Void)? = nil, onOpenArtist: ((String) -> Void)? = nil, onOpenAlbum: ((Album) -> Void)? = nil) {
+        self._viewModel = StateObject(wrappedValue: viewModel)
+        self.viewId = "reels-\(ObjectIdentifier(viewModel))"
+        self.onOpenSong = onOpenSong
+        self.onOpenArtist = onOpenArtist
+        self.onOpenAlbum = onOpenAlbum
+    }
     
     // Safely derive the song to display. Prefer the actively playing song, otherwise clamp index.
     private var currentDisplaySong: Song? {
@@ -37,70 +59,86 @@ struct MusicReelsView: View {
     }
     
     var body: some View {
-        NavigationStack(path: $navigationPath) {
-            ZStack {
-                backgroundView
-                contentView
-            }
-            .highPriorityGesture(dragGesture)
-            .navigationBarHidden(true)
-            .statusBarHidden(true)
-            .onAppear {
-                didStartAutoplay = false
-                viewModel.loadRecommendations()
-            }
-            .onChange(of: viewModel.recommendations) { _, newRecs in
-                if isRestoringReel {
-                    // Try to restore immediately when recommendations change
-                    if let idx = findRestoredIndex(in: newRecs) {
-                        currentIndex = idx
-                    }
-                    isRestoringReel = false
-                    return
+        ZStack {
+            backgroundView
+            contentView
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(dragGesture)
+        .navigationBarHidden(true)
+        .onAppear {
+            appearCount += 1
+            print("[MusicReels] 🎬 View appeared with ID: \(viewId) (#\(appearCount)) pathCount=0")
+            
+            // Only reset critical flags that could prevent proper functioning
+            didStartAutoplay = false
+            didCleanupOnDisappear = false
+            
+            // One-time setup per activation to prevent repeated resets
+            if !didInitialAppear {
+                didInitialAppear = true
+                viewModel.resetForNewPresentation()
+                if viewModel.recommendations.isEmpty {
+                    viewModel.loadRecommendations()
                 }
-                // Clamp currentIndex to new bounds to avoid out-of-range access
-                if !newRecs.isEmpty && currentIndex >= newRecs.count {
-                    currentIndex = max(0, newRecs.count - 1)
-                }
-                // Start playback exactly once when data first arrives
-                if !didStartAutoplay, let first = newRecs.first {
+            }
+
+            // Always ensure autoplay when entering the Reels tab
+            if let current = viewModel.currentPlayingSong {
+                print("[Reels][Autoplay] Resuming paused song: \(current.title)")
+                viewModel.resumePlayback()
+                didStartAutoplay = true
+            } else if !viewModel.recommendations.isEmpty {
+                let startIndex = min(max(0, viewModel.currentIndex), max(0, viewModel.recommendations.count - 1))
+                if viewModel.recommendations.indices.contains(startIndex) {
                     didStartAutoplay = true
-                    viewModel.togglePlayback(for: first)
-                    Task { await artworkLoader.loadArtwork(for: first) }
+                    let song = viewModel.recommendations[startIndex]
+                    currentIndex = startIndex
+                    print("[Reels][Autoplay] Starting song on appear: \(song.title) @ index=\(startIndex)")
+                    viewModel.togglePlayback(for: song)
+                    Task { await artworkLoader.loadArtwork(for: song) }
                 }
             }
-            .onDisappear {
-                print("[MusicReels] View disappearing, starting cleanup...")
-                // Ensure cleanup happens even if there's an error
-                Task { @MainActor in
-                    viewModel.cleanup()
+        }
+        // Measure container height for smoother geometry-based animations
+        .background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear { reelHeight = proxy.size.height }
+            }
+        )
+        .onChange(of: viewModel.recommendations) { _, newRecs in
+            if isRestoringReel {
+                // Try to restore immediately when recommendations change
+                if let idx = findRestoredIndex(in: newRecs) {
+                    currentIndex = idx
                 }
-                didStartAutoplay = false
+                isRestoringReel = false
+                return
             }
-            .onChange(of: navigationPath.count) { _, newCount in
-                // When navigating back to root, restore exact reel by best-match keys
-                if newCount == 0 {
-                    isRestoringReel = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                        if let idx = findRestoredIndex(in: viewModel.recommendations) {
-                            currentIndex = idx
-                        } else {
-                            currentIndex = preservedReelIndex
-                        }
-                        slideOffset = 0
-                        isTransitioning = false
-                    }
+            // Clamp currentIndex to new bounds to avoid out-of-range access
+            if !newRecs.isEmpty && currentIndex >= newRecs.count {
+                currentIndex = max(0, newRecs.count - 1)
+            }
+            // Start playback once when data first arrives, restore last index if present
+            if !didStartAutoplay {
+                let startIndex = min(max(0, viewModel.currentIndex), max(0, newRecs.count - 1))
+                if newRecs.indices.contains(startIndex) {
+                    didStartAutoplay = true
+                    let song = newRecs[startIndex]
+                    currentIndex = startIndex
+                    viewModel.togglePlayback(for: song)
+                    Task { await artworkLoader.loadArtwork(for: song) }
                 }
             }
-            .navigationDestination(for: Song.self) { song in
-                NewSongDetailView(song: song)
-            }
-            .navigationDestination(for: String.self) { artistName in
-                ArtistDetailView(artistName: artistName)
-            }
-            .navigationDestination(for: Album.self) { album in
-                AlbumDetailView(album: album)
-            }
+        }
+        .onDisappear {
+            disappearCount += 1
+            print("[MusicReels] 🚪 View disappearing with ID: \(viewId) (#\(disappearCount)) pathCount=0")
+            // Pause when leaving Reels; do not fully cleanup so we can restore
+            viewModel.pausePlayback()
+            didStartAutoplay = false
+            didInitialAppear = false
         }
     }
     
@@ -188,7 +226,6 @@ struct MusicReelsView: View {
     // MARK: - Main Content View
     private var mainContentView: some View {
         VStack(spacing: 0) {
-            topBar
             Spacer().frame(height: 12)
             songContentView
             Spacer()
@@ -201,37 +238,7 @@ struct MusicReelsView: View {
         }
     }
     
-    // MARK: - Top Bar
-    private var topBar: some View {
-        HStack {
-            Button(action: { 
-                print("[MusicReels] Dismiss button tapped")
-                viewModel.cleanup()
-                dismiss() 
-            }) {
-                ZStack {
-                    Circle()
-                        .fill(Color.black.opacity(0.2))
-                        .frame(width: 44, height: 44)
-                    
-                    Image(systemName: "xmark")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundColor(.white)
-                }
-            }
-            .padding(.leading, 20)
-            .padding(.top, 50)
-            
-            Spacer()
-            
-            // Invisible spacer for balance
-            Circle()
-                .fill(Color.clear)
-                .frame(width: 44, height: 44)
-                .padding(.trailing, 20)
-                .padding(.top, 50)
-        }
-    }
+    // Removed top bar per spec (tabs serve as exit)
     
     // MARK: - Song Content View
     private var songContentView: some View {
@@ -333,7 +340,14 @@ struct MusicReelsView: View {
                 preservedTitle = song.title
                 preservedArtist = song.artist
                 preservedAlbum = song.album
-                navigationPath.append(song)
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("REELS_DISABLE_NAV") {
+                    print("[Reels][Nav] disabled via arg - song detail push suppressed")
+                    return
+                }
+                #endif
+                print("[Reels][Nav] pushing song title=\(song.title)")
+                onOpenSong?(song)
             }) {
                 Text(song.title)
                     .font(.system(size: 24, weight: .bold, design: .rounded))
@@ -358,7 +372,14 @@ struct MusicReelsView: View {
                 preservedTitle = song.title
                 preservedArtist = song.artist
                 preservedAlbum = song.album
-                navigationPath.append(song.artist)
+                #if DEBUG
+                if ProcessInfo.processInfo.arguments.contains("REELS_DISABLE_NAV") {
+                    print("[Reels][Nav] disabled via arg - artist detail push suppressed")
+                    return
+                }
+                #endif
+                print("[Reels][Nav] pushing artist artist=\(song.artist)")
+                onOpenArtist?(song.artist)
             }) {
                 Text(song.artist)
                     .font(.system(size: 18, weight: .medium, design: .rounded))
@@ -398,7 +419,14 @@ struct MusicReelsView: View {
                         previewUrl: nil,
                         externalUrls: nil
                     )
-                    navigationPath.append(album)
+                    #if DEBUG
+                    if ProcessInfo.processInfo.arguments.contains("REELS_DISABLE_NAV") {
+                        print("[Reels][Nav] disabled via arg - album detail push suppressed")
+                        return
+                    }
+                    #endif
+                    print("[Reels][Nav] pushing album album=\(song.album)")
+                    onOpenAlbum?(album)
                 }) {
                     Text(song.album)
                         .font(.system(size: 16, weight: .regular, design: .rounded))
@@ -563,17 +591,29 @@ struct MusicReelsView: View {
     // MARK: - Drag Gesture
     private var dragGesture: some Gesture {
         DragGesture()
-            .onChanged { value in
-                if !isTransitioning {
-                    if !isDragging {
-                        isDragging = true
-                    }
-                    dragOffset = value.translation
-                }
-            }
-            .onEnded { value in
-                handleDragEnd(value)
-            }
+            .onChanged(handleDragChanged)
+            .onEnded(handleDragEnd)
+    }
+    
+    private func handleDragChanged(_ value: DragGesture.Value) {
+        guard !isTransitioning else { return }
+        
+        // Throttle updates to reduce view recreation
+        let now = CACurrentMediaTime()
+        guard now - lastDragUpdateAt > 0.016 else { return } // ~60fps
+        lastDragUpdateAt = now
+        
+        if !isDragging { 
+            isDragging = true 
+        }
+        dragOffset = value.translation
+        
+        // Interactive tracking: move content with finger for a more native feel
+        let translationY = value.translation.height
+        // Clamp to the measured reel height to avoid excessive offset
+        let maxOffset = reelHeight
+        let clamped = max(-maxOffset, min(maxOffset, translationY))
+        slideOffset = clamped
     }
     
     // MARK: - Helper Methods
@@ -600,108 +640,115 @@ struct MusicReelsView: View {
     }
     
     private func handleDragEnd(_ value: DragGesture.Value) {
+        print("[Reels] handleDragEnd start isTransitioning=\(isTransitioning) idx=\(currentIndex)")
         if !isTransitioning {
+            // Debounce commits to avoid accidental multi-advances
+            let now = CACurrentMediaTime()
+            if now - lastDragCommitAt < 0.22 {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.9, blendDuration: 0.0)) { slideOffset = 0 }
+                dragOffset = .zero
+                return
+            }
+            lastDragCommitAt = now
             isDragging = false
             let verticalThreshold: CGFloat = 80
             let horizontalThreshold: CGFloat = 120
+            let screenHeight = reelHeight
+            var handled = false
+            
+            // Velocity-based prediction for a more responsive feel
+            let predictedY = value.predictedEndTranslation.height
+            let shouldFlickUp = predictedY < -(screenHeight * 0.35)
+            let shouldFlickDown = predictedY > (screenHeight * 0.35)
             
             // Check for horizontal swipe first (exit app)
             if abs(value.translation.width) > horizontalThreshold {
                 if value.translation.width > 0 {
-                    // Swipe right - dismiss and return to HomeView
                     let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
                     impactFeedback.impactOccurred()
-                    
-                    // Cleanup before dismissing to prevent crashes
-                    viewModel.cleanup()
-                    dismiss()
+                    // In tab context, just switch to Home; playback pauses on disappearance
+                    NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
+                    handled = true
                 }
             }
-            // Check for vertical swipes
-            else if abs(value.translation.height) > verticalThreshold {
-                if value.translation.height < 0 && currentIndex < viewModel.recommendations.count - 1 {
+            // Check for vertical swipes (distance OR velocity prediction)
+            else if (abs(value.translation.height) > verticalThreshold) || shouldFlickUp || shouldFlickDown {
+                if (value.translation.height < 0 || shouldFlickUp) && currentIndex < viewModel.recommendations.count - 1 {
                     // Swipe up - next song
                     print("🔄 Swipe UP detected - transitioning to next song")
                     let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
                     impactFeedback.impactOccurred()
                     isTransitioning = true
+                    handled = true
                     
                     // Slide current content up and out of view
                     print("📱 Sliding current content UP and out of view")
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        slideOffset = -UIScreen.main.bounds.height
+                    withAnimation(.easeInOut(duration: 0.26)) {
+                        slideOffset = -screenHeight
                     }
                     
                     // Change to next song after animation
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
                         print("🔄 Changing to next song, index: \(currentIndex) -> \(currentIndex + 1)")
                         currentIndex += 1
                         
                         // Immediately set new content to start from BOTTOM (no animation)
-                        print("⬇️ Setting new content to start from BOTTOM (slideOffset = \(UIScreen.main.bounds.height))")
-                        withAnimation(nil) {
-                            slideOffset = UIScreen.main.bounds.height
-                        }
+                        print("⬇️ Setting new content to start from BOTTOM (slideOffset = \(screenHeight))")
+                        slideOffset = screenHeight // Remove animation wrapper to prevent recreation
                         
                         // Force layout update before animation
                         DispatchQueue.main.async {
-                            // Slide new content down from top to center
                             print("⬆️ Animating new content from bottom to center")
-                            withAnimation(.easeOut(duration: 0.28)) {
-                                slideOffset = 0
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                                isTransitioning = false
-                            }
+                            withAnimation(.easeOut(duration: 0.24)) { slideOffset = 0 }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { isTransitioning = false }
                         }
                     }
-                } else if value.translation.height > 0 && currentIndex > 0 {
+                } else if (value.translation.height > 0 || shouldFlickDown) && currentIndex > 0 {
                     // Swipe down - previous song
                     print("🔄 Swipe DOWN detected - transitioning to previous song")
                     let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
                     impactFeedback.impactOccurred()
                     isTransitioning = true
+                    handled = true
                     
                     // Slide current content down and out of view
                     print("📱 Sliding current content DOWN and out of view")
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        slideOffset = UIScreen.main.bounds.height
-                    }
+                    withAnimation(.easeInOut(duration: 0.26)) { slideOffset = screenHeight }
                     
                     // Change to previous song after animation
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
                         print("🔄 Changing to previous song, index: \(currentIndex) -> \(currentIndex - 1)")
                         currentIndex -= 1
                         
                         // Immediately set new content to start from TOP (no animation)
-                        print("⬆️ Setting new content to start from TOP (slideOffset = \(-UIScreen.main.bounds.height))")
-                        withAnimation(nil) {
-                            slideOffset = -UIScreen.main.bounds.height
-                        }
+                        print("⬆️ Setting new content to start from TOP (slideOffset = \(-screenHeight))")
+                        slideOffset = -screenHeight // Remove animation wrapper to prevent recreation
                         
                         // Force layout update before animation
                         DispatchQueue.main.async {
-                            // Slide new content up from bottom to center
                             print("⬇️ Animating new content from top to center")
-                            withAnimation(.easeOut(duration: 0.28)) {
-                                slideOffset = 0
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                                isTransitioning = false
-                            }
+                            withAnimation(.easeOut(duration: 0.24)) { slideOffset = 0 }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { isTransitioning = false }
                         }
                     }
-                } else if value.translation.height > 0 && currentIndex == 0 {
-                    // Swipe down from first song - dismiss
+                } else if (value.translation.height > 0 || shouldFlickDown) && currentIndex == 0 {
+                    // Swipe down from first song - go Home
                     let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
                     impactFeedback.impactOccurred()
-                    
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        viewModel.cleanup()
-                        dismiss()
+                    withAnimation(.easeInOut(duration: 0.26)) {
+                        NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
                     }
+                    handled = true
                 }
             }
+            
+            // If not handled, snap back to center
+            if !handled {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.9, blendDuration: 0.0)) {
+                    slideOffset = 0
+                }
+            }
+            
             dragOffset = .zero
         }
     }

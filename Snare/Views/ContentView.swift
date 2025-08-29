@@ -49,6 +49,7 @@ struct ContentView: View {
     
     @StateObject private var navigationCoordinator = NavigationCoordinator.shared
     @State private var isSheetDismissing = false
+    @StateObject private var reelsTabViewModel = MusicReelsViewModel()
     
     var body: some View {
         NavigationStack {
@@ -108,11 +109,25 @@ struct ContentView: View {
             .tabItem { Label("Discover", systemImage: "magnifyingglass") }
             .tag(1)
             
-            LazyTabContent(isSelected: selectedTab == 2) {
-                MusicReelsView()
-            }
-            .tabItem { Label("Reels", systemImage: "music.note.list") }
-            .tag(2)
+            MusicReelsView(
+                viewModel: reelsTabViewModel,
+                onOpenSong: { song in
+                    selectedSong = song
+                    showSongDetail = true
+                },
+                onOpenArtist: { artistName in
+                    selectedArtist = artistName
+                    showArtistDetail = true
+                },
+                onOpenAlbum: { album in
+                    selectedAlbum = album
+                    showAlbumDetail = true
+                }
+            )
+                .onAppear { print("[ContentView][ReelsTab] onAppear") }
+                .onDisappear { print("[ContentView][ReelsTab] onDisappear") }
+                .tabItem { Label("Reels", systemImage: "music.note.list") }
+                .tag(2)
             
             LazyTabContent(isSelected: selectedTab == 3) {
                 FriendsView()
@@ -344,6 +359,11 @@ struct ContentView: View {
         // Save the selected tab for next app launch
         lastSelectedTab = newTab
         
+        // Pause Reels playback when leaving the Reels tab
+        if newTab != 2 {
+            reelsTabViewModel.pausePlayback()
+        }
+
         // PHASE 2 OPTIMIZATION: Smart preloading based on tab selection
         Task.detached(priority: .background) {
             switch newTab {

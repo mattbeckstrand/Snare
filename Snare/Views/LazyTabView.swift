@@ -28,11 +28,18 @@ struct LazyTabContent<Content: View>: View {
     }
     
     var body: some View {
-        if isSelected {
-            content()
-        } else {
-            // Show a minimal placeholder to maintain tab structure
-            Color.clear
+        Group {
+            if isSelected {
+                // Emit diagnostic when selected content is built
+                content()
+                    .onAppear { print("[LazyTabContent] content onAppear (isSelected=true)") }
+                    .onDisappear { print("[LazyTabContent] content onDisappear (isSelected=true)") }
+            } else {
+                // Show a minimal placeholder to maintain tab structure
+                Color.clear
+                    .onAppear { print("[LazyTabContent] placeholder onAppear (isSelected=false)") }
+                    .onDisappear { print("[LazyTabContent] placeholder onDisappear (isSelected=false)") }
+            }
         }
     }
 } 

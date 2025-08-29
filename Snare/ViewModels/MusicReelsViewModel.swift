@@ -16,6 +16,10 @@ class MusicReelsViewModel: ObservableObject {
     // 30-second preview progress tracking
     @Published var previewProgress: Double = 0.0
     @Published var previewTimeRemaining: Int = 30
+    @Published var currentIndex: Int = 0 // Persist reel position across view remounts
+    
+    // Flag to reduce unnecessary updates during transitions
+    private var isInTransition: Bool = false
     // Song ratings state
     @Published var songRatings: [String: SongRating.RatingType] = [:]
     @Published var ratingSongIds: Set<UUID> = []
@@ -30,8 +34,10 @@ class MusicReelsViewModel: ObservableObject {
     private var previewTimer: Timer?
     private var previewStartTime: Date?
     private var isLoadingMore: Bool = false
+    private var hasCleanedUp: Bool = false
     
     init() {
+        print("[MusicReels] 🏗️ ViewModel initialized")
         setupAudioSession()
     }
     
@@ -155,18 +161,26 @@ class MusicReelsViewModel: ObservableObject {
     
     func onSongChanged(to index: Int) {
         guard index < recommendations.count else { return }
+        currentIndex = index
         let newSong = recommendations[index]
         
         // Prevent rapid successive calls
         guard currentPlayingSong?.id != newSong.id else { return }
         
+        // Set transition flag to reduce updates
+        isInTransition = true
+        
         // Stop current playback
         stopPlayback()
         
-        // Small delay to ensure smooth transition and prevent initialization conflicts
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        // Small delay to align with UI slide-in (~0.26 + 0.24 ≈ 0.5, start slightly earlier)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.34) {
             Task { [weak self] in
                 await self?.playSong(newSong)
+                // Clear transition flag after playback starts
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    self?.isInTransition = false
+                }
             }
         }
         // Prefetch when nearing the end to ensure infinite scroll
@@ -208,7 +222,13 @@ class MusicReelsViewModel: ObservableObject {
     func isAdded(_ song: Song) -> Bool { addedSongIds.contains(song.id) }
     
     func cleanup() {
-        print("[MusicReels] Starting cleanup...")
+        if hasCleanedUp {
+            print("[MusicReels] ⚠️ cleanup() called but already cleaned up - preventing duplicate cleanup")
+            return
+        }
+        
+        hasCleanedUp = true
+        print("[MusicReels] 🧹 Starting cleanup...")
         
         // Stop preview timer first to prevent any crashes
         stopPreviewTimer()
@@ -231,6 +251,21 @@ class MusicReelsViewModel: ObservableObject {
         }
         
         print("[MusicReels] Cleanup completed")
+    }
+    
+    // Reset the ViewModel state for fresh presentation
+    func resetForNewPresentation() {
+        print("[MusicReels] 🔄 Resetting ViewModel for new presentation")
+        hasCleanedUp = false
+        isInTransition = false
+        
+        // Reset any accumulated state
+        previewProgress = 0.0
+        previewTimeRemaining = 30
+        previewStartTime = nil
+        
+        // Don't reset recommendations as they might be cached and valid
+        // Don't reset song ratings as they should persist
     }
     
     // MARK: - Private Methods
@@ -319,8 +354,8 @@ class MusicReelsViewModel: ObservableObject {
         // Prevent multiple simultaneous calls
         guard currentPlayingSong?.id != song.id else { return }
         
-        // Clean up any existing player first
-        cleanup()
+        // Light-weight stop of current playback instead of full teardown
+        stopPlayback()
         
         var resolvedPreviewUrl: String? = song.previewUrl
         if (resolvedPreviewUrl ?? "").isEmpty {
@@ -368,6 +403,9 @@ class MusicReelsViewModel: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+        #if DEBUG
+        print("[MusicReels][VM] observers after item.error sink: \(cancellables.count)")
+        #endif
         
         // Create new audio player
         audioPlayer = AVPlayer(playerItem: playerItem)
@@ -407,9 +445,17 @@ class MusicReelsViewModel: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+        #if DEBUG
+        print("[MusicReels][VM] observers after status sink: \(cancellables.count)")
+        #endif
         
-        // Observe when song finishes
+        // Observe when song finishes (scoped to this item)
         NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)
+            .filter { [weak playerItem = playerItem] notification in
+                guard let finishedItem = notification.object as? AVPlayerItem,
+                      let currentItem = playerItem else { return false }
+                return finishedItem == currentItem
+            }
             .sink { [weak self] _ in
                 DispatchQueue.main.async {
                     self?.isPlaying = false
@@ -419,6 +465,9 @@ class MusicReelsViewModel: ObservableObject {
                 }
             }
             .store(in: &cancellables)
+        #if DEBUG
+        print("[MusicReels][VM] observers after didPlayToEnd sink: \(cancellables.count)")
+        #endif
     }
     
     private func playFromMusicPlatform(_ song: Song) async {
@@ -522,8 +571,11 @@ class MusicReelsViewModel: ObservableObject {
             let remaining = max(0, 30 - elapsed)
             
             DispatchQueue.main.async {
-                self.previewProgress = min(1.0, elapsed / 30.0)
-                self.previewTimeRemaining = Int(ceil(remaining))
+                // Reduce update frequency during transitions to prevent view recreation
+                if !self.isInTransition {
+                    self.previewProgress = min(1.0, elapsed / 30.0)
+                    self.previewTimeRemaining = Int(ceil(remaining))
+                }
                 
                 // Stop when we reach 30 seconds
                 if elapsed >= 30.0 {
