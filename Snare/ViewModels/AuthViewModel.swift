@@ -372,19 +372,15 @@ class AuthViewModel: ObservableObject {
     }
     
     func continueAsPlatformlessUser(preferredPlatform: String?) {
+        // Move into the notifications step of onboarding
+        self.authState = .onboardingNotifications
+        self.cachedAuthState = .onboardingNotifications
 
-        
-        // First, complete the local auth state transition
-        self.authState = .complete
-        
-        // Then, in the background, update the user's preference and clear platform connections
+        // Update platform preference or clear connections in the background
         Task.detached(priority: .background) {
-            if let platform = preferredPlatform {
-
+            if let platform = preferredPlatform, !platform.isEmpty {
                 await self.authService.setPrimaryMusicPlatform(platform)
             } else {
-
-                // User chose no platform - clear any existing platform connections
                 await self.authService.clearAllPlatformConnections()
             }
         }

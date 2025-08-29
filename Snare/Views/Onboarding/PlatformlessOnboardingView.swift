@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PlatformlessOnboardingView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
+    @EnvironmentObject var platformAuthViewModel: MusicPlatformAuthViewModel
     @State private var selectedPlatform: String? = nil
     
     var body: some View {
@@ -31,13 +32,44 @@ struct PlatformlessOnboardingView: View {
                 
                 // Platform Preference Buttons
                 VStack(spacing: 12) {
-                    platformButton(name: "Spotify", platformKey: "spotify")
+                    // New: Spotify connect button
+                    Button(action: {
+                        Task {
+                            do {
+                                try await platformAuthViewModel.signInWithSpotify()
+                            } catch {
+                                // Ignore error here; Spotify flow continues via callback handler
+                            }
+                        }
+                    }) {
+                        HStack {
+                            Image(systemName: "spotify")
+                                .foregroundColor(.white)
+                            Text("Connect Spotify")
+                                .fontWeight(.bold)
+                                .foregroundColor(.white)
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.green)
+                        .cornerRadius(10)
+                    }
+                    .onReceive(platformAuthViewModel.$isSpotifyAuthorized) { isAuthorized in
+                        if isAuthorized {
+                            Task {
+                                await authViewModel.setProviderAndContinue("spotify")
+                                await authViewModel.didConnectPlatform()
+                            }
+                        }
+                    }
+                    
                     platformButton(name: "YouTube Music", platformKey: "youtube_music")
+                    platformButton(name: "Other", platformKey: "other")
                 }
                 .padding(.horizontal, 30)
                 
                 Button(action: {
-
+                    
                     authViewModel.continueAsPlatformlessUser(preferredPlatform: selectedPlatform)
                 }) {
                     Text("Create Profile")
@@ -68,15 +100,15 @@ struct PlatformlessOnboardingView: View {
     @ViewBuilder
     private func platformButton(name: String, platformKey: String) -> some View {
         Button(action: {
-
+            
             if selectedPlatform == platformKey {
-
+                
                 selectedPlatform = nil // Deselect if tapped again
             } else {
-
+                
                 selectedPlatform = platformKey
             }
-
+            
         }) {
             HStack {
                 Text(name)
