@@ -143,6 +143,31 @@ final class SpotifyService {
         return songs
     }
     
+    // MARK: - Library Management
+    
+    /// Add a track to the user's Spotify library
+    func addTrackToLibrary(trackId: String) async throws {
+        guard let accessToken = await authService.getAccessToken() else {
+            throw SpotifyError.notAuthorized
+        }
+        
+        let url = URL(string: "https://api.spotify.com/v1/me/tracks")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "PUT"
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        
+        let body = ["ids": [trackId]]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        
+        let (_, response) = try await URLSession.shared.data(for: request)
+        
+        guard let httpResponse = response as? HTTPURLResponse,
+              httpResponse.statusCode == 200 else {
+            throw SpotifyError.apiError("Failed to add track to library")
+        }
+    }
+    
     // MARK: - Search Stubs for ProfileViewModel
     func searchSongs(query: String, limit: Int = 25) async throws -> [Song] {
         let userToken = await authService.getAccessToken()

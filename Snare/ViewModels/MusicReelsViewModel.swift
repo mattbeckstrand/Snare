@@ -1,0 +1,543 @@
+import SwiftUI
+import AVFoundation
+import Combine
+import UIKit
+
+@MainActor
+class MusicReelsViewModel: ObservableObject {
+    @Published var recommendations: [Song] = []
+    @Published var isLoading = false
+    @Published var currentPlayingSong: Song? = nil
+    @Published var isPlaying = false
+    @Published var error: String? = nil
+    // Add-to-library UI state
+    @Published var addingSongIds: Set<UUID> = []
+    @Published var addedSongIds: Set<UUID> = []
+    // 30-second preview progress tracking
+    @Published var previewProgress: Double = 0.0
+    @Published var previewTimeRemaining: Int = 30
+    // Song ratings state
+    @Published var songRatings: [String: SongRating.RatingType] = [:]
+    @Published var ratingSongIds: Set<UUID> = []
+    
+    private var audioPlayer: AVPlayer?
+    private var cancellables = Set<AnyCancellable>()
+    private let musicServiceManager = MusicServiceManager.shared
+    private let musicService = MusicService.shared
+    private let recommendationService = MusicRecommendationService.shared
+    private let seenSongsService = SeenSongsService.shared
+    private let supabaseService = SupabaseService.shared
+    private var previewTimer: Timer?
+    private var previewStartTime: Date?
+    private var isLoadingMore: Bool = false
+    
+    init() {
+        setupAudioSession()
+    }
+    
+    deinit {
+        // In deinit, we need to clean up directly since we can't call @MainActor methods
+        // Just set the properties to nil to avoid memory leaks
+        audioPlayer?.pause()
+        audioPlayer?.replaceCurrentItem(with: nil)
+        audioPlayer = nil
+        cancellables.removeAll()
+        // Clean up the preview timer
+        previewTimer?.invalidate()
+        previewTimer = nil
+    }
+    
+    // MARK: - Public Methods
+    
+    func loadRecommendations() {
+        Task {
+            await fetchRecommendations()
+        }
+    }
+    
+    func refreshRecommendations() {
+        Task {
+            await fetchRecommendations()
+        }
+    }
+    
+    func togglePlayback(for song: Song) {
+        if currentPlayingSong?.id == song.id {
+            if isPlaying {
+                pausePlayback()
+            } else {
+                resumePlayback()
+            }
+        } else {
+            Task { [weak self] in
+                await self?.playSong(song)
+            }
+        }
+    }
+    
+    // MARK: - Song Rating Methods
+    func rateSong(_ song: Song, rating: SongRating.RatingType) async {
+        guard !ratingSongIds.contains(song.id) else { return }
+        ratingSongIds.insert(song.id)
+        defer { ratingSongIds.remove(song.id) }
+        
+        await MainActor.run { songRatings[song.id.uuidString] = rating }
+        
+        do {
+            let context = createRatingContext(for: song, rating: rating)
+            // Ensure song exists in DB and use canonical ID to avoid FK errors
+            try await musicService.storeSong(song)
+            let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+            let ratingRecord = SongRating(
+                id: UUID(),
+                userId: AuthService.shared.session?.user.id.uuidString ?? "",
+                songId: canonicalSongId,
+                rating: rating,
+                timestamp: Date(),
+                context: context
+            )
+            try await SupabaseService.shared.saveSongRating(ratingRecord)
+            await updateRecommendations(based: rating, for: song)
+        } catch {
+            await MainActor.run { songRatings.removeValue(forKey: song.id.uuidString) }
+        }
+    }
+    
+    func getRating(for song: Song) -> SongRating.RatingType? {
+        songRatings[song.id.uuidString]
+    }
+    
+    private func createRatingContext(for song: Song, rating: SongRating.RatingType) -> SongRating.RatingContext {
+        let calendar = Calendar.current
+        let hour = calendar.component(.hour, from: Date())
+        let weekday = calendar.component(.weekday, from: Date())
+        let timeOfDay: String
+        switch hour {
+        case 6..<12: timeOfDay = "morning"
+        case 12..<17: timeOfDay = "afternoon"
+        case 17..<21: timeOfDay = "evening"
+        default: timeOfDay = "night"
+        }
+        let dayOfWeek = calendar.weekdaySymbols[weekday - 1].lowercased()
+        let previous = songRatings[song.id.uuidString]
+        let duration = previewStartTime.map { Date().timeIntervalSince($0) }
+        return SongRating.RatingContext(
+            timeOfDay: timeOfDay,
+            dayOfWeek: dayOfWeek,
+            sessionId: UUID().uuidString,
+            previousRating: previous,
+            listenDuration: duration,
+            source: "reels"
+        )
+    }
+    
+    private func updateRecommendations(based rating: SongRating.RatingType, for song: Song) async {
+        switch rating {
+        case .thumbsUp: await updateUserPreferences(for: song, affinity: 1.0)
+        case .thumbsDown: await updateUserPreferences(for: song, affinity: -0.5)
+        case .neutral: await updateUserPreferences(for: song, affinity: -0.1)
+        }
+    }
+    
+    private func updateUserPreferences(for song: Song, affinity: Double) async {
+        // Hook into MusicRecommendationService if/when needed.
+    }
+    
+    
+    
+    func onSongChanged(to index: Int) {
+        guard index < recommendations.count else { return }
+        let newSong = recommendations[index]
+        
+        // Prevent rapid successive calls
+        guard currentPlayingSong?.id != newSong.id else { return }
+        
+        // Stop current playback
+        stopPlayback()
+        
+        // Small delay to ensure smooth transition and prevent initialization conflicts
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            Task { [weak self] in
+                await self?.playSong(newSong)
+            }
+        }
+        // Prefetch when nearing the end to ensure infinite scroll
+        if recommendations.count - index <= 5 {
+            Task { [weak self] in
+                await self?.loadMoreRecommendations()
+            }
+        }
+    }
+    
+    func addToLibrary(_ song: Song) async {
+        addingSongIds.insert(song.id)
+        defer { addingSongIds.remove(song.id) }
+        do {
+            // Store the song in our database first
+            try await musicService.storeSong(song)
+            
+            // Try to add to connected music platforms
+            if musicServiceManager.isConnected(to: .spotify) {
+                try await addToSpotifyLibrary(song)
+            }
+            
+            if musicServiceManager.isConnected(to: .appleMusic) {
+                try await addToAppleMusicLibrary(song)
+            }
+            
+            // Mark success for UI and haptic feedback
+            addedSongIds.insert(song.id)
+            let generator = UINotificationFeedbackGenerator()
+            generator.notificationOccurred(.success)
+        } catch {
+            print("Error adding song to library: \(error)")
+            self.error = "Failed to add song to library"
+        }
+    }
+
+    // Convenience helpers for the View
+    func isAdding(_ song: Song) -> Bool { addingSongIds.contains(song.id) }
+    func isAdded(_ song: Song) -> Bool { addedSongIds.contains(song.id) }
+    
+    func cleanup() {
+        stopPlayback()
+        
+        // Remove all observers before setting to nil
+        cancellables.removeAll()
+        
+        // Ensure player is properly deallocated
+        audioPlayer?.replaceCurrentItem(with: nil)
+        audioPlayer = nil
+        
+        // Clean up the preview timer
+        stopPreviewTimer()
+    }
+    
+    // MARK: - Private Methods
+    
+    private func setupAudioSession() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            try audioSession.setCategory(.playback, mode: .default, options: [])
+            try audioSession.setActive(true, options: [])
+        } catch {
+            print("Failed to setup audio session: \(error)")
+            // Don't fail completely, just log the error
+        }
+    }
+    
+    private func fetchRecommendations() async {
+        isLoading = true
+        error = nil
+        
+        do {
+            let songs = try await recommendationService.getRecommendations(limit: 20)
+            recommendations = songs
+        } catch {
+            self.error = "Failed to load recommendations: \(error.localizedDescription)"
+            print("Error fetching recommendations: \(error)")
+        }
+        
+        isLoading = false
+    }
+    
+    /// Fetch and append more recommendations, always ensuring some content is available
+    private func loadMoreRecommendations() async {
+        guard !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        
+        let existingIds = Set(recommendations.map { $0.id })
+        
+        // 1) Try primary recommendation service
+        if let more = try? await recommendationService.getRecommendations(limit: 24) {
+            let unique = more.filter { !existingIds.contains($0.id) }
+            if !unique.isEmpty {
+                recommendations.append(contentsOf: unique)
+                return
+            }
+        }
+        
+        // 2) Try a second pass with larger batch
+        if let more = try? await recommendationService.getRecommendations(limit: 48) {
+            let unique = more.filter { !existingIds.contains($0.id) }
+            if !unique.isEmpty {
+                recommendations.append(contentsOf: unique)
+                return
+            }
+        }
+        
+        // 3) Final DB fallback (ignore platform/trending availability); sample recent catalog
+        do {
+            let dbSongs: [Song] = try await supabaseService.client.database
+                .from("songs")
+                .select()
+                .order("created_at", ascending: false)
+                .limit(200)
+                .execute()
+                .value
+            let unique = dbSongs.filter { !existingIds.contains($0.id) }
+            if !unique.isEmpty {
+                // Add a shuffled slice
+                recommendations.append(contentsOf: Array(unique.shuffled().prefix(24)))
+                return
+            }
+        } catch {
+            // ignore and proceed to last resort
+        }
+        
+        // 4) Absolute last resort: recycle some earlier items to avoid dead-end scroll
+        if !recommendations.isEmpty {
+            let recycled = Array(recommendations.shuffled().prefix(min(12, recommendations.count)))
+            recommendations.append(contentsOf: recycled)
+        }
+    }
+    
+
+    
+    private func playSong(_ song: Song) async {
+        // Prevent multiple simultaneous calls
+        guard currentPlayingSong?.id != song.id else { return }
+        
+        // Clean up any existing player first
+        cleanup()
+        
+        var resolvedPreviewUrl: String? = song.previewUrl
+        if (resolvedPreviewUrl ?? "").isEmpty {
+            // Try iTunes 30s preview by title + artist
+            let term = "\(song.title) \(song.artist)"
+            let itunesUrl = await ItunesPreviewService.shared.lookupPreviewUrl(term: term)
+            if !itunesUrl.isEmpty { resolvedPreviewUrl = itunesUrl }
+        }
+        if (resolvedPreviewUrl ?? "").isEmpty {
+            // As a last resort (only when connected to Spotify), try to find a Spotify preview via search
+            if musicServiceManager.isConnected(to: .spotify) {
+                if let first = try? await musicServiceManager.spotifyService.searchSongs(query: "\(song.title) \(song.artist)", limit: 1).first,
+                   let prev = first.previewUrl, !prev.isEmpty {
+                    resolvedPreviewUrl = prev
+                }
+            }
+        }
+        guard let previewUrl = resolvedPreviewUrl, !previewUrl.isEmpty else {
+            // If a provider is connected, play via provider; otherwise, no playback
+            if musicServiceManager.hasAnyConnection {
+                Task { await playFromMusicPlatform(song) }
+            } else {
+                self.error = "No preview available for this track."
+            }
+            return
+        }
+        
+        // Play preview audio
+        guard let url = URL(string: previewUrl) else { return }
+        
+        // Create player item with error handling
+        let playerItem = AVPlayerItem(url: url)
+        
+        // Add error observation to the player item
+        playerItem.publisher(for: \.error)
+            .sink { [weak self] error in
+                if let error = error {
+                    print("Player item error: \(error)")
+                    DispatchQueue.main.async {
+                        self?.isPlaying = false
+                        self?.currentPlayingSong = nil
+                        // Stop timer when there's an error
+                        self?.stopPreviewTimer()
+                    }
+                }
+            }
+            .store(in: &cancellables)
+        
+        // Create new audio player
+        audioPlayer = AVPlayer(playerItem: playerItem)
+        
+        // Ensure player is not nil before proceeding
+        guard let player = audioPlayer else {
+            print("Failed to create audio player")
+            self.isPlaying = false
+            self.currentPlayingSong = nil
+            return
+        }
+        
+        // Observe playback status
+        player.currentItem?.publisher(for: \.status)
+            .sink { [weak self] status in
+                DispatchQueue.main.async {
+                    switch status {
+                    case .readyToPlay:
+                        self?.audioPlayer?.play()
+                        self?.isPlaying = true
+                        self?.currentPlayingSong = song
+                        // Mark as seen when playback is ready
+                        Task { await self?.seenSongsService.markSongAsSeen(songId: song.id, context: "reels") }
+                        // Start the timer only when playback is actually ready
+                        self?.startPreviewTimer()
+                    case .failed:
+                        print("Audio playback failed for song: \(song.title)")
+                        self?.isPlaying = false
+                        self?.currentPlayingSong = nil
+                        // Clean up failed player
+                        self?.cleanup()
+                    case .unknown:
+                        break
+                    @unknown default:
+                        break
+                    }
+                }
+            }
+            .store(in: &cancellables)
+        
+        // Observe when song finishes
+        NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)
+            .sink { [weak self] _ in
+                DispatchQueue.main.async {
+                    self?.isPlaying = false
+                    self?.currentPlayingSong = nil
+                    // Stop timer when song finishes naturally
+                    self?.stopPreviewTimer()
+                }
+            }
+            .store(in: &cancellables)
+    }
+    
+    private func playFromMusicPlatform(_ song: Song) async {
+        do {
+            try await musicServiceManager.playSong(song)
+            currentPlayingSong = song
+            isPlaying = true
+            // Start the preview timer for platform playback
+            startPreviewTimer()
+        } catch {
+            print("Failed to play song from music platform: \(error)")
+            self.error = "Failed to play song"
+        }
+    }
+    
+    func pausePlayback() {
+        // Pause local preview player if active
+        audioPlayer?.pause()
+        isPlaying = false
+        // Stop the preview timer when pausing
+        stopPreviewTimer()
+        // Also pause any active platform playback
+        if currentPlayingSong != nil {
+            Task { [weak self] in
+                _ = try? await self?.musicServiceManager.pausePlayback()
+            }
+        }
+    }
+    
+    func resumePlayback() {
+        // Resume local preview player if available
+        if let player = audioPlayer {
+            player.play()
+            isPlaying = true
+            // Restart the preview timer when resuming
+            startPreviewTimer()
+            return
+        }
+        // Otherwise, resume via platform by attempting to play the current song again
+        if let song = currentPlayingSong {
+            Task { [weak self] in
+                do {
+                    try await self?.musicServiceManager.resumePlayback()
+                    await MainActor.run { 
+                        self?.isPlaying = true
+                        // Restart the preview timer when resuming platform playback
+                        self?.startPreviewTimer()
+                    }
+                } catch {
+                }
+            }
+        }
+    }
+    
+    private func stopPlayback() {
+        audioPlayer?.pause()
+        audioPlayer?.replaceCurrentItem(with: nil)
+        isPlaying = false
+        currentPlayingSong = nil
+        // Stop the preview timer when stopping playback
+        stopPreviewTimer()
+    }
+    
+    private func addToSpotifyLibrary(_ song: Song) async throws {
+        guard let spotifyId = song.spotifyId, !spotifyId.isEmpty else { return }
+        
+        try await musicServiceManager.spotifyService.addTrackToLibrary(trackId: spotifyId)
+    }
+    
+    private func addToAppleMusicLibrary(_ song: Song) async throws {
+        // Use robust resolver/adder that handles multiple strategies
+        try await musicServiceManager.appleMusicService.addSongToLibrary(song)
+    }
+    
+    private func startPreviewTimer() {
+        // Prevent multiple timers from running
+        stopPreviewTimer()
+        
+        // Reset progress
+        previewProgress = 0.0
+        previewTimeRemaining = 30
+        previewStartTime = Date()
+        
+        #if DEBUG
+        print("🎵 Preview timer started for song: \(currentPlayingSong?.title ?? "unknown")")
+        #endif
+        
+        // Create a timer that updates every 0.1 seconds for smooth progress
+        previewTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self = self,
+                  let startTime = self.previewStartTime,
+                  self.currentPlayingSong != nil else {
+                #if DEBUG
+                print("🎵 Preview timer stopped - guard conditions not met")
+                #endif
+                self?.stopPreviewTimer()
+                return
+            }
+            
+            let elapsed = Date().timeIntervalSince(startTime)
+            let remaining = max(0, 30 - elapsed)
+            
+            DispatchQueue.main.async {
+                self.previewProgress = min(1.0, elapsed / 30.0)
+                self.previewTimeRemaining = Int(ceil(remaining))
+                
+                // Stop when we reach 30 seconds
+                if elapsed >= 30.0 {
+                    #if DEBUG
+                    print("🎵 Preview timer completed - 30 seconds reached")
+                    #endif
+                    self.stopPlayback()
+                    self.stopPreviewTimer()
+                }
+                
+                // Safety timeout - prevent timer from running indefinitely
+                if elapsed > 35.0 {
+                    #if DEBUG
+                    print("🎵 Preview timer safety timeout triggered")
+                    #endif
+                    self.stopPreviewTimer()
+                }
+            }
+        }
+    }
+    
+    private func stopPreviewTimer() {
+        #if DEBUG
+        if previewTimer != nil {
+            print("🎵 Preview timer stopped")
+        }
+        #endif
+        
+        previewTimer?.invalidate()
+        previewTimer = nil
+        previewStartTime = nil
+        previewProgress = 0.0
+        previewTimeRemaining = 30
+    }
+}
+
+

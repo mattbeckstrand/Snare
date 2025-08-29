@@ -35,6 +35,7 @@ struct HomeView: View {
     @State private var showSongSelectionForReview = false
     @State private var showRefreshError = false
     @State private var tutorialPhaseObserver: HomeViewModel.TutorialPhase = .none
+    @State private var showMusicReels = false
 
 
     
@@ -536,6 +537,9 @@ struct HomeView: View {
             ReviewYourMusicView(viewModel: ProfileViewModel.shared)
                 .environmentObject(authViewModel)
         }
+        .fullScreenCover(isPresented: $showMusicReels) {
+            MusicReelsView()
+        }
         .onChange(of: showSongSelectionForReview) { isPresented in
             if !isPresented {
                 let phase = viewModel.tutorialPhase
@@ -594,6 +598,18 @@ struct HomeView: View {
                 }
 
                 Spacer()
+                
+                // Music Reels Button
+                Button(action: {
+                    showMusicReels = true
+                }) {
+                    Image(systemName: "music.note.list")
+                        .font(.title2)
+                        .foregroundColor(.primary)
+                        .padding(12)
+                        .background(Color(.systemGray6))
+                        .clipShape(Circle())
+                }
             }
             .padding(.horizontal, 20)
             .padding(.top, 0)

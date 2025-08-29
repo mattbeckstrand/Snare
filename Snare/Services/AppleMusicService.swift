@@ -615,6 +615,63 @@ final class AppleMusicService {
         }
     }
     
+    /// Robust add-to-library for an app `Song` using multiple strategies
+    /// - Parameter appSong: Our app's Song model
+    func addSongToLibrary(_ appSong: Song) async throws {
+        // Ensure authorization
+        if await authService.isAuthorized() == false {
+            let status = await MusicAuthorization.request()
+            guard status == .authorized else { throw AppleMusicError.notAuthorized }
+        }
+        
+        // Attempt to resolve a MusicKit.Song
+        var candidate: MusicKit.Song? = nil
+        
+        // 1) Try by Apple Music ID if available
+        if let appleMusicId = appSong.appleMusicId, !appleMusicId.isEmpty {
+            do {
+                let req = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.id, equalTo: MusicItemID(appleMusicId))
+                let res = try await req.response()
+                candidate = res.items.first
+            } catch {
+                // continue to other strategies
+            }
+        }
+        
+        // 2) Try by ISRC (some searches can match on ISRC)
+        if candidate == nil, let isrc = appSong.isrc, !isrc.isEmpty {
+            do {
+                var search = MusicCatalogSearchRequest(term: isrc, types: [MusicKit.Song.self])
+                search.limit = 1
+                let response = try await search.response()
+                candidate = response.songs.first
+            } catch {
+            }
+        }
+        
+        // 3) Fallback to title + artist search
+        if candidate == nil {
+            do {
+                var search = MusicCatalogSearchRequest(term: "\(appSong.title) \(appSong.artist)", types: [MusicKit.Song.self])
+                search.limit = 1
+                let response = try await search.response()
+                candidate = response.songs.first
+            } catch {
+            }
+        }
+        
+        guard let musicKitSong = candidate else {
+            throw AppleMusicError.apiError("Unable to resolve song in Apple Music catalog")
+        }
+        
+        // Try to add to the user's library
+        do {
+            try await MusicLibrary.shared.add(musicKitSong)
+        } catch {
+            throw AppleMusicError.apiError(error.localizedDescription)
+        }
+    }
+    
     /// Creates a new playlist in the user's library and adds tracks to it.
     /// - Parameters:
     ///   - name: The name for the new playlist.
@@ -1196,6 +1253,48 @@ final class AppleMusicService {
         }
     }
 
+    // MARK: - Library Management
+    
+    /// Add a track to the user's Apple Music library
+    func addTrackToLibrary(trackId: String) async throws {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        
+        do {
+            let musicId = MusicItemID(trackId)
+            let request = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.id, equalTo: musicId)
+            let response = try await request.response()
+            
+            guard let song = response.items.first else {
+                throw AppleMusicError.apiError("Track not found")
+            }
+            
+            // Add to user's library
+            try await MusicLibrary.shared.add(song)
+        } catch {
+            throw AppleMusicError.apiError("Failed to add track to library: \(error.localizedDescription)")
+        }
+    }
+
+    /// Add a track to library by searching the Apple Music catalog using title + artist
+    func addToLibraryByTitleArtist(title: String, artist: String) async throws {
+        guard await authService.isAuthorized() else {
+            throw AppleMusicError.notAuthorized
+        }
+        do {
+            var searchRequest = MusicCatalogSearchRequest(term: "\(title) \(artist)", types: [MusicKit.Song.self])
+            searchRequest.limit = 1
+            let response = try await searchRequest.response()
+            guard let song = response.songs.first else {
+                throw AppleMusicError.apiError("No matching Apple Music track found")
+            }
+            try await MusicLibrary.shared.add(song)
+        } catch {
+            throw AppleMusicError.apiError("Failed to add track to library: \(error.localizedDescription)")
+        }
+    }
+    
     func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
         
         do {
