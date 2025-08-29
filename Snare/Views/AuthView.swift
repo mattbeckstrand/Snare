@@ -2,6 +2,7 @@ import SwiftUI
 
 struct AuthView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isSignUp = false
     @State private var email = ""
     @State private var password = ""
@@ -40,7 +41,7 @@ struct AuthView: View {
     
     var loginSignupView: some View {
         ZStack {
-            Color(.systemBackground).ignoresSafeArea()
+            MonochromeBackground()
                 .onTapGesture { hideKeyboard() }
 
             ScrollView {
@@ -67,14 +68,11 @@ struct AuthView: View {
 
     private var header: some View {
         VStack {
-            Image("logo_bw")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 120, height: 120)
+            BrandLogoView(size: 120)
             
             Text("Snare")
                 .appTextStyle(.display)
-                .foregroundColor(.primary)
+                .foregroundColor(colorScheme == .light ? .black : .white)
                 .tracking(1.5)
         }
         .padding(.top, 60)
@@ -206,10 +204,14 @@ struct AuthView: View {
         Button(action: performAuth) {
             Text(isSignUp ? "Create Account" : "Log In")
                 .fontWeight(.semibold)
-                .foregroundColor(.white)
+                .foregroundColor(colorScheme == .light ? .white : .black)
                 .frame(maxWidth: .infinity)
                 .padding()
-                .background(disableActionButton ? Color.gray : Color.accentColor)
+                .background(
+                    disableActionButton
+                    ? Color.gray
+                    : (colorScheme == .light ? Color.black : Color.white)
+                )
                 .cornerRadius(12)
         }
         .disabled(disableActionButton)

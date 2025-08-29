@@ -3,6 +3,7 @@ import PhotosUI
 
 struct ProfileCreationView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
+    @Environment(\.colorScheme) private var colorScheme
     @State private var firstName: String = ""
     @State private var lastName: String = ""
     @State private var username: String = ""
@@ -22,7 +23,9 @@ struct ProfileCreationView: View {
 
     var body: some View {
         NavigationView {
-            ScrollView {
+            ZStack {
+                MonochromeBackground()
+                ScrollView {
                 VStack(spacing: 28) {
                     Text("Create your profile")
                         .font(.title2)
@@ -145,9 +148,9 @@ struct ProfileCreationView: View {
                         .padding(.vertical, 16)
                         .background(
                             RoundedRectangle(cornerRadius: 12)
-                                .fill(isFormValid ? Color.accentColor : Color.gray)
+                                .fill(isFormValid ? (colorScheme == .light ? Color.black : Color.white) : Color.gray)
                         )
-                        .foregroundColor(.white)
+                        .foregroundColor(colorScheme == .light ? .white : .black)
                     }
                     .disabled(!isFormValid || isSaving)
                     .animation(.easeInOut(duration: 0.2), value: isFormValid)
@@ -155,6 +158,7 @@ struct ProfileCreationView: View {
                     Spacer(minLength: 40)
                 }
                 .padding(.horizontal, 24)
+                }
             }
             .navigationBarHidden(true)
         }

@@ -16,6 +16,7 @@ struct MusicPlatformConnectView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isConnecting = false
     @State private var errorMessage: String?
+    @Environment(\.colorScheme) private var colorScheme
     
     // Spotify-specific state
     @State private var spotifyAuthURL: URL? = nil
@@ -23,7 +24,7 @@ struct MusicPlatformConnectView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemGroupedBackground).ignoresSafeArea()
+            MonochromeBackground()
             
             VStack {
                 Spacer()
@@ -70,10 +71,7 @@ struct MusicPlatformConnectView: View {
     
     private var content: some View {
         VStack(spacing: 20) {
-            Image(systemName: "music.note.list")
-                .font(.system(size: 80))
-                .foregroundColor(.accentColor)
-                .symbolRenderingMode(.hierarchical)
+            BrandLogoView(size: 96)
             
             Text("Connect a Music Platform")
                 .font(.largeTitle)
@@ -82,7 +80,7 @@ struct MusicPlatformConnectView: View {
             
             Text("Connect your Apple Music account to import your listening history and get personalized recommendations.")
                 .font(.body)
-                .foregroundColor(.secondary)
+                .foregroundColor(colorScheme == .light ? Color.black.opacity(0.7) : Color.white.opacity(0.7))
                 .multilineTextAlignment(.center)
         }
     }
@@ -97,18 +95,18 @@ struct MusicPlatformConnectView: View {
             }) {
                 HStack {
                     if isConnecting {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(colorScheme == .light ? .white : .black)
                     } else {
                         Image(systemName: "applelogo")
-                            .foregroundColor(.white)
+                            .foregroundColor(colorScheme == .light ? .white : .black)
                         Text("Connect Apple Music")
                             .fontWeight(.bold)
-                            .foregroundColor(.white)
+                            .foregroundColor(colorScheme == .light ? .white : .black)
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .padding()
-                .background(Color.accentColor)
+                .background(colorScheme == .light ? Color.black : Color.white)
                 .cornerRadius(16)
             }
             .disabled(isConnecting)

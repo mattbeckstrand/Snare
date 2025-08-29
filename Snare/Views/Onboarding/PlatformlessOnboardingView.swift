@@ -3,29 +3,25 @@ import SwiftUI
 struct PlatformlessOnboardingView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var platformAuthViewModel: MusicPlatformAuthViewModel
+    @Environment(\.colorScheme) private var colorScheme
     @State private var selectedPlatform: String? = nil
     
     var body: some View {
         ZStack {
-            Color(.systemGroupedBackground)
-                .ignoresSafeArea()
+            MonochromeBackground()
             
             VStack(spacing: 30) {
-                Image(systemName: "music.note.house")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 60, height: 60)
-                    .foregroundColor(.accentColor)
+                BrandLogoView(size: 80)
                 
                 VStack(spacing: 16) {
                     Text("Other Integrations Coming Soon")
                         .font(.system(size: 28, weight: .bold, design: .rounded))
-                        .foregroundColor(.primary)
+                        .foregroundColor(colorScheme == .light ? .black : .white)
                         .multilineTextAlignment(.center)
                     
                     Text("Create your profile now to review music and explore the app. For the best experience, consider connecting with Apple Music.")
                         .appTextStyle(.body)
-                        .foregroundColor(.secondary)
+                        .foregroundColor(colorScheme == .light ? Color.black.opacity(0.7) : Color.white.opacity(0.7))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
@@ -74,10 +70,10 @@ struct PlatformlessOnboardingView: View {
                 }) {
                     Text("Create Profile")
                         .font(.headline)
-                        .foregroundColor(.white)
+                        .foregroundColor(colorScheme == .light ? .white : .black)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.accentColor)
+                        .background(colorScheme == .light ? Color.black : Color.white)
                         .cornerRadius(10)
                 }
                 .padding(.horizontal, 30)
@@ -120,10 +116,14 @@ struct PlatformlessOnboardingView: View {
                 }
             }
             .padding()
-            .foregroundColor(.primary)
+            .foregroundColor(colorScheme == .light ? .black : .white)
             .background(
                 RoundedRectangle(cornerRadius: 10)
-                    .fill(selectedPlatform == platformKey ? Color.accentColor.opacity(0.2) : Color(.secondarySystemGroupedBackground))
+                    .fill(
+                        selectedPlatform == platformKey
+                        ? (colorScheme == .light ? Color.black.opacity(0.08) : Color.white.opacity(0.12))
+                        : (colorScheme == .light ? Color.black.opacity(0.04) : Color.white.opacity(0.06))
+                    )
             )
         }
     }

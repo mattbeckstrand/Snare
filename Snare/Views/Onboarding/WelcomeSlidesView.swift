@@ -5,6 +5,7 @@ struct WelcomeSlidesView: View {
     let onComplete: () -> Void
     @State private var currentSlide = 0
     @State private var showCommunityGuidelines = false
+    @Environment(\.colorScheme) private var colorScheme
 
     // Intro animation state (slide 0)
     @State private var showLogo = true
@@ -42,14 +43,14 @@ struct WelcomeSlidesView: View {
 
     var body: some View {
         ZStack {
-            Color(.systemBackground).ignoresSafeArea()
+            MonochromeBackground()
 
             VStack {
                 // Skip button
                 HStack {
                     Spacer()
                     Button("Skip") { onComplete() }
-                        .foregroundColor(.secondary)
+                        .foregroundColor(.white.opacity(0.7))
                         .padding()
                 }
                 Spacer()
@@ -68,7 +69,7 @@ struct WelcomeSlidesView: View {
                 HStack(spacing: 8) {
                     ForEach(0..<slides.count, id: \.self) { i in
                         Circle()
-                            .fill(i == currentSlide ? Color.accentColor : Color.secondary.opacity(0.3))
+                            .fill(i == currentSlide ? Color.white : Color.white.opacity(0.35))
                             .frame(width: 8, height: 8)
                     }
                 }
@@ -78,10 +79,10 @@ struct WelcomeSlidesView: View {
                 Button(action: nextTapped) {
                     Text(currentSlide == slides.count - 1 ? "Get Started" : "Next")
                         .fontWeight(.bold)
-                        .foregroundColor(.white)
+                        .foregroundColor(colorScheme == .light ? .white : .black)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(Color.accentColor)
+                        .background(colorScheme == .light ? Color.black : Color.white)
                         .cornerRadius(16)
                 }
                 .padding(.horizontal, 30)
@@ -161,8 +162,8 @@ struct WelcomeSlidesView: View {
         VStack(spacing: 24) {
             Image(systemName: slide.icon)
                 .font(.system(size: 80))
-                .foregroundColor(.accentColor)
-                .symbolRenderingMode(.hierarchical)
+                .foregroundColor(colorScheme == .light ? .black : .white)
+                .symbolRenderingMode(.monochrome)
             VStack(spacing: 12) {
                 Text(slide.title)
                     .font(.largeTitle)
@@ -171,11 +172,11 @@ struct WelcomeSlidesView: View {
                 Text(slide.subtitle)
                     .font(.title2)
                     .fontWeight(.medium)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(colorScheme == .light ? .black.opacity(0.7) : .white.opacity(0.7))
                     .multilineTextAlignment(.center)
                 Text(slide.description)
                     .font(.body)
-                    .foregroundColor(.secondary)
+                    .foregroundColor(colorScheme == .light ? .black.opacity(0.7) : .white.opacity(0.7))
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 20)
             }

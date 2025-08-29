@@ -32,23 +32,19 @@ struct RootView: View {
                 .padding()
             } else if authViewModel.isLoadingOnboarding && authViewModel.authState != .onboardingPlatformless {
                 // PHASE 1 OPTIMIZATION: Show logo during startup instead of progress bar
-                VStack(spacing: 30) {
-                    // Logo
-                    Image("logo_bw")
-                        .resizable()
-                        .aspectRatio(contentMode: .fit)
-                        .frame(width: 120, height: 120)
-                        .scaleEffect(startupManager.startupProgress > 0.5 ? 1.1 : 1.0)
-                        .animation(.easeInOut(duration: 0.3), value: startupManager.startupProgress)
-                    
-                    // App name only
-                    Text("Snare")
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.primary)
+                ZStack {
+                    MonochromeBackground()
+                    VStack(spacing: 24) {
+                        BrandLogoView(size: 120)
+                            .scaleEffect(startupManager.startupProgress > 0.5 ? 1.06 : 1.0)
+                            .animation(.easeInOut(duration: 0.3), value: startupManager.startupProgress)
+                        Text("Snare")
+                            .font(.title2)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.white)
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(.systemBackground))
             } else {
                 // If we're in the middle of a password-reset flow, keep the underlying view static to avoid flicker.
                 if deepLinkService.shouldShowPasswordReset {
