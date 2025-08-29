@@ -34,15 +34,10 @@ struct RootView: View {
                 // PHASE 1 OPTIMIZATION: Show logo during startup instead of progress bar
                 ZStack {
                     MonochromeBackground()
-                    VStack(spacing: 24) {
-                        BrandLogoView(size: 120)
-                            .scaleEffect(startupManager.startupProgress > 0.5 ? 1.06 : 1.0)
-                            .animation(.easeInOut(duration: 0.3), value: startupManager.startupProgress)
-                        Text("Snare")
-                            .font(.title2)
-                            .fontWeight(.semibold)
-                            .foregroundColor(.white)
-                    }
+                    BrandLogoView(size: 120)
+                        .scaleEffect(startupManager.startupProgress > 0.5 ? 1.06 : 1.0)
+                        .animation(.easeInOut(duration: 0.3), value: startupManager.startupProgress)
+                        .offset(y: -24)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
