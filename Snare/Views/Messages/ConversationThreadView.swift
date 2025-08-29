@@ -1,0 +1,224 @@
+import SwiftUI
+
+struct ConversationThreadView: View {
+    @StateObject var viewModel: ConversationThreadViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(viewModel.messages) { msg in
+                            MessageBubble(message: msg)
+                                .id(msg.id)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.top, 12)
+                }
+                .onChange(of: viewModel.messages.count) { _ in
+                    if let last = viewModel.messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                }
+            }
+
+            composer
+        }
+        .navigationTitle("Conversation")
+        .onAppear { viewModel.load(); viewModel.startRealtime() }
+        .onDisappear { viewModel.stopRealtime() }
+        .background(
+            LinearGradient(
+                colors: [
+                    Color(UIColor.systemBackground),
+                    Color(UIColor.secondarySystemBackground)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+        )
+    }
+
+    private var composer: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("Message", text: $viewModel.draft, axis: .vertical)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1...5)
+            Button(action: viewModel.send) {
+                Image(systemName: "paperplane.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                    .padding(10)
+                    .background(Circle().fill(Color.accentColor.opacity(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.3 : 1.0)))
+                    .foregroundColor(.white)
+            }
+            .disabled(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 12)
+        .background(.ultraThinMaterial)
+        .overlay(
+            Rectangle()
+                .fill(Color.primary.opacity(0.06))
+                .frame(height: 0.5)
+                .frame(maxHeight: .infinity, alignment: .top), alignment: .top
+        )
+    }
+}
+
+private struct MessageBubble: View {
+    let message: DirectMessage
+    var isMine: Bool {
+        guard let myId = AuthService.shared.session?.user.id.uuidString else { return false }
+        return myId.lowercased() == message.senderId.lowercased()
+    }
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            if isMine {
+                Spacer(minLength: 48)
+                bubble
+            } else {
+                AvatarDot()
+                bubble
+                Spacer(minLength: 48)
+            }
+        }
+    }
+
+    @ViewBuilder private var bubble: some View {
+        VStack(alignment: isMine ? .trailing : .leading, spacing: 6) {
+            // Attachment (song) if present
+            if message.messageType == "song", let song = message.attachment?.song?.toSong() {
+                SongRow(song: song, timestamp: nil, source: nil)
+                    .padding(.bottom, 2)
+            }
+            // Attachment (review) if present
+            if message.messageType == "review", let review = message.attachment?.review {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .center, spacing: 12) {
+                        let albumName = review.album ?? review.title ?? ""
+                        let artistName = review.artist ?? ""
+                        if !albumName.isEmpty || !artistName.isEmpty {
+                            AlbumArtworkView(albumName: albumName, artistName: artistName, artworkUrl: review.artworkUrl)
+                                .frame(width: 50, height: 50)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        } else {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.gray.opacity(0.15))
+                                .frame(width: 50, height: 50)
+                                .overlay(Image(systemName: "music.note").foregroundColor(.secondary))
+                        }
+
+                        // Texts
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(review.title ?? "Unknown")
+                                .font(.subheadline).fontWeight(.semibold)
+                                .lineLimit(1)
+                            if let artist = review.artist, !artist.isEmpty {
+                                Text(artist).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                            }
+                            if let rating = review.rating, rating > 0 {
+                                HStack(spacing: 2) {
+                                    ForEach(0..<5, id: \.self) { idx in
+                                        let val = Double(idx) + 1
+                                        Image(systemName: rating >= val ? "star.fill" : (rating >= val - 0.5 ? "star.leadinghalf.filled" : "star"))
+                                            .font(.system(size: 10))
+                                            .foregroundColor(.yellow)
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    if let snippet = review.snippet, !snippet.isEmpty {
+                        Text(snippet)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                            .lineLimit(3)
+                    }
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.gray.opacity(0.12))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
+                )
+                .padding(.bottom, 2)
+            }
+            // Message text
+            if !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(message.content)
+                    .padding(12)
+                    .background(
+                        ZStack {
+                            if isMine {
+                                LinearGradient(colors: [Color.accentColor.opacity(0.95), Color.accentColor.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            } else {
+                                Color.gray.opacity(0.15)
+                            }
+                        }
+                    )
+                    .foregroundColor(isMine ? .white : .primary)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.primary.opacity(isMine ? 0.0 : 0.06), lineWidth: isMine ? 0 : 0.5)
+                    )
+                    .shadow(color: isMine ? Color.accentColor.opacity(0.25) : Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
+            }
+            Text(Self.timestampFormatter.string(from: message.timestamp))
+                .font(.caption2)
+                .foregroundColor(.secondary)
+        }
+    }
+
+    private static let timestampFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.timeStyle = .short
+        f.dateStyle = .none
+        return f
+    }()
+}
+
+private struct AvatarDot: View {
+    var body: some View {
+        Circle()
+            .fill(Color.gray.opacity(0.25))
+            .overlay { Image(systemName: "person.fill").font(.caption).foregroundColor(.secondary) }
+            .frame(width: 28, height: 28)
+    }
+}
+
+// Lightweight async artwork loader used as a fallback when attachment lacks artworkUrl
+private struct AsyncArtworkView: View {
+    let album: String
+    let artist: String
+    @State private var urlString: String = ""
+
+    var body: some View {
+        Group {
+            if let url = URL(string: urlString), !urlString.isEmpty {
+                AsyncImage(url: url) { image in
+                    image.resizable().aspectRatio(1, contentMode: .fill)
+                } placeholder: {
+                    Color.gray.opacity(0.2)
+                }
+            } else {
+                Color.gray.opacity(0.2)
+                    .task {
+                        let fetched = await AlbumArtworkService.shared.getArtworkUrl(album: album, artist: artist)
+                        if !fetched.isEmpty { urlString = fetched }
+                    }
+            }
+        }
+    }
+}
+
+#Preview {
+    ConversationThreadView(viewModel: ConversationThreadViewModel(conversationId: "demo"))
+}
+
+

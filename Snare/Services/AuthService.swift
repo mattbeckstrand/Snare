@@ -37,6 +37,20 @@ class AuthService {
         Task {
             await restoreSession()
         }
+
+        // Keep Realtime bound to the current session
+        Task { @MainActor in
+            for await change in SupabaseService.shared.client.auth.authStateChanges {
+                switch change.event {
+                case .initialSession, .signedIn, .tokenRefreshed:
+                    SupabaseService.shared.configureRealtimeAuthForCurrentSession()
+                case .signedOut, .userDeleted:
+                    SupabaseService.shared.configureRealtimeAuthForCurrentSession()
+                default:
+                    break
+                }
+            }
+        }
     }
 
     // MARK: - Authentication
@@ -52,6 +66,10 @@ class AuthService {
         
         do {
             let session = try await SupabaseService.shared.client.auth.signIn(email: email, password: password)
+            await MainActor.run {
+                self.session = session
+                print("[AuthService] signIn success user=\(session.user.id.uuidString.prefix(8)) token=\(session.accessToken.prefix(8))…")
+            }
             
             // Register device token after sign in
             await PushNotificationService.shared.registerDeviceTokenIfNeeded()
@@ -78,6 +96,11 @@ class AuthService {
                 throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: "User registration successful, but session is missing. Email confirmation might be required."])
             }
             
+            await MainActor.run {
+                self.session = session
+                print("[AuthService] signUp success user=\(session.user.id.uuidString.prefix(8)) token=\(session.accessToken.prefix(8))…")
+            }
+            
             // Register device token after sign up
             await PushNotificationService.shared.registerDeviceTokenIfNeeded()
             
@@ -93,6 +116,7 @@ class AuthService {
         }
         
         try await client.auth.signOut()
+        print("[AuthService] signOut")
         self.session = nil
         
         // Clear all user-specific caches on logout
@@ -181,6 +205,10 @@ class AuthService {
     func refreshSession() async throws -> Session {
         do {
             let session = try await SupabaseService.shared.client.auth.refreshSession()
+            await MainActor.run {
+                self.session = session
+                print("[AuthService] refreshSession token=\(session.accessToken.prefix(8))…")
+            }
             
             // Register device token after session refresh
             await PushNotificationService.shared.registerDeviceTokenIfNeeded()

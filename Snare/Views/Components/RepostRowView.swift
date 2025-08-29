@@ -138,13 +138,18 @@ struct RepostRowView: View {
                 switch repost.contentType {
                 case .review:
                     if let content = repost.content {
-                        VisualReviewShareSheet(
+                        NativeShareSheet(
                             favorite: content,
                             profile: content.user,
                             onDismiss: {
                                 showShareSheet = false
+                            },
+                            onShareToDMs: { recipient in
+                                // Handle DM sharing for reposts if needed
                             }
                         )
+                        .presentationDetents([.fraction(0.35), .medium, .large])
+                        .presentationDragIndicator(.hidden)
                     }
                 case .discovery:
                     if let discovery = repost.discovery {

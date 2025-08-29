@@ -49,6 +49,13 @@ class HomeViewCacheManager: ObservableObject {
     // Track current Following fetch task to allow cancellation during manual prune
     private var followingFetchTask: Task<Void, Never>? = nil
     
+    // Persisted state keys
+    private let lastKnownUserIdKey = "last_known_user_id"
+    private var lastKnownUserId: String? {
+        get { UserDefaults.standard.string(forKey: lastKnownUserIdKey) }
+        set { UserDefaults.standard.set(newValue, forKey: lastKnownUserIdKey) }
+    }
+    
     private init() {
         // Load cached data immediately
         loadCachedData()
@@ -83,6 +90,9 @@ class HomeViewCacheManager: ObservableObject {
                 }
                 
                 if authReady {
+                    // Remember the current user as last-known for future pre-auth cache restores
+                    let uid: String? = await MainActor.run { self.authService.session?.user.id.uuidString }
+                    if let uid = uid { await MainActor.run { self.lastKnownUserId = uid } }
                     // Perform initial refresh when auth becomes available
                     await self.loadAndSortFollowingUsers(forceRefresh: true)
                     hasInitialRefresh = true
@@ -1051,51 +1061,62 @@ class HomeViewCacheManager: ObservableObject {
     }
     
     private func loadCachedData() {
-        // Ensure we have a user id; otherwise skip initial cache load to avoid leaking previous user data
-        guard let _ = authService.session?.user.id else {
-            return
-        }
+        // Determine a user id to use for per-user caches: prefer current session, else last-known
+        let resolvedUserId: String? = authService.session?.user.id.uuidString ?? lastKnownUserId
+        
         // Wipe legacy global caches once (for users upgrading without reinstall)
         // Preserve caches at startup when enabled to allow instant first paint
         if !PerformanceFeatures.preserveHomeViewCachesOnStartup {
             cacheService.remove(for: "homeview_feed_cache")
-            cacheService.remove(for: key("homeview_following_users_cache"))
-            cacheService.remove(for: key("homeview_recently_played_cache"))
+            if let uid = resolvedUserId {
+                cacheService.remove(for: "homeview_following_users_cache_\(uid)")
+                cacheService.remove(for: "homeview_recently_played_cache_\(uid)")
+                cacheService.remove(for: "homeview_presented_following_users_snapshot_\(uid)")
+            }
         }
-        // Load cached feed
+        
+        // Load cached feed (uses old per-user key helper if session exists)
         if let cachedFeed: [FeedItem] = cacheService.load(type: [FeedItem].self, for: key("homeview_feed_cache")) {
             cachedFollowingActivity = cachedFeed
         }
         
-        // Load cached recently played
-        if let cachedSongs: [Song] = cacheService.load(type: [Song].self, for: key("homeview_recently_played_cache")) {
+        // Load cached recently played (per-user when available)
+        if let uid = resolvedUserId,
+           let cachedSongs: [Song] = cacheService.load(type: [Song].self, for: "homeview_recently_played_cache_\(uid)") {
             cachedRecentlyPlayed = cachedSongs
         }
         
-        // Load cached following users and ensure current user is first
-        if let cachedUsers: [Profile] = cacheService.load(type: [Profile].self, for: key("homeview_following_users_cache")) {
-            // Ensure current user is first when loading from cache
-            // Note: We can't use await here since this is called from init, so we'll do it in a Task
+        // Load cached following users (per-user when available) and ensure current user is first
+        if let uid = resolvedUserId,
+           let cachedUsers: [Profile] = cacheService.load(type: [Profile].self, for: "homeview_following_users_cache_\(uid)") {
             cachedFollowingUsers = cachedUsers
             #if DEBUG
             print("PERF Startup: loaded cached following users count=\(cachedUsers.count)")
             #endif
-            
             // Schedule a correction in the background
             Task {
                 let correctedUsers = await self.ensureCurrentUserFirst(cachedUsers)
-                
-                // Update cache if order was corrected
                 if correctedUsers != cachedUsers {
                     await MainActor.run {
                         self.cachedFollowingUsers = correctedUsers
                     }
-                    self.cacheService.save(object: correctedUsers, for: key("homeview_following_users_cache"))
-                    // Notify that following users have been updated
+                    self.cacheService.save(object: correctedUsers, for: "homeview_following_users_cache_\(uid)")
                     NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
                 }
             }
-            
+        }
+        
+        // Load the last-presented snapshot immediately for instant first paint (pre-auth allowed)
+        if let uid = resolvedUserId,
+           let presentedSnapshot: [Profile] = cacheService.load(type: [Profile].self, for: "homeview_presented_following_users_snapshot_\(uid)") {
+            presentedFollowingUsers = presentedSnapshot
+            isCarouselOrderFrozen = true
+            #if DEBUG
+            print("PERF Startup: restored presented avatar snapshot count=\(presentedSnapshot.count) (frozen)")
+            #endif
+            if PerformanceFeatures.enableAvatarPrefetch {
+                AvatarPrefetcher.shared.prefetchFirst(users: presentedSnapshot, count: 8)
+            }
         }
     }
     
@@ -1858,6 +1879,12 @@ extension HomeViewCacheManager {
         isCarouselOrderFrozen = true
         // Take a snapshot of the current cached order
         presentedFollowingUsers = cachedFollowingUsers
+        // Persist the presented snapshot for instant restore on next launch
+        if let uid = authService.session?.user.id.uuidString ?? lastKnownUserId {
+            cacheService.save(object: presentedFollowingUsers, for: "homeview_presented_following_users_snapshot_\(uid)")
+            // Remember last-known user id for pre-auth restores
+            lastKnownUserId = uid
+        }
         #if DEBUG
         debugLogCurrentOrders(reason: "freezeCarouselOrder")
         #endif
@@ -1866,6 +1893,10 @@ extension HomeViewCacheManager {
     func unfreezeCarouselOrder() {
         isCarouselOrderFrozen = false
         presentedFollowingUsers = cachedFollowingUsers
+        // Update persisted snapshot to reflect the latest presented order
+        if let uid = authService.session?.user.id.uuidString ?? lastKnownUserId, !presentedFollowingUsers.isEmpty {
+            cacheService.save(object: presentedFollowingUsers, for: "homeview_presented_following_users_snapshot_\(uid)")
+        }
         #if DEBUG
         debugLogCurrentOrders(reason: "unfreezeCarouselOrder")
         #endif
@@ -1873,6 +1904,13 @@ extension HomeViewCacheManager {
     /// Keep presented users in sync with cached data while preserving order if frozen.
     func syncPresentedUsersFromCached() {
         if isCarouselOrderFrozen {
+            // If cache is temporarily empty during a refresh, keep the current snapshot
+            guard !cachedFollowingUsers.isEmpty else {
+                #if DEBUG
+                debugLogCurrentOrders(reason: "syncPresentedUsersFromCached(frozen-keep-snapshot)")
+                #endif
+                return
+            }
             // Keep the same order of IDs that were already presented, but update their structs from cache.
             let cacheById = Dictionary(uniqueKeysWithValues: cachedFollowingUsers.map { ($0.id.lowercased(), $0) })
             var updated: [Profile] = []
@@ -1887,6 +1925,12 @@ extension HomeViewCacheManager {
             presentedFollowingUsers = updated
         } else {
             presentedFollowingUsers = cachedFollowingUsers
+        }
+        // Persist the presented snapshot so first paint on next launch is instant
+        if let uid = authService.session?.user.id.uuidString ?? lastKnownUserId, !presentedFollowingUsers.isEmpty {
+            cacheService.save(object: presentedFollowingUsers, for: "homeview_presented_following_users_snapshot_\(uid)")
+            // Update last-known user id when possible
+            lastKnownUserId = uid
         }
         #if DEBUG
         debugLogCurrentOrders(reason: isCarouselOrderFrozen ? "syncPresentedUsersFromCached(frozen)" : "syncPresentedUsersFromCached(live)")

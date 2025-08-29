@@ -22,6 +22,7 @@ struct ContentView: View {
     @State private var showActivityFeed = false
     @State private var showMessages = false
     @State private var showNotifications = false
+    @State private var messagesUnreadCount = 0
     
     // Data for navigation
     @State private var selectedReview: UserFavorite?
@@ -124,6 +125,16 @@ struct ContentView: View {
                 // Handle notification count changes
             }
             .tag(3)
+
+            // Messages tab
+            LazyTabContent(isSelected: selectedTab == 4) {
+                MessagesView()
+            }
+            .tabItem { 
+                Label("Messages", systemImage: "bubble.left.and.bubble.right")
+            }
+            .badge(messagesUnreadCount > 0 ? messagesUnreadCount : 0)
+            .tag(4)
         }
         // Inject a UIKit accessor to detect tab reselection events without intercepting touches
         .background(
@@ -297,7 +308,7 @@ struct ContentView: View {
         } else {
             // PHASE 1 OPTIMIZATION: Restore last selected tab or default to Home
             let savedTab = UserDefaults.standard.integer(forKey: "lastSelectedTab")
-            if savedTab >= 0 && savedTab <= 3 {
+            if savedTab >= 0 && savedTab <= 4 {
                 selectedTab = savedTab
             } else {
                 // Default to Home tab for fresh installs or invalid saved tab
@@ -354,6 +365,8 @@ struct ContentView: View {
             case 3: // Profile tab
                 // Preload user favorites for profile
                 await SharedDataManager.shared.getCurrentUserFavorites()
+            case 4: // Messages tab
+                await refreshMessagesUnreadBadge()
             default:
                 break
             }
@@ -669,6 +682,15 @@ struct ContentView: View {
     
     private func showDiscoveryLoadErrorAlertState() {
         showDiscoveryLoadErrorAlert = true
+    }
+
+    private func refreshMessagesUnreadBadge() async {
+        do {
+            let count = try await SupabaseService.shared.fetchTotalUnreadMessages()
+            await MainActor.run { messagesUnreadCount = count }
+        } catch {
+            await MainActor.run { messagesUnreadCount = 0 }
+        }
     }
 }
 

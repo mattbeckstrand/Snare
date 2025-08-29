@@ -256,7 +256,7 @@ struct ShareableReviewCard: View {
                             .foregroundColor(.white.opacity(0.95))
                     }
                     
-                    Text("Check out my review on snare")
+                    Text(shareAttributionText())
                         .font(.system(size: max(14, cardSize.width * 0.032), weight: .medium))
                         .foregroundColor(.white.opacity(0.8))
                         .tracking(0.3)
@@ -352,6 +352,23 @@ struct ShareableReviewCard: View {
         } else {
             return String(format: "%.1f", rounded)
         }
+    }
+    
+    private func shareAttributionText() -> String {
+        let currentUserId = AuthService.shared.session?.user.id.uuidString.lowercased()
+        let authorId = profile?.id.lowercased()
+        let isMine = (currentUserId != nil && authorId != nil && currentUserId == authorId)
+        if isMine {
+            return "Check out my review on snare"
+        }
+        let name = profile?.display_name ?? profile?.username ?? "their"
+        let possessive: String
+        if name.lowercased().hasSuffix("s") {
+            possessive = "\(name)’" // e.g., James’
+        } else {
+            possessive = "\(name)’s"
+        }
+        return "Check out \(possessive) review on snare"
     }
 }
 

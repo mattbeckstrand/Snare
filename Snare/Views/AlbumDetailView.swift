@@ -211,13 +211,18 @@ struct AlbumDetailView: View {
                 user: nil,
                 song: nil
             )
-            VisualReviewShareSheet(
+            NativeShareSheet(
                 favorite: albumFavorite,
                 profile: nil,
                 onDismiss: {
                     showShareSheet = false
+                },
+                onShareToDMs: { recipient in
+                    // Handle DM sharing for album details if needed
                 }
             )
+            .presentationDetents([.fraction(0.35), .medium, .large])
+            .presentationDragIndicator(.hidden)
         }
         .sheet(isPresented: $showDiscoverySheet) {
             ShareDiscoverySheet(album: album) {

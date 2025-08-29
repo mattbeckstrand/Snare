@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 
 struct RecentPlaysSheet: View {
     @StateObject private var viewModel: UserProfileViewModel
@@ -18,6 +19,15 @@ struct RecentPlaysSheet: View {
     @State private var initialSyncAttemptComplete = false
     @State private var skeletonMinDisplayEnd = Date()
     @State private var backgroundRefreshDebounceTask: Task<Void, Never>? = nil
+    @State private var cancellables: Set<AnyCancellable> = []
+
+    // Navigation to DM thread after sending
+    @State private var navigateToConversationId: String? = nil
+    @State private var isNavigatingToThread: Bool = false
+    @State private var showDMComposer: Bool = false
+    @State private var pendingDMRecipient: Profile? = nil
+    @State private var pendingDMSong: Song? = nil
+    @State private var showSentToast: Bool = false
 
     @State private var showDebugInfo = false
     @State private var debugInfoText = ""
@@ -42,6 +52,48 @@ struct RecentPlaysSheet: View {
             }
             .background(Color(.systemBackground))
             .navigationBarHidden(true)
+        }
+        // Hidden navigation link to open the conversation thread after send
+        .background(
+            Group {
+                if let convoId = navigateToConversationId {
+                    NavigationLink(
+                        destination: ConversationThreadView(viewModel: ConversationThreadViewModel(conversationId: convoId)),
+                        isActive: $isNavigatingToThread
+                    ) { EmptyView() }
+                    .hidden()
+                }
+            }
+        )
+        .sheet(isPresented: $showDMComposer) {
+            if let recipient = pendingDMRecipient, let song = pendingDMSong {
+                DMComposerSheet(recipient: recipient, song: song) { _ in
+                    // Stay on this sheet's parent and show a brief confirmation toast
+                    showSentToast = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                        showSentToast = false
+                    }
+                }
+            }
+        }
+        .overlay(alignment: .bottom) {
+            if showSentToast {
+                HStack(spacing: 8) {
+                    Image(systemName: "paperplane.fill")
+                        .foregroundColor(.white)
+                    Text("Sent")
+                        .foregroundColor(.white)
+                        .font(.system(size: 14, weight: .semibold))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(Color.black.opacity(0.75))
+                )
+                .padding(.bottom, 24)
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
         }
         .task {
             await MainActor.run { skeletonMinDisplayEnd = Date().addingTimeInterval(0.4) }
@@ -398,19 +450,28 @@ struct RecentPlaysSheet: View {
             
             Spacer()
             
-            // Subtle, modern "View Profile" button
-            Button(action: {
-                showUserProfile = true
-            }) {
-                Text("View Profile")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundColor(.primary)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color(.systemGray5))
-                    .clipShape(Capsule())
+            VStack(alignment: .trailing, spacing: 4) {
+                // Subtle, modern "View Profile" button
+                Button(action: { showUserProfile = true }) {
+                    Text("View Profile")
+                        .font(.system(size: 12, weight: .semibold, design: .rounded))
+                        .foregroundColor(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(Color(.systemGray5))
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(PlainButtonStyle())
+
+                // Last updated time below the button, single line
+                if let last = viewModel.listeningHistory.map({ $0.timestamp }).max() {
+                    Text("Updated \(last.smartTimeAgoDisplay())")
+                        .font(.system(size: 12, weight: .regular, design: .rounded))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
             }
-            .buttonStyle(PlainButtonStyle())
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
@@ -476,21 +537,36 @@ struct RecentPlaysSheet: View {
                     LazyVStack(spacing: 6) {
                         ForEach(uniqueSongs) { entry in
                             if let song = entry.song {
-                                SongRow(
-                                    song: song, 
-                                    timestamp: entry.timestamp, 
-                                    source: nil,
-                                    onAlbumArtTapped: {
-                                        selectedSongForDetail = song
-                                    },
-                                    onRowTapped: {
-                                        selectedSongForDetail = song
-                                    },
-                                    onLongPress: {
-                                        selectedSong = song
-                                        showActionDialog = true
+                                ZStack(alignment: .topTrailing) {
+                                    SongRow(
+                                        song: song,
+                                        timestamp: nil,
+                                        source: nil,
+                                        onAlbumArtTapped: {
+                                            selectedSongForDetail = song
+                                        },
+                                        onRowTapped: {
+                                            selectedSongForDetail = song
+                                        },
+                                        onLongPress: {
+                                            selectedSong = song
+                                            showActionDialog = true
+                                        }
+                                    )
+                                    // Message-about-this button (only when viewing someone else's story)
+                                    if let currentUserId = authViewModel.user?.id, currentUserId != profile.id {
+                                        Button(action: { presentDMComposer(for: song) }) {
+                                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                                                .font(.system(size: 14, weight: .semibold))
+                                                .foregroundColor(.white)
+                                                .padding(8)
+                                                .background(Circle().fill(Color.accentColor))
+                                                .shadow(radius: 2)
+                                        }
+                                        .padding(10)
+                                        .accessibilityLabel("Message about this song")
                                     }
-                                )
+                                }
                                 .padding(.horizontal, 12)
                             }
                         }
@@ -511,6 +587,17 @@ struct RecentPlaysSheet: View {
             }
             .padding(.vertical, 10)
         }
+    }
+}
+
+// MARK: - DM helpers
+extension RecentPlaysSheet {
+    private func presentDMComposer(for song: Song) {
+        guard let myUserId = authViewModel.user?.id else { return }
+        guard myUserId != profile.id else { return }
+        pendingDMRecipient = profile
+        pendingDMSong = song
+        showDMComposer = true
     }
 }
 
