@@ -6,6 +6,7 @@ import UIKit
 struct MusicReelsView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel = MusicReelsViewModel()
+    @StateObject private var artworkLoader = ArtworkLoader()
     @State private var currentIndex = 0
     @State private var dragOffset: CGSize = .zero
     @State private var isDragging = false
@@ -56,6 +57,7 @@ struct MusicReelsView: View {
                 }
                 if let first = newRecs.first, viewModel.currentPlayingSong == nil && !viewModel.isPlaying {
                     viewModel.togglePlayback(for: first)
+                    Task { await artworkLoader.loadArtwork(for: first) }
                 }
             }
             .onDisappear {
@@ -95,7 +97,16 @@ struct MusicReelsView: View {
         
         if !viewModel.recommendations.isEmpty {
             let bgSong = viewModel.recommendations[currentIndex]
-            if !bgSong.albumArtUrl.isEmpty, let bgUrl = URL(string: bgSong.albumArtUrl) {
+            if let bgImage = artworkLoader.image {
+                Image(uiImage: bgImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipped()
+                    .blur(radius: 30)
+                    .opacity(0.35)
+                    .ignoresSafeArea()
+            } else if !bgSong.albumArtUrl.isEmpty, let bgUrl = URL(string: bgSong.albumArtUrl) {
                 AsyncImage(url: bgUrl) { image in
                     image
                         .resizable()
@@ -171,6 +182,10 @@ struct MusicReelsView: View {
         }
         .onChange(of: currentIndex) { _, newIndex in
             viewModel.onSongChanged(to: newIndex)
+            if !viewModel.recommendations.isEmpty {
+                let song = viewModel.recommendations[newIndex]
+                Task { await artworkLoader.loadArtwork(for: song) }
+            }
         }
     }
     
@@ -227,34 +242,32 @@ struct MusicReelsView: View {
     // MARK: - Album Artwork View
     @ViewBuilder
     private func albumArtworkView(for song: Song) -> some View {
-        if !song.albumArtUrl.isEmpty {
-            AsyncImage(url: URL(string: song.albumArtUrl)) { image in
-                image
+        Group {
+            if let img = artworkLoader.image {
+                Image(uiImage: img)
                     .resizable()
                     .aspectRatio(contentMode: .fill)
-                    .frame(width: 280, height: 280)
-                    .clipped()
-                    .cornerRadius(20)
-                    .shadow(color: .black.opacity(0.5), radius: 20, x: 0, y: 10)
-                    .scaleEffect(isDragging ? 1.05 : 1.0)
-                    .offset(y: isDragging ? dragOffset.height * 0.3 : 0)
-                    .transaction { t in t.disablesAnimations = true }
-                    .overlay(playIndicatorOverlay(for: song))
-                    .onTapGesture {
-                        handleAlbumArtTap(for: song)
-                    }
-            } placeholder: {
-                placeholderAlbumArt
-                    .onTapGesture {
-                        handleAlbumArtTap(for: song)
-                    }
-            }
-        } else {
-            placeholderAlbumArt
-                .onTapGesture {
-                    handleAlbumArtTap(for: song)
+            } else if !song.albumArtUrl.isEmpty, let url = URL(string: song.albumArtUrl) {
+                AsyncImage(url: url) { image in
+                    image
+                        .resizable()
+                        .aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    placeholderAlbumArt
                 }
+            } else {
+                placeholderAlbumArt
+            }
         }
+        .frame(width: 280, height: 280)
+        .clipped()
+        .cornerRadius(20)
+        .shadow(color: .black.opacity(0.5), radius: 20, x: 0, y: 10)
+        .scaleEffect(isDragging ? 1.05 : 1.0)
+        .offset(y: isDragging ? dragOffset.height * 0.3 : 0)
+        .transaction { t in t.disablesAnimations = true }
+        .overlay(playIndicatorOverlay(for: song))
+        .onTapGesture { handleAlbumArtTap(for: song) }
     }
     
     // MARK: - Play Indicator Overlay
