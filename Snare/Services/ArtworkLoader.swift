@@ -10,11 +10,14 @@ class ArtworkLoader: ObservableObject {
     private let loadingStateManager = LoadingStateManager.shared
     private static var itunesLookupTimestamps: [String: Date] = [:]
     private static let itunesLookupDebounce: TimeInterval = 1.0
+    private var currentToken: UUID?
 
     func loadArtwork(for song: Song) async {
         // Reset state
         image = nil // Clear previously shown image to avoid stale artwork
         isLoading = false
+        let token = UUID()
+        currentToken = token
         
         // print("[ArtworkLoader] loadArtwork start title='\(song.title)' artist='\(song.artist)' album='\(song.album)' albumArtUrl='\(song.albumArtUrl)' spotifyId='\(song.spotifyId ?? "nil")' appleMusicId='\(song.appleMusicId ?? "nil")'")
         // Priority 1: Check Kingfisher cache first
@@ -38,7 +41,7 @@ class ArtworkLoader: ObservableObject {
            url.absoluteString.hasPrefix("http") && 
            !url.absoluteString.hasPrefix("musicKit://") {
             // print("[ArtworkLoader] loading from concrete URL=\(url.absoluteString)")
-            loadFromURL(url, fallbackText: generateFallbackText(for: song), retrySong: song)
+            loadFromURL(url, fallbackText: generateFallbackText(for: song), retrySong: song, token: token)
             return
         }
         
@@ -46,17 +49,17 @@ class ArtworkLoader: ObservableObject {
         if song.albumArtUrl.isEmpty || song.artworkURL == nil {
             isLoading = true
             // print("[ArtworkLoader] aggressive search: missing or invalid artwork url")
-            await performAggressiveArtworkSearch(for: song)
+            await performAggressiveArtworkSearch(for: song, token: token)
             return
         }
         
         // Priority 4: Try multiple iTunes Search strategies as final fallback
         isLoading = true
         // print("[ArtworkLoader] aggressive search: fallback strategies")
-        await performAggressiveArtworkSearch(for: song)
+        await performAggressiveArtworkSearch(for: song, token: token)
     }
     
-    private func performAggressiveArtworkSearch(for song: Song) async {
+    private func performAggressiveArtworkSearch(for song: Song, token: UUID) async {
 
         
         // Strategy 1: Try with artist + album
@@ -65,7 +68,7 @@ class ArtworkLoader: ObservableObject {
             let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "album")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
-                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song), retrySong: song, token: token)
                 }
                 // print("[ArtworkLoader] found artwork via iTunes album search term='\(searchTerm)' url=\(artworkUrl)")
                 return
@@ -78,7 +81,7 @@ class ArtworkLoader: ObservableObject {
             let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "song")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
-                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song), retrySong: song, token: token)
                 }
                 // print("[ArtworkLoader] found artwork via iTunes song search term='\(searchTerm)' url=\(artworkUrl)")
                 return
@@ -91,7 +94,7 @@ class ArtworkLoader: ObservableObject {
             let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "song")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
-                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song), retrySong: song, token: token)
                 }
                 // print("[ArtworkLoader] found artwork via iTunes first-word song search term='\(searchTerm)' url=\(artworkUrl)")
                 return
@@ -104,7 +107,7 @@ class ArtworkLoader: ObservableObject {
             let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "album")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
-                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song), retrySong: song, token: token)
                 }
                 // print("[ArtworkLoader] found artwork via iTunes artist album search term='\(searchTerm)' url=\(artworkUrl)")
                 return
@@ -117,7 +120,7 @@ class ArtworkLoader: ObservableObject {
             let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "album")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
-                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song), retrySong: song, token: token)
                 }
                 return
             }
@@ -131,7 +134,7 @@ class ArtworkLoader: ObservableObject {
                 let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "song")
                 if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                     await MainActor.run {
-                        self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                        self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song), retrySong: song, token: token)
                     }
                     return
                 }
@@ -144,7 +147,7 @@ class ArtworkLoader: ObservableObject {
             let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
-                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song), retrySong: song, token: token)
                 }
                 return
             }
@@ -156,7 +159,7 @@ class ArtworkLoader: ObservableObject {
             let artworkUrl = await throttledItunesLookup(term: searchTerm, entity: "song")
             if !artworkUrl.isEmpty, let url = URL(string: artworkUrl) {
                 await MainActor.run {
-                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song))
+                    self.loadFromURL(url, fallbackText: self.generateFallbackText(for: song), retrySong: song, token: token)
                 }
                 // print("[ArtworkLoader] found artwork via iTunes artist song search term='\(searchTerm)' url=\(artworkUrl)")
                 return
@@ -166,7 +169,9 @@ class ArtworkLoader: ObservableObject {
         // If all strategies fail, generate local placeholder
         await MainActor.run {
             // print("[ArtworkLoader] generating local placeholder")
-            self.generateLocalPlaceholder(text: self.generateFallbackText(for: song))
+            if token == self.currentToken {
+                self.generateLocalPlaceholder(text: self.generateFallbackText(for: song))
+            }
         }
     }
     
@@ -177,7 +182,8 @@ class ArtworkLoader: ObservableObject {
     // already originated from an aggressive search should not recurse.
     private func loadFromURL(_ url: URL,
                             fallbackText: String,
-                            retrySong: Song? = nil) {
+                            retrySong: Song? = nil,
+                            token: UUID) {
         
         Task {
             do {
@@ -189,9 +195,9 @@ class ArtworkLoader: ObservableObject {
                    httpResponse.statusCode != 200 {
                     if let retrySong = retrySong {
                         // print("[ArtworkLoader] HTTP \(httpResponse.statusCode) for url=\(url.absoluteString). Retrying aggressive search…")
-                        await performAggressiveArtworkSearch(for: retrySong)
+                        await performAggressiveArtworkSearch(for: retrySong, token: token)
                     } else {
-                        await generateLocalPlaceholder(text: fallbackText)
+                        if token == self.currentToken { await generateLocalPlaceholder(text: fallbackText) }
                     }
                     return
                 }
@@ -199,16 +205,18 @@ class ArtworkLoader: ObservableObject {
                 guard let image = UIImage(data: data) else {
                     if let retrySong = retrySong {
                         // print("[ArtworkLoader] Invalid image data at url=\(url.absoluteString). Retrying aggressive search…")
-                        await performAggressiveArtworkSearch(for: retrySong)
+                        await performAggressiveArtworkSearch(for: retrySong, token: token)
                     } else {
-                        await generateLocalPlaceholder(text: fallbackText)
+                        if token == self.currentToken { await generateLocalPlaceholder(text: fallbackText) }
                     }
                     return
                 }
                 
                 await MainActor.run {
-                    self.image = image
-                    self.isLoading = false
+                    if token == self.currentToken {
+                        self.image = image
+                        self.isLoading = false
+                    }
                     // Cache the successfully loaded image in Kingfisher under dual keys if enabled
                     let cache = KingfisherManager.shared.cache
                     cache.store(image, forKey: url.absoluteString)
@@ -222,9 +230,9 @@ class ArtworkLoader: ObservableObject {
             } catch {
                 if let retrySong = retrySong {
                     // print("[ArtworkLoader] network error for url=\(url.absoluteString): \(error). Retrying aggressive search…")
-                    await performAggressiveArtworkSearch(for: retrySong)
+                    await performAggressiveArtworkSearch(for: retrySong, token: token)
                 } else {
-                    await generateLocalPlaceholder(text: fallbackText)
+                    if token == self.currentToken { await generateLocalPlaceholder(text: fallbackText) }
                 }
             }
         }

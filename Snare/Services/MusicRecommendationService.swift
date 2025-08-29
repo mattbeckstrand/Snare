@@ -49,6 +49,24 @@ class MusicRecommendationService: ObservableObject {
         // Filter out songs the user has already seen in reels or elsewhere
         let seenIds = await seenSongs.fetchSeenSongIds()
         unique.removeAll { seenIds.contains($0.id) }
+
+        // If we have fewer than half the requested amount, augment using user's recently played (personalized)
+        if unique.count < limit / 2 {
+            do {
+                var recent = try await musicServiceManager.getRecentlyPlayed(limit: limit * 2)
+                // Dedup and remove seen
+                var added: Set<UUID> = Set(unique.map { $0.id })
+                recent = recent.filter { s in
+                    guard !seenIds.contains(s.id) else { return false }
+                    if added.contains(s.id) { return false }
+                    added.insert(s.id)
+                    return true
+                }
+                unique.append(contentsOf: recent)
+            } catch {
+                // ignore
+            }
+        }
         
         // If everything was filtered out, try trending/new music as a secondary source (still unseen)
         if unique.isEmpty {
@@ -84,10 +102,17 @@ class MusicRecommendationService: ObservableObject {
                     added.insert(song.id)
                     return true
                 }
-                return Array(unseen.shuffled().prefix(limit))
+                if !unseen.isEmpty {
+                    return Array(unseen.shuffled().prefix(limit))
+                }
             } catch {
-                return []
+                // ignore
             }
+            // Final offline fallback: bundled sample songs so it never returns empty
+            let samples = SampleContent.sampleSongs
+            let filtered = samples.filter { !seenIds.contains($0.id) }
+            if !filtered.isEmpty { return Array(filtered.shuffled().prefix(limit)) }
+            return Array(samples.shuffled().prefix(limit))
         }
         // Shuffle for variety and cap to limit
         return Array(unique.shuffled().prefix(limit))

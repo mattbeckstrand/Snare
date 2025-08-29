@@ -26,8 +26,10 @@ class MusicReelsViewModel: ObservableObject {
     private let musicService = MusicService.shared
     private let recommendationService = MusicRecommendationService.shared
     private let seenSongsService = SeenSongsService.shared
+    private let supabaseService = SupabaseService.shared
     private var previewTimer: Timer?
     private var previewStartTime: Date?
+    private var isLoadingMore: Bool = false
     
     init() {
         setupAudioSession()
@@ -159,6 +161,12 @@ class MusicReelsViewModel: ObservableObject {
                 await self?.playSong(newSong)
             }
         }
+        // Prefetch when nearing the end to ensure infinite scroll
+        if recommendations.count - index <= 5 {
+            Task { [weak self] in
+                await self?.loadMoreRecommendations()
+            }
+        }
     }
     
     func addToLibrary(_ song: Song) async {
@@ -231,6 +239,58 @@ class MusicReelsViewModel: ObservableObject {
         }
         
         isLoading = false
+    }
+    
+    /// Fetch and append more recommendations, always ensuring some content is available
+    private func loadMoreRecommendations() async {
+        guard !isLoadingMore else { return }
+        isLoadingMore = true
+        defer { isLoadingMore = false }
+        
+        let existingIds = Set(recommendations.map { $0.id })
+        
+        // 1) Try primary recommendation service
+        if let more = try? await recommendationService.getRecommendations(limit: 24) {
+            let unique = more.filter { !existingIds.contains($0.id) }
+            if !unique.isEmpty {
+                recommendations.append(contentsOf: unique)
+                return
+            }
+        }
+        
+        // 2) Try a second pass with larger batch
+        if let more = try? await recommendationService.getRecommendations(limit: 48) {
+            let unique = more.filter { !existingIds.contains($0.id) }
+            if !unique.isEmpty {
+                recommendations.append(contentsOf: unique)
+                return
+            }
+        }
+        
+        // 3) Final DB fallback (ignore platform/trending availability); sample recent catalog
+        do {
+            let dbSongs: [Song] = try await supabaseService.client.database
+                .from("songs")
+                .select()
+                .order("created_at", ascending: false)
+                .limit(200)
+                .execute()
+                .value
+            let unique = dbSongs.filter { !existingIds.contains($0.id) }
+            if !unique.isEmpty {
+                // Add a shuffled slice
+                recommendations.append(contentsOf: Array(unique.shuffled().prefix(24)))
+                return
+            }
+        } catch {
+            // ignore and proceed to last resort
+        }
+        
+        // 4) Absolute last resort: recycle some earlier items to avoid dead-end scroll
+        if !recommendations.isEmpty {
+            let recycled = Array(recommendations.shuffled().prefix(min(12, recommendations.count)))
+            recommendations.append(contentsOf: recycled)
+        }
     }
     
 

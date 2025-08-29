@@ -27,6 +27,14 @@ struct MusicReelsView: View {
     @State private var preservedAlbum: String? = nil
     @State private var isRestoringReel: Bool = false
     
+    // Safely derive the song to display. Prefer the actively playing song, otherwise clamp index.
+    private var currentDisplaySong: Song? {
+        if let playing = viewModel.currentPlayingSong { return playing }
+        guard !viewModel.recommendations.isEmpty else { return nil }
+        let safeIndex = max(0, min(currentIndex, viewModel.recommendations.count - 1))
+        return viewModel.recommendations[safeIndex]
+    }
+    
     var body: some View {
         NavigationStack(path: $navigationPath) {
             ZStack {
@@ -54,6 +62,10 @@ struct MusicReelsView: View {
                     }
                     isRestoringReel = false
                     return
+                }
+                // Clamp currentIndex to new bounds to avoid out-of-range access
+                if !newRecs.isEmpty && currentIndex >= newRecs.count {
+                    currentIndex = max(0, newRecs.count - 1)
                 }
                 if let first = newRecs.first, viewModel.currentPlayingSong == nil && !viewModel.isPlaying {
                     viewModel.togglePlayback(for: first)
@@ -95,8 +107,7 @@ struct MusicReelsView: View {
     private var backgroundView: some View {
         Color.black.ignoresSafeArea()
         
-        if !viewModel.recommendations.isEmpty {
-            let bgSong = viewModel.recommendations[currentIndex]
+        if let bgSong = currentDisplaySong {
             if let bgImage = artworkLoader.image {
                 Image(uiImage: bgImage)
                     .resizable()
@@ -183,8 +194,7 @@ struct MusicReelsView: View {
         .onChange(of: currentIndex) { _, newIndex in
             viewModel.onSongChanged(to: newIndex)
             if !viewModel.recommendations.isEmpty {
-                let song = viewModel.recommendations[newIndex]
-                Task { await artworkLoader.loadArtwork(for: song) }
+                if let song = currentDisplaySong { Task { await artworkLoader.loadArtwork(for: song) } }
             }
         }
     }
@@ -220,8 +230,7 @@ struct MusicReelsView: View {
     // MARK: - Song Content View
     private var songContentView: some View {
         Group {
-            if !viewModel.recommendations.isEmpty {
-                let currentSong = viewModel.recommendations[currentIndex]
+            if let currentSong = currentDisplaySong {
                 
                 VStack(spacing: 18) {
                     // Move artwork and controls upward a bit to reduce bottom congestion
