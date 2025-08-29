@@ -1,4 +1,6 @@
 import SwiftUI
+import UIKit
+import Combine
 import Kingfisher
 
 /// A lightweight review card optimised for feed usage.
@@ -31,6 +33,60 @@ struct FeedReviewCard: View {
     // Extract title/artist
     private var title: String {
         favorite.title ?? "Unknown"
+    }
+
+    // MARK: - Share helpers
+    private func presentSystemShare() {
+        let text = "Check out this review on Snare"
+        let url = URL(string: "https://snaremusic.app/review/\(favorite.id.uuidString)")
+        var items: [Any] = [text]
+        if let url = url { items.append(url) }
+        let activityVC = UIActivityViewController(activityItems: items, applicationActivities: nil)
+        if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let win = scene.windows.first { win.rootViewController?.present(activityVC, animated: true) }
+    }
+
+    private func generateShareImage() async -> UIImage? {
+        await ShareableReviewCard(
+            favorite: favorite,
+            profile: profile,
+            cardSize: CGSize(width: 1080, height: 1920),
+            preloadedArtwork: nil,
+            preloadedAvatar: nil
+        ).asUIImage(size: CGSize(width: 1080, height: 1920))
+    }
+
+    private func shareToInstagram() async {
+        guard let image = await generateShareImage() else {
+            print("[FeedReviewCard] Failed to generate image for Instagram share")
+            return
+        }
+        let bundleId = Bundle.main.bundleIdentifier ?? ""
+        let png = image.pngData()
+        let jpeg = image.jpegData(compressionQuality: 0.9)
+        let link = URL(string: "https://snaremusic.app/review/\(favorite.id.uuidString)")
+        var item: [String: Any] = [
+            "com.instagram.sharedSticker.backgroundTopColor": "#111111",
+            "com.instagram.sharedSticker.backgroundBottomColor": "#000000"
+        ]
+        if let jpeg = jpeg { item["com.instagram.sharedSticker.backgroundImage"] = jpeg }
+        if let link = link { item["com.instagram.sharedSticker.contentURL"] = link.absoluteString }
+        if let appId = Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String, !appId.isEmpty {
+            item["com.instagram.sharedSticker.appID"] = appId
+        }
+        UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(60)])
+        if var comps = URLComponents(string: "instagram-stories://share") {
+            if !bundleId.isEmpty { comps.queryItems = [URLQueryItem(name: "source_application", value: bundleId)] }
+            if let url = comps.url {
+                let opened = await UIApplication.shared.open(url, options: [:])
+                if !opened {
+                    print("[FeedReviewCard] Instagram not installed; falling back to system share")
+                    presentSystemShare()
+                }
+                return
+            }
+        }
+        presentSystemShare()
     }
     private var subtitle: String {
         favorite.artist ?? ""
@@ -117,15 +173,8 @@ struct FeedReviewCard: View {
                 }
             )
         }
-        .sheet(isPresented: $showShareSheet) {
-            VisualReviewShareSheet(
-                favorite: favorite,
-                profile: profile,
-                onDismiss: {
-                    showShareSheet = false
-                }
-            )
-        }
+
+        .onAppear {} // placeholder to keep modifier chain intact
     }
     
     // MARK: - Computed Views
@@ -345,7 +394,10 @@ struct FeedReviewCard: View {
     @State private var isLoadingRepost = false
     @State private var showOptionsSheet = false
     @State private var showReportSheet = false
-    @State private var showShareSheet = false
+    @State private var showNativeShareSheet = false
+    @State private var showDMComposer = false
+    @State private var pendingDMRecipient: Profile? = nil
+    @State private var cancellables: Set<AnyCancellable> = []
     @State private var showFullReview = false
     @State private var isExpanded = false // NEW: Track if review is expanded
     @StateObject private var supabaseService = SupabaseService.shared
@@ -427,7 +479,7 @@ struct FeedReviewCard: View {
     }
 
     private var shareButton: some View {
-        Button(action: { showShareSheet = true }) {
+        Button(action: { showNativeShareSheet = true }) {
             Image(systemName: "square.and.arrow.up")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundColor(.secondary)
@@ -435,6 +487,26 @@ struct FeedReviewCard: View {
                 .padding(.vertical, 4)
         }
         .buttonStyle(PlainButtonStyle())
+        .sheet(isPresented: $showNativeShareSheet) {
+            NativeShareSheet(
+                favorite: favorite,
+                profile: profile,
+                onDismiss: {
+                    showNativeShareSheet = false
+                },
+                onShareToDMs: { recipient in
+                    pendingDMRecipient = recipient
+                    showDMComposer = true
+                }
+            )
+            .presentationDetents([.fraction(0.35), .medium, .large])
+            .presentationDragIndicator(.hidden) // We have our own drag indicator
+        }
+        .sheet(isPresented: $showDMComposer) {
+            if let recipient = pendingDMRecipient {
+                DMReviewComposerSheet(recipient: recipient, review: favorite) { _ in }
+            }
+        }
     }
 
     private func loadSocialData() {

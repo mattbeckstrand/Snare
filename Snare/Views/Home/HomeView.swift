@@ -257,12 +257,11 @@ struct HomeView: View {
                     vm.dismissFirstReviewPrompt()
                 }
             }
-            .onChange(of: newMusicService.hasNewMusicIndicators) { hasIndicators in
-                // Refresh following users when new music indicators change
+            .onChange(of: newMusicService.hasNewMusicIndicators) { _ in
+                // Refresh in place when indicators change; keep existing snapshot visible
                 Task {
-                    // Force a complete refresh by invalidating cache and reloading
-                    homeViewCache.invalidateFollowingUsersCache()
-                    await homeViewCache.loadAndSortFollowingUsers()
+                    print("[HomeView] Indicators changed; refreshing following users in place")
+                    await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: .userProfileUpdated)) { _ in
@@ -653,9 +652,9 @@ struct HomeView: View {
                     // Header removed per design request
                     
                     // PHASE 3 OPTIMIZATION: Use cached data for instant display
-                    if homeViewCache.cachedFollowingUsers.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
+                    if homeViewCache.presentedFollowingUsers.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
                         avatarCarouselSkeleton
-                    } else if homeViewCache.cachedFollowingUsers.isEmpty {
+                    } else if homeViewCache.presentedFollowingUsers.isEmpty {
                         // Show skeleton until the following users list is ready (prevents single-avatar flash)
                         avatarCarouselSkeleton
                     } else {

@@ -1549,12 +1549,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
 
     /// Remove items from the For You feed that no longer exist on the server (e.g., author deleted)
     private func pruneDeletedForYouItems(source: String = "unspecified") async {
-        print("[ForYou] pruneDeletedForYouItems: Starting prune with source=\(source) at \(Date())")
         do {
             let client = SupabaseService.shared.client
             // Snapshot current feed on main actor
             let snapshot: [FeedItem] = await MainActor.run { self.forYouActivity }
-            print("[ForYou] pruneDeletedForYouItems: Checking \(snapshot.count) total items in forYouActivity")
             // Collect up to 50 of each type from the top for efficiency
             var reviewIds: [String] = []
             var discoveryIds: [String] = []
@@ -1591,11 +1589,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
             let removedReviewIds = Set(reviewIds.map { $0.lowercased() }).subtracting(existingReviewIds)
             let removedDiscoveryIds = Set(discoveryIds.map { $0.lowercased() }).subtracting(existingDiscoveryIds)
-            print("[ForYou] pruneDeletedForYouItems: Found \(reviewIds.count) reviews, \(discoveryIds.count) discoveries in top 50")
-            print("[ForYou] pruneDeletedForYouItems: Server has \(existingReviewIds.count) existing reviews, \(existingDiscoveryIds.count) existing discoveries")
-            print("[ForYou] pruneDeletedForYouItems: Will remove \(removedReviewIds.count) reviews, \(removedDiscoveryIds.count) discoveries")
             guard !removedReviewIds.isEmpty || !removedDiscoveryIds.isEmpty else { 
-                print("[ForYou] pruneDeletedForYouItems: No items to remove from top 50, all still exist on server")
+        
                 return 
             }
             await MainActor.run {
@@ -1615,10 +1610,10 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
                 self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
                 let totalRemoved = removedReviewIds.count + removedDiscoveryIds.count
-                print("[ForYou] Prune (source=\(source)) at \(Date()) removed=\(totalRemoved) (reviews=\(removedReviewIds.count), discoveries=\(removedDiscoveryIds.count))")
+            
             }
         } catch {
-            print("[ForYou] pruneDeletedForYouItems: Error during pruning: \(error)")
+           
             // Ignore pruning errors silently
         }
     }

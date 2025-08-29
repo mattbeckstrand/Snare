@@ -258,11 +258,16 @@ struct VerticalReviewCard: View {
     private var editSheet: some View { ReviewEditSheet(review: review, onDismiss: { isEditing = false }, onSave: { _, _ in isEditing = false; onReviewUpdated?() }) }
     private var commentsSheet: some View { ReviewCommentsSheet(review: review, commentCount: $commentCount, onDismiss: { showComments = false }) }
     private var shareSheet: some View { 
-        VisualReviewShareSheet(
+        NativeShareSheet(
             favorite: review, 
             profile: review.user, 
-            onDismiss: { showShareSheet = false }
-        ) 
+            onDismiss: { showShareSheet = false },
+            onShareToDMs: { recipient in
+                // Handle DM sharing for vertical reviews if needed
+            }
+        )
+        .presentationDetents([.fraction(0.35), .medium, .large])
+        .presentationDragIndicator(.hidden)
     }
     private var fullReviewSheet: some View {
         NavigationView {

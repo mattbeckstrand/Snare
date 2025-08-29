@@ -312,13 +312,18 @@ struct ReviewDetailView: View {
             ReviewLikersSheet(reviewId: favorite.id)
         }
         .sheet(isPresented: $showShareSheet) {
-            VisualReviewShareSheet(
+            NativeShareSheet(
                 favorite: favorite,
                 profile: favorite.user,
                 onDismiss: {
                     showShareSheet = false
+                },
+                onShareToDMs: { recipient in
+                    // Handle DM sharing for review details if needed
                 }
             )
+            .presentationDetents([.fraction(0.35), .medium, .large])
+            .presentationDragIndicator(.hidden)
         }
         .alert("Delete Review", isPresented: $showDeleteConfirmation) {
             Button("Cancel", role: .cancel) {}
