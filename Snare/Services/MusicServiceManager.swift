@@ -21,6 +21,7 @@ class MusicServiceManager: ObservableObject {
     let spotifyService = SpotifyService.shared
     let appleMusicService = AppleMusicService.shared
     private let musicService = MusicService.shared
+    private let seenSongsService = SeenSongsService.shared
     private lazy var syncManager = SyncManager.shared
     
     // Make syncManager accessible for external use
@@ -387,6 +388,7 @@ class MusicServiceManager: ObservableObject {
         if let _ = song.spotifyId, isPlatformConnected(.spotify) {
             do {
                 try await spotifyService.playSong(song)
+                await seenSongsService.markSongAsSeen(songId: song.id, context: "reels")
                 currentSong = song
                 isPlaying = true
                 return
@@ -397,6 +399,7 @@ class MusicServiceManager: ObservableObject {
         if let _ = song.appleMusicId, isPlatformConnected(.appleMusic) {
             do {
                 try await appleMusicService.playSong(song)
+                await seenSongsService.markSongAsSeen(songId: song.id, context: "reels")
                 currentSong = song
                 isPlaying = true
                 return
@@ -417,6 +420,7 @@ class MusicServiceManager: ObservableObject {
                     let matches = try await appleMusicService.searchSongs(query: isrc, limit: 1)
                     if let match = matches.first {
                         try await appleMusicService.playSong(match)
+                        await seenSongsService.markSongAsSeen(songId: match.id, context: "reels")
                         currentSong = match
                         isPlaying = true
             
@@ -432,6 +436,7 @@ class MusicServiceManager: ObservableObject {
                 let matches = try await appleMusicService.searchSongs(query: titleArtistQuery, limit: 1)
                 if let match = matches.first {
                     try await appleMusicService.playSong(match)
+                    await seenSongsService.markSongAsSeen(songId: match.id, context: "reels")
                     currentSong = match
                     isPlaying = true
         
@@ -448,6 +453,7 @@ class MusicServiceManager: ObservableObject {
                 let matches = try await spotifyService.searchSongs(query: titleArtistQuery, limit: 1)
                 if let match = matches.first {
                     try await spotifyService.playSong(match)
+                    await seenSongsService.markSongAsSeen(songId: match.id, context: "reels")
                     currentSong = match
                     isPlaying = true
         

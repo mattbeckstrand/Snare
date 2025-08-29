@@ -6,6 +6,8 @@ class MusicRecommendationService: ObservableObject {
     
     private let musicService = MusicService.shared
     private let musicServiceManager = MusicServiceManager.shared
+    private let seenSongs = SeenSongsService.shared
+    private let supabaseService = SupabaseService.shared
     
     private init() {}
     
@@ -33,9 +35,62 @@ class MusicRecommendationService: ObservableObject {
             allRecommendations.append(contentsOf: fallbackRecs)
         }
         
-        // Remove duplicates and shuffle for variety
-        let uniqueRecs = Array(Set(allRecommendations))
-        return Array(uniqueRecs.shuffled().prefix(limit))
+        // Remove duplicates
+        // Deduplicate by canonical song ID (not by full struct) to avoid duplicates
+        var unique: [Song] = []
+        var seenIdsSet: Set<UUID> = []
+        for song in allRecommendations {
+            if !seenIdsSet.contains(song.id) {
+                seenIdsSet.insert(song.id)
+                unique.append(song)
+            }
+        }
+        
+        // Filter out songs the user has already seen in reels or elsewhere
+        let seenIds = await seenSongs.fetchSeenSongIds()
+        unique.removeAll { seenIds.contains($0.id) }
+        
+        // If everything was filtered out, try trending/new music as a secondary source (still unseen)
+        if unique.isEmpty {
+            // Try trending RPC first
+            do {
+                var trending = try await supabaseService.fetchTrendingSongsAsync(genre: nil, limit: limit * 3)
+                var added: Set<UUID> = []
+                trending = trending.filter { song in
+                    guard !seenIds.contains(song.id) else { return false }
+                    if added.contains(song.id) { return false }
+                    added.insert(song.id)
+                    return true
+                }
+                if !trending.isEmpty {
+                    return Array(trending.shuffled().prefix(limit))
+                }
+            } catch {
+                // Ignore and try DB fallback next
+            }
+            // DB fallback: pull recent catalog songs and filter by unseen
+            do {
+                let dbSongs: [Song] = try await supabaseService.client.database
+                    .from("songs")
+                    .select()
+                    .order("created_at", ascending: false)
+                    .limit(limit * 4)
+                    .execute()
+                    .value
+                var added: Set<UUID> = []
+                let unseen = dbSongs.filter { song in
+                    guard !seenIds.contains(song.id) else { return false }
+                    if added.contains(song.id) { return false }
+                    added.insert(song.id)
+                    return true
+                }
+                return Array(unseen.shuffled().prefix(limit))
+            } catch {
+                return []
+            }
+        }
+        // Shuffle for variety and cap to limit
+        return Array(unique.shuffled().prefix(limit))
     }
     
     // MARK: - Private Methods

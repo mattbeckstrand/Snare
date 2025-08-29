@@ -25,6 +25,7 @@ class MusicReelsViewModel: ObservableObject {
     private let musicServiceManager = MusicServiceManager.shared
     private let musicService = MusicService.shared
     private let recommendationService = MusicRecommendationService.shared
+    private let seenSongsService = SeenSongsService.shared
     private var previewTimer: Timer?
     private var previewStartTime: Date?
     
@@ -308,6 +309,8 @@ class MusicReelsViewModel: ObservableObject {
                         self?.audioPlayer?.play()
                         self?.isPlaying = true
                         self?.currentPlayingSong = song
+                        // Mark as seen when playback is ready
+                        Task { await self?.seenSongsService.markSongAsSeen(songId: song.id, context: "reels") }
                         // Start the timer only when playback is actually ready
                         self?.startPreviewTimer()
                     case .failed:
@@ -406,12 +409,8 @@ class MusicReelsViewModel: ObservableObject {
     }
     
     private func addToAppleMusicLibrary(_ song: Song) async throws {
-        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
-            try await musicServiceManager.appleMusicService.addTrackToLibrary(trackId: appleMusicId)
-            return
-        }
-        // If we don't have an Apple Music ID, try searching by title + artist
-        try await musicServiceManager.appleMusicService.addToLibraryByTitleArtist(title: song.title, artist: song.artist)
+        // Use robust resolver/adder that handles multiple strategies
+        try await musicServiceManager.appleMusicService.addSongToLibrary(song)
     }
     
     private func startPreviewTimer() {
