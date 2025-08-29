@@ -36,15 +36,23 @@ class MusicReelsViewModel: ObservableObject {
     }
     
     deinit {
-        // In deinit, we need to clean up directly since we can't call @MainActor methods
-        // Just set the properties to nil to avoid memory leaks
-        audioPlayer?.pause()
-        audioPlayer?.replaceCurrentItem(with: nil)
-        audioPlayer = nil
-        cancellables.removeAll()
-        // Clean up the preview timer
+        print("[MusicReels] ViewModel deinit called")
+        
+        // Clean up the preview timer first
         previewTimer?.invalidate()
         previewTimer = nil
+        
+        // Clean up audio player safely
+        if let player = audioPlayer {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+        }
+        audioPlayer = nil
+        
+        // Remove all observers
+        cancellables.removeAll()
+        
+        print("[MusicReels] ViewModel deinit completed")
     }
     
     // MARK: - Public Methods
@@ -200,17 +208,29 @@ class MusicReelsViewModel: ObservableObject {
     func isAdded(_ song: Song) -> Bool { addedSongIds.contains(song.id) }
     
     func cleanup() {
+        print("[MusicReels] Starting cleanup...")
+        
+        // Stop preview timer first to prevent any crashes
+        stopPreviewTimer()
+        print("[MusicReels] Preview timer stopped")
+        
+        // Stop playback
         stopPlayback()
+        print("[MusicReels] Playback stopped")
         
         // Remove all observers before setting to nil
         cancellables.removeAll()
+        print("[MusicReels] Cancellables removed")
         
         // Ensure player is properly deallocated
-        audioPlayer?.replaceCurrentItem(with: nil)
-        audioPlayer = nil
+        if let player = audioPlayer {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+            audioPlayer = nil
+            print("[MusicReels] Audio player cleaned up")
+        }
         
-        // Clean up the preview timer
-        stopPreviewTimer()
+        print("[MusicReels] Cleanup completed")
     }
     
     // MARK: - Private Methods

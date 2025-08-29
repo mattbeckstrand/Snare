@@ -26,6 +26,7 @@ struct MusicReelsView: View {
     @State private var preservedArtist: String? = nil
     @State private var preservedAlbum: String? = nil
     @State private var isRestoringReel: Bool = false
+    @State private var didStartAutoplay: Bool = false
     
     // Safely derive the song to display. Prefer the actively playing song, otherwise clamp index.
     private var currentDisplaySong: Song? {
@@ -45,14 +46,8 @@ struct MusicReelsView: View {
             .navigationBarHidden(true)
             .statusBarHidden(true)
             .onAppear {
+                didStartAutoplay = false
                 viewModel.loadRecommendations()
-                
-                // Auto-play the first song if already loaded
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                    if !isRestoringReel && !viewModel.recommendations.isEmpty && viewModel.currentPlayingSong == nil && !viewModel.isPlaying {
-                        viewModel.togglePlayback(for: viewModel.recommendations[0])
-                    }
-                }
             }
             .onChange(of: viewModel.recommendations) { _, newRecs in
                 if isRestoringReel {
@@ -67,13 +62,20 @@ struct MusicReelsView: View {
                 if !newRecs.isEmpty && currentIndex >= newRecs.count {
                     currentIndex = max(0, newRecs.count - 1)
                 }
-                if let first = newRecs.first, viewModel.currentPlayingSong == nil && !viewModel.isPlaying {
+                // Start playback exactly once when data first arrives
+                if !didStartAutoplay, let first = newRecs.first {
+                    didStartAutoplay = true
                     viewModel.togglePlayback(for: first)
                     Task { await artworkLoader.loadArtwork(for: first) }
                 }
             }
             .onDisappear {
-                viewModel.cleanup()
+                print("[MusicReels] View disappearing, starting cleanup...")
+                // Ensure cleanup happens even if there's an error
+                Task { @MainActor in
+                    viewModel.cleanup()
+                }
+                didStartAutoplay = false
             }
             .onChange(of: navigationPath.count) { _, newCount in
                 // When navigating back to root, restore exact reel by best-match keys
@@ -202,7 +204,11 @@ struct MusicReelsView: View {
     // MARK: - Top Bar
     private var topBar: some View {
         HStack {
-            Button(action: { dismiss() }) {
+            Button(action: { 
+                print("[MusicReels] Dismiss button tapped")
+                viewModel.cleanup()
+                dismiss() 
+            }) {
                 ZStack {
                     Circle()
                         .fill(Color.black.opacity(0.2))
@@ -606,7 +612,8 @@ struct MusicReelsView: View {
                     let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
                     impactFeedback.impactOccurred()
                     
-                    // Dismiss the MusicReelsView and return to HomeView
+                    // Cleanup before dismissing to prevent crashes
+                    viewModel.cleanup()
                     dismiss()
                 }
             }
@@ -690,6 +697,7 @@ struct MusicReelsView: View {
                     impactFeedback.impactOccurred()
                     
                     withAnimation(.easeInOut(duration: 0.3)) {
+                        viewModel.cleanup()
                         dismiss()
                     }
                 }
