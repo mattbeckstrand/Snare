@@ -609,9 +609,6 @@ struct HomeView: View {
                     Image(systemName: "paperplane")
                         .font(.title2)
                         .foregroundColor(.primary)
-                        .padding(12)
-                        .background(Color(.systemGray6))
-                        .clipShape(Circle())
                 }
             }
             .padding(.horizontal, 20)
