@@ -5,10 +5,11 @@ struct NotificationPermissionView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @StateObject private var pushNotificationService = PushNotificationService.shared
     @State private var isRequestingPermission = false
+    @Environment(\.colorScheme) private var colorScheme
     
     var body: some View {
         ZStack {
-            Color(.systemGroupedBackground).ignoresSafeArea()
+            MonochromeBackground()
             
             VStack {
                 Spacer()
@@ -25,19 +26,17 @@ struct NotificationPermissionView: View {
     
     private var content: some View {
         VStack(spacing: 20) {
-            Image(systemName: "bell.badge.fill")
-                .font(.system(size: 80))
-                .foregroundColor(.accentColor)
-                .symbolRenderingMode(.hierarchical)
+            BrandLogoView(size: 96)
             
             Text("Turn on Notifications")
                 .font(.largeTitle)
                 .fontWeight(.bold)
                 .multilineTextAlignment(.center)
-            
+                .foregroundColor(colorScheme == .light ? .black : .white)
+
             Text("Get updates on new likes, comments, and other activity from your friends.")
                 .font(.body)
-                .foregroundColor(.secondary)
+                .foregroundColor(colorScheme == .light ? Color.black.opacity(0.7) : Color.white.opacity(0.7))
                 .multilineTextAlignment(.center)
         }
     }
@@ -49,16 +48,16 @@ struct NotificationPermissionView: View {
             }) {
                 HStack {
                     if isRequestingPermission {
-                        ProgressView().tint(.white)
+                        ProgressView().tint(colorScheme == .light ? .white : .black)
                     } else {
                         Text("Enable Notifications")
                     }
                 }
                 .fontWeight(.bold)
-                .foregroundColor(.white)
+                .foregroundColor(colorScheme == .light ? .white : .black)
                 .frame(maxWidth: .infinity)
                 .padding()
-                .background(Color.accentColor)
+                .background(colorScheme == .light ? Color.black : Color.white)
                 .cornerRadius(16)
             }
             .disabled(isRequestingPermission)
