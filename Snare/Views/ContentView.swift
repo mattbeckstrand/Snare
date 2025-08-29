@@ -109,12 +109,18 @@ struct ContentView: View {
             .tag(1)
             
             LazyTabContent(isSelected: selectedTab == 2) {
-                FriendsView()
+                MusicReelsView()
             }
-            .tabItem { Label("Friends", systemImage: "person.2") }
+            .tabItem { Label("Reels", systemImage: "music.note.list") }
             .tag(2)
             
             LazyTabContent(isSelected: selectedTab == 3) {
+                FriendsView()
+            }
+            .tabItem { Label("Friends", systemImage: "person.2") }
+            .tag(3)
+            
+            LazyTabContent(isSelected: selectedTab == 4) {
                 ProfileView(homeViewModel: HomeViewModelFactory.create())
             }
             .tabItem { 
@@ -124,16 +130,6 @@ struct ContentView: View {
             .onChange(of: notificationService.unreadCount) { count in
                 // Handle notification count changes
             }
-            .tag(3)
-
-            // Messages tab
-            LazyTabContent(isSelected: selectedTab == 4) {
-                MessagesView()
-            }
-            .tabItem { 
-                Label("Messages", systemImage: "bubble.left.and.bubble.right")
-            }
-            .badge(messagesUnreadCount > 0 ? messagesUnreadCount : 0)
             .tag(4)
         }
         // Inject a UIKit accessor to detect tab reselection events without intercepting touches
@@ -359,21 +355,22 @@ struct ContentView: View {
             case 1: // Discover tab
                 // Preload popular users for discover
                 await SharedDataManager.shared.getPopularUsers()
-            case 2: // Friends tab
+            case 2: // Reels tab
+                // Preload music reels data if needed
+                break
+            case 3: // Friends tab
                 // Preload suggested users for friends
                 await SharedDataManager.shared.getSuggestedUsers()
-            case 3: // Profile tab
+            case 4: // Profile tab
                 // Preload user favorites for profile
                 await SharedDataManager.shared.getCurrentUserFavorites()
-            case 4: // Messages tab
-                await refreshMessagesUnreadBadge()
             default:
                 break
             }
         }
         
         // Clear deep link state when switching to profile tab to prevent random reviews
-        if newTab == 3 { // Profile tab
+        if newTab == 4 { // Profile tab
             // Also clear any stale review/discovery state
             selectedReview = nil
             selectedDiscovery = nil

@@ -36,6 +36,7 @@ struct HomeView: View {
     @State private var showRefreshError = false
     @State private var tutorialPhaseObserver: HomeViewModel.TutorialPhase = .none
     @State private var showMusicReels = false
+    @State private var showMessages = false
 
 
     
@@ -539,6 +540,9 @@ struct HomeView: View {
         .fullScreenCover(isPresented: $showMusicReels) {
             MusicReelsView()
         }
+        .sheet(isPresented: $showMessages) {
+            MessagesView()
+        }
         .onChange(of: showSongSelectionForReview) { isPresented in
             if !isPresented {
                 let phase = viewModel.tutorialPhase
@@ -598,11 +602,11 @@ struct HomeView: View {
 
                 Spacer()
                 
-                // Music Reels Button
+                // Messages Button
                 Button(action: {
-                    showMusicReels = true
+                    showMessages = true
                 }) {
-                    Image(systemName: "music.note.list")
+                    Image(systemName: "paperplane")
                         .font(.title2)
                         .foregroundColor(.primary)
                         .padding(12)
