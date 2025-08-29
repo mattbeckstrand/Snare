@@ -69,6 +69,7 @@ struct RootView: View {
                 case .onboardingPlatformless:
                     PlatformlessOnboardingView()
                         .environmentObject(authViewModel)
+                        .environmentObject(MusicPlatformAuthViewModel.shared)
                 case .onboardingNotifications:
                     NotificationPermissionView()
                         .environmentObject(authViewModel)
