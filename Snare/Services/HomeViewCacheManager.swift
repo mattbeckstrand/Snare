@@ -1680,11 +1680,15 @@ class HomeViewCacheManager: ObservableObject {
         guard !users.isEmpty else { return users }
         let currentUserLower = authService.session?.user.id.uuidString.lowercased()
 
+        // Early optimization: if we have too many users, limit processing to prevent hangs
+        let processingLimit = 100
+        let usersToProcess = users.count > processingLimit ? Array(users.prefix(processingLimit)) : users
+
         // Step 1: Pre-filter privacy and gather candidate UUIDs (exclude current user here; we will include later)
         var candidates: [Profile] = []
         var candidateUUIDs: [UUID] = []
-        candidates.reserveCapacity(users.count)
-        for user in users {
+        candidates.reserveCapacity(usersToProcess.count)
+        for user in usersToProcess {
             if let currentId = currentUserLower, user.id.lowercased() == currentId {
                 continue
             }
@@ -1695,35 +1699,73 @@ class HomeViewCacheManager: ObservableObject {
             }
         }
 
+        // If we don't yet have an authenticated session, bypass the has-ever-tracked gate
+        // to avoid collapsing the carousel during startup/token races. We'll re-filter
+        // on the next pass once the session is established.
+        if authService.session == nil {
+            var result: [Profile] = []
+            if let currentId = currentUserLower, let me = usersToProcess.first(where: { $0.id.lowercased() == currentId }) {
+                result.append(me)
+            }
+            result.append(contentsOf: candidates)
+            let final = await ensureCurrentUserFirst(result)
+            #if DEBUG
+            let __ms_filter_total = (CFAbsoluteTimeGetCurrent() - __t_filter_start) * 1000
+            print(String(format: "[AvatarOrder] Bypass hasTracked (no session). PERF Cache.filterProfilesForCarousel total: %.1f ms (in=%d, out=%d)", __ms_filter_total, usersToProcess.count, final.count))
+            #endif
+            return final
+        }
+
         // Step 2: Batched query to determine which candidates have any listening history
+        // Add timeout protection to prevent hangs
         var hasTrackedSet: Set<String> = []
         do {
-            hasTrackedSet = try await supabaseService.getUsersWhoHaveTracked(userIds: candidateUUIDs)
-        } catch {
-            // Fallback: small concurrency-cap lookup using existing per-user call, capped to 8
-            let concurrencyLimit = 8
-            var tempSet = Set<String>()
-            
-            // Process candidates in chunks to limit concurrency
-            for candidateChunk in candidates.chunked(into: concurrencyLimit) {
-                await withTaskGroup(of: (String, Bool).self) { group in
-                    for profile in candidateChunk {
-                        group.addTask {
-                            let ever = await self.hasEverTracked(userId: profile.id)
-                            return (profile.id.lowercased(), ever)
-                        }
-                    }
-                    for await (idLower, ever) in group {
-                        if ever { tempSet.insert(idLower) }
-                    }
-                }
+            hasTrackedSet = try await withTimeout(seconds: 2.0) {
+                try await self.supabaseService.getUsersWhoHaveTracked(userIds: candidateUUIDs)
             }
-            hasTrackedSet = tempSet
+            #if DEBUG
+            print("[AvatarOrder] Batched hasTracked query succeeded: candidates=\(candidateUUIDs.count) tracked=\(hasTrackedSet.count)")
+            #endif
+        } catch {
+            #if DEBUG
+            print("[AvatarOrder] Batched hasTracked query failed: \(error.localizedDescription)")
+            #endif
+            // Don't try fallback - just bypass the filter to prevent avatar collapse
+            var result: [Profile] = []
+            if let currentId = currentUserLower, let me = usersToProcess.first(where: { $0.id.lowercased() == currentId }) {
+                result.append(me)
+            }
+            result.append(contentsOf: candidates)
+            let final = await ensureCurrentUserFirst(result)
+            #if DEBUG
+            let __ms_filter_total = (CFAbsoluteTimeGetCurrent() - __t_filter_start) * 1000
+            print(String(format: "[AvatarOrder] Query failed bypass applied. PERF Cache.filterProfilesForCarousel total: %.1f ms (in=%d, out=%d)", __ms_filter_total, usersToProcess.count, final.count))
+            #endif
+            return final
+        }
+        
+        // Step 2.5: Safety fallback - if batched query returns no results but we have many candidates,
+        // this likely indicates a session/RLS issue. Bypass the filter to prevent avatar collapse.
+        if hasTrackedSet.isEmpty && candidates.count > 10 {
+            #if DEBUG
+            print("[AvatarOrder] Safety bypass: batched query returned 0 results for \(candidates.count) candidates, likely session issue")
+            #endif
+            var result: [Profile] = []
+            if let currentId = currentUserLower, let me = usersToProcess.first(where: { $0.id.lowercased() == currentId }) {
+                result.append(me)
+            }
+            result.append(contentsOf: candidates)
+            let final = await ensureCurrentUserFirst(result)
+            #if DEBUG
+            let __ms_filter_total = (CFAbsoluteTimeGetCurrent() - __t_filter_start) * 1000
+            print(String(format: "[AvatarOrder] Safety bypass applied. PERF Cache.filterProfilesForCarousel total: %.1f ms (in=%d, out=%d)", __ms_filter_total, usersToProcess.count, final.count))
+            #endif
+            return final
         }
 
         // Step 3: Build final list; include current user and any candidate in hasTrackedSet
         var result: [Profile] = []
-        if let currentId = currentUserLower, let me = users.first(where: { $0.id.lowercased() == currentId }) {
+        if let currentId = currentUserLower, let me = usersToProcess.first(where: { $0.id.lowercased() == currentId }) {
             result.append(me)
         }
         for user in candidates {
@@ -1740,7 +1782,7 @@ class HomeViewCacheManager: ObservableObject {
         let final = await ensureCurrentUserFirst(result)
         #if DEBUG
         let __ms_filter_total = (CFAbsoluteTimeGetCurrent() - __t_filter_start) * 1000
-        print(String(format: "PERF Cache.filterProfilesForCarousel total: %.1f ms (in=%d, out=%d)", __ms_filter_total, users.count, final.count))
+        print(String(format: "PERF Cache.filterProfilesForCarousel total: %.1f ms (in=%d, out=%d)", __ms_filter_total, usersToProcess.count, final.count))
         #endif
         return final
     }

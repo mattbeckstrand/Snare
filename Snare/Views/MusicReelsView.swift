@@ -2,6 +2,8 @@ import SwiftUI
 import AVFoundation
 import Combine
 import UIKit
+import Kingfisher
+import Kingfisher
 
 struct MusicReelsView: View {
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +17,8 @@ struct MusicReelsView: View {
     @State private var isDragging = false
     @State private var slideOffset: CGFloat = 0
     @State private var isTransitioning = false
+    @State private var scrollId: UUID? = nil
+    @State private var viewportHeight: CGFloat = UIScreen.main.bounds.height
     @State private var selectedSongForDetail: Song? = nil
     @State private var selectedArtistForDetail: String? = nil
     @State private var selectedAlbumForDetail: Album? = nil
@@ -36,6 +40,7 @@ struct MusicReelsView: View {
     @State private var didInitialAppear: Bool = false
     @State private var appearCount: Int = 0
     @State private var disappearCount: Int = 0
+    @State private var lastVisibilityUpdate: Date = Date.distantPast
 
     // Callbacks to delegate navigation to the root NavigationStack
     private let onOpenSong: ((Song) -> Void)?
@@ -64,8 +69,8 @@ struct MusicReelsView: View {
             contentView
         }
         .contentShape(Rectangle())
-        .simultaneousGesture(dragGesture)
         .navigationBarHidden(true)
+
         .onAppear {
             appearCount += 1
             print("[MusicReels] 🎬 View appeared with ID: \(viewId) (#\(appearCount)) pathCount=0")
@@ -146,39 +151,6 @@ struct MusicReelsView: View {
     @ViewBuilder
     private var backgroundView: some View {
         Color.black.ignoresSafeArea()
-        
-        if let bgSong = currentDisplaySong {
-            if let bgImage = artworkLoader.image {
-                Image(uiImage: bgImage)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .clipped()
-                    .blur(radius: 30)
-                    .opacity(0.35)
-                    .ignoresSafeArea()
-            } else if !bgSong.albumArtUrl.isEmpty, let bgUrl = URL(string: bgSong.albumArtUrl) {
-                AsyncImage(url: bgUrl) { image in
-                    image
-                        .resizable()
-                        .scaledToFill()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .clipped()
-                        .blur(radius: 30)
-                        .opacity(0.35)
-                        .ignoresSafeArea()
-                } placeholder: {
-                    Color.black.opacity(0.6).ignoresSafeArea()
-                }
-            }
-            
-            LinearGradient(
-                gradient: Gradient(colors: [Color.black.opacity(0.65), Color.black.opacity(0.4), Color.black.opacity(0.65)]),
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-        }
     }
     
     // MARK: - Content View
@@ -225,15 +197,84 @@ struct MusicReelsView: View {
     
     // MARK: - Main Content View
     private var mainContentView: some View {
-        VStack(spacing: 0) {
-            Spacer().frame(height: 12)
-            songContentView
-            Spacer()
+        // iOS 17+ native paging with explicit viewport-sized pages
+        GeometryReader { proxy in
+            let pageHeight = proxy.size.height + proxy.safeAreaInsets.bottom
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 0) {
+                    ForEach(viewModel.recommendations, id: \.id) { song in
+                        ZStack {
+                            Color.clear
+                            reelPageView(for: song)
+                        }
+                        .frame(height: pageHeight)
+                        .background(pageBackground(for: song))
+                        .mask(Rectangle())
+                        .clipped()
+                        .id(song.id)
+                        .background(
+                            GeometryReader { gp in
+                                Color.clear
+                                    .preference(key: PageVisibilityPreferenceKey.self, value: computeVisibility(for: song.id, frame: gp.frame(in: .named("reelsScroll"))))
+                            }
+                        )
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollIndicators(.never)
+            .scrollTargetBehavior(.paging)
+            .contentMargins(.vertical, 0, for: .scrollContent)
+            .scrollPosition(id: $scrollId)
+            .ignoresSafeArea(edges: .bottom)
+            .coordinateSpace(name: "reelsScroll")
         }
-        .onChange(of: currentIndex) { _, newIndex in
-            viewModel.onSongChanged(to: newIndex)
-            if !viewModel.recommendations.isEmpty {
-                if let song = currentDisplaySong { Task { await artworkLoader.loadArtwork(for: song) } }
+        .onPreferenceChange(PageVisibilityPreferenceKey.self) { dict in
+            // Throttle visibility updates to prevent performance issues
+            let now = Date()
+            guard now.timeIntervalSince(lastVisibilityUpdate) > 0.1 else { return }
+            lastVisibilityUpdate = now
+            
+            // Opportunistically prepare artwork for the two most visible pages
+            let ids = dict.keys
+            let indices = viewModel.recommendations.enumerated().compactMap { ids.contains($0.element.id) ? $0.offset : nil }
+            #if DEBUG
+            let top = dict.sorted { $0.value > $1.value }.prefix(2)
+            let labels = top.map { entry in
+                if let idx = viewModel.recommendations.firstIndex(where: { $0.id == entry.key }) {
+                    let s = viewModel.recommendations[idx]
+                    return "#\(idx) (\(s.title)) w=\(String(format: "%.2f", entry.value))"
+                }
+                return "? w=\(String(format: "%.2f", entry.value))"
+            }.joined(separator: ", ")
+            print("[Reels][Visibility] Top pages: \(labels)")
+            #endif
+            Task { await viewModel.prepareAssets(for: indices) }
+        }
+        .onChange(of: scrollId) { _, newId in
+            guard let newId = newId, let idx = viewModel.recommendations.firstIndex(where: { $0.id == newId }) else { return }
+            // Let native paging settle; avoid programmatically changing scrollId here
+            let targetId = newId
+            if viewModel.isSongPrepared(targetId) {
+                applyPreparedSwap(targetIndex: idx)
+            } else {
+                // Proceed normally without forcing scroll; use existing loader and start playback
+                isTransitioning = true
+                currentIndex = idx
+                let targetSong = viewModel.recommendations[idx]
+                artworkLoader.image = nil
+                artworkLoader.currentSongId = targetSong.id
+                viewModel.onPageSettled(to: idx)
+                let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+                impactFeedback.impactOccurred()
+                Task { await artworkLoader.loadArtwork(for: targetSong) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { isTransitioning = false }
+            }
+        }
+        .onAppear {
+            // Ensure scroll is positioned to current index when entering
+            if viewModel.recommendations.indices.contains(viewModel.currentIndex) {
+                scrollId = viewModel.recommendations[viewModel.currentIndex].id
             }
         }
     }
@@ -244,43 +285,129 @@ struct MusicReelsView: View {
     private var songContentView: some View {
         Group {
             if let currentSong = currentDisplaySong {
-                
-                VStack(spacing: 18) {
-                    // Move artwork and controls upward a bit to reduce bottom congestion
-                    albumArtworkView(for: currentSong)
-                        .padding(.top, 6)
-                    songInfoView(for: currentSong)
-                    previewProgressView(for: currentSong)
-                    // New: Thumbs up/down rating system (no box border)
-                    songRatingView(for: currentSong)
-                    addToLibraryView(for: currentSong)
-                        .padding(.top, 2)
-                }
-                .offset(y: slideOffset)
+                reelPageView(for: currentSong)
             }
         }
+    }
+
+    private func reelPageView(for song: Song) -> some View {
+        ZStack {
+            // Foreground content only; background supplied by pageBackground()
+            VStack(spacing: 18) {
+                albumArtworkView(for: song)
+                    .padding(.top, 6)
+                songInfoView(for: song)
+                previewProgressView(for: song)
+                songRatingView(for: song)
+                addToLibraryView(for: song)
+                    .padding(.top, 2)
+            }
+            .offset(y: slideOffset)
+        }
+        .onAppear {
+            #if DEBUG
+            if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
+                print("[Reels][Page] appear idx=\(idx) title=\(song.title)")
+            }
+            #endif
+        }
+    }
+
+    // Per-page background that stays confined to the page bounds
+    private func pageBackground(for song: Song) -> some View {
+        Group {
+            if let img = viewModel.preparedArtwork[song.id] {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: isTransitioning ? 10 : 30)
+                    .opacity(0.35)
+                    .allowsHitTesting(false)
+                    .onAppear {
+                        #if DEBUG
+                        if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
+                            print("[Reels][BG] using prepared artwork for idx=\(idx) title=\(song.title)")
+                        }
+                        #endif
+                    }
+            } else if let url = (song.artworkURL ?? URL(string: song.albumArtUrl)) {
+                KFImage(url)
+                    .cacheOriginalImage()
+                    .onSuccess { _ in
+                        #if DEBUG
+                        if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
+                            print("[Reels][BG] KFImage success idx=\(idx) title=\(song.title)")
+                        }
+                        #endif
+                    }
+                    .onFailure { _ in
+                        #if DEBUG
+                        if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
+                            print("[Reels][BG] KFImage failure idx=\(idx) title=\(song.title)")
+                        }
+                        #endif
+                    }
+                    .resizable()
+                    .scaledToFill()
+                    .blur(radius: isTransitioning ? 10 : 30)
+                    .opacity(0.35)
+                    .allowsHitTesting(false)
+            } else {
+                LinearGradient(
+                    gradient: Gradient(colors: [Color.black.opacity(0.65), Color.black.opacity(0.4), Color.black.opacity(0.65)]),
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .allowsHitTesting(false)
+                .onAppear {
+                    #if DEBUG
+                    if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
+                        print("[Reels][BG] fallback gradient idx=\(idx) title=\(song.title)")
+                    }
+                    #endif
+                }
+            }
+        }
+    }
+
+    // Compute visibility weight for a page and return as a single-entry map
+    private func computeVisibility(for id: UUID, frame: CGRect) -> [UUID: CGFloat] {
+        let pageCenter = frame.midY
+        let viewportCenter = viewportHeight / 2
+        let distance = abs(pageCenter - viewportCenter)
+        let weight = max(0, 1 - distance / max(viewportHeight, 1))
+        return [id: weight]
+    }
+
+    // Apply prepared artwork/audio atomically with light crossfade
+    private func applyPreparedSwap(targetIndex: Int) {
+        isTransitioning = true
+        currentIndex = targetIndex
+        let targetSong = viewModel.recommendations[targetIndex]
+        // Set background image immediately from prepared map if available
+        if let prepared = viewModel.preparedArtwork[targetSong.id] {
+            // animate a light crossfade by toggling a transaction without changing layout
+            withAnimation(.easeInOut(duration: 0.16)) {
+                artworkLoader.image = prepared
+                artworkLoader.currentSongId = targetSong.id
+            }
+        } else {
+            artworkLoader.image = nil
+            artworkLoader.currentSongId = targetSong.id
+        }
+        // Start playback using prepared audio if available
+        viewModel.playPrepared(songId: targetSong.id)
+        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
+        impactFeedback.impactOccurred()
+        // Ensure neighbors remain prepared
+        Task { await viewModel.prepareAssets(for: [targetIndex - 1, targetIndex, targetIndex + 1].filter { viewModel.recommendations.indices.contains($0) }) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { isTransitioning = false }
     }
     
     // MARK: - Album Artwork View
     @ViewBuilder
     private func albumArtworkView(for song: Song) -> some View {
-        Group {
-            if let img = artworkLoader.image {
-                Image(uiImage: img)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            } else if !song.albumArtUrl.isEmpty, let url = URL(string: song.albumArtUrl) {
-                AsyncImage(url: url) { image in
-                    image
-                        .resizable()
-                        .aspectRatio(contentMode: .fill)
-                } placeholder: {
-                    placeholderAlbumArt
-                }
-            } else {
-                placeholderAlbumArt
-            }
-        }
+        MusicArtworkView(song: song)
         .frame(width: 280, height: 280)
         .clipped()
         .cornerRadius(20)
@@ -353,7 +480,7 @@ struct MusicReelsView: View {
                     .font(.system(size: 24, weight: .bold, design: .rounded))
                     .foregroundColor(.white)
                     .multilineTextAlignment(.center)
-                    .lineLimit(3)
+                    .lineLimit(1)
                     .truncationMode(.tail)
                     .minimumScaleFactor(0.75)
                     .padding(.horizontal, 24)
@@ -476,7 +603,6 @@ struct MusicReelsView: View {
         .padding(.top, 6)
         .frame(height: 40) // Reserve space so pause/play does not shift layout
         .contentShape(Rectangle())
-        .gesture(isDragging ? nil : DragGesture(minimumDistance: 0))
     }
     
     // MARK: - Add to Library View
@@ -585,37 +711,9 @@ struct MusicReelsView: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
         .contentShape(Rectangle())
-        .gesture(isDragging ? nil : DragGesture(minimumDistance: 0))
     }
     
-    // MARK: - Drag Gesture
-    private var dragGesture: some Gesture {
-        DragGesture()
-            .onChanged(handleDragChanged)
-            .onEnded(handleDragEnd)
-    }
-    
-    private func handleDragChanged(_ value: DragGesture.Value) {
-        guard !isTransitioning else { return }
-        
-        // Throttle updates to reduce view recreation
-        let now = CACurrentMediaTime()
-        guard now - lastDragUpdateAt > 0.016 else { return } // ~60fps
-        lastDragUpdateAt = now
-        
-        if !isDragging { 
-            isDragging = true 
-        }
-        dragOffset = value.translation
-        
-        // Interactive tracking: move content with finger for a more native feel
-        let translationY = value.translation.height
-        // Clamp to the measured reel height to avoid excessive offset
-        let maxOffset = reelHeight
-        let clamped = max(-maxOffset, min(maxOffset, translationY))
-        slideOffset = clamped
-    }
-    
+    // MARK: - Drag Gesture (disabled for paging)
     // MARK: - Helper Methods
     private func handleAlbumArtTap(for song: Song) {
         if viewModel.currentPlayingSong?.id == song.id {
@@ -639,117 +737,13 @@ struct MusicReelsView: View {
         return nil
     }
     
-    private func handleDragEnd(_ value: DragGesture.Value) {
-        print("[Reels] handleDragEnd start isTransitioning=\(isTransitioning) idx=\(currentIndex)")
-        if !isTransitioning {
-            // Debounce commits to avoid accidental multi-advances
-            let now = CACurrentMediaTime()
-            if now - lastDragCommitAt < 0.22 {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.9, blendDuration: 0.0)) { slideOffset = 0 }
-                dragOffset = .zero
-                return
-            }
-            lastDragCommitAt = now
-            isDragging = false
-            let verticalThreshold: CGFloat = 80
-            let horizontalThreshold: CGFloat = 120
-            let screenHeight = reelHeight
-            var handled = false
-            
-            // Velocity-based prediction for a more responsive feel
-            let predictedY = value.predictedEndTranslation.height
-            let shouldFlickUp = predictedY < -(screenHeight * 0.35)
-            let shouldFlickDown = predictedY > (screenHeight * 0.35)
-            
-            // Check for horizontal swipe first (exit app)
-            if abs(value.translation.width) > horizontalThreshold {
-                if value.translation.width > 0 {
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
-                    impactFeedback.impactOccurred()
-                    // In tab context, just switch to Home; playback pauses on disappearance
-                    NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
-                    handled = true
-                }
-            }
-            // Check for vertical swipes (distance OR velocity prediction)
-            else if (abs(value.translation.height) > verticalThreshold) || shouldFlickUp || shouldFlickDown {
-                if (value.translation.height < 0 || shouldFlickUp) && currentIndex < viewModel.recommendations.count - 1 {
-                    // Swipe up - next song
-                    print("🔄 Swipe UP detected - transitioning to next song")
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-                    impactFeedback.impactOccurred()
-                    isTransitioning = true
-                    handled = true
-                    
-                    // Slide current content up and out of view
-                    print("📱 Sliding current content UP and out of view")
-                    withAnimation(.easeInOut(duration: 0.26)) {
-                        slideOffset = -screenHeight
-                    }
-                    
-                    // Change to next song after animation
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
-                        print("🔄 Changing to next song, index: \(currentIndex) -> \(currentIndex + 1)")
-                        currentIndex += 1
-                        
-                        // Immediately set new content to start from BOTTOM (no animation)
-                        print("⬇️ Setting new content to start from BOTTOM (slideOffset = \(screenHeight))")
-                        slideOffset = screenHeight // Remove animation wrapper to prevent recreation
-                        
-                        // Force layout update before animation
-                        DispatchQueue.main.async {
-                            print("⬆️ Animating new content from bottom to center")
-                            withAnimation(.easeOut(duration: 0.24)) { slideOffset = 0 }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { isTransitioning = false }
-                        }
-                    }
-                } else if (value.translation.height > 0 || shouldFlickDown) && currentIndex > 0 {
-                    // Swipe down - previous song
-                    print("🔄 Swipe DOWN detected - transitioning to previous song")
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .medium)
-                    impactFeedback.impactOccurred()
-                    isTransitioning = true
-                    handled = true
-                    
-                    // Slide current content down and out of view
-                    print("📱 Sliding current content DOWN and out of view")
-                    withAnimation(.easeInOut(duration: 0.26)) { slideOffset = screenHeight }
-                    
-                    // Change to previous song after animation
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
-                        print("🔄 Changing to previous song, index: \(currentIndex) -> \(currentIndex - 1)")
-                        currentIndex -= 1
-                        
-                        // Immediately set new content to start from TOP (no animation)
-                        print("⬆️ Setting new content to start from TOP (slideOffset = \(-screenHeight))")
-                        slideOffset = -screenHeight // Remove animation wrapper to prevent recreation
-                        
-                        // Force layout update before animation
-                        DispatchQueue.main.async {
-                            print("⬇️ Animating new content from top to center")
-                            withAnimation(.easeOut(duration: 0.24)) { slideOffset = 0 }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { isTransitioning = false }
-                        }
-                    }
-                } else if (value.translation.height > 0 || shouldFlickDown) && currentIndex == 0 {
-                    // Swipe down from first song - go Home
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .heavy)
-                    impactFeedback.impactOccurred()
-                    withAnimation(.easeInOut(duration: 0.26)) {
-                        NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
-                    }
-                    handled = true
-                }
-            }
-            
-            // If not handled, snap back to center
-            if !handled {
-                withAnimation(.spring(response: 0.35, dampingFraction: 0.9, blendDuration: 0.0)) {
-                    slideOffset = 0
-                }
-            }
-            
-            dragOffset = .zero
-        }
+    // Paging manages transitions; custom drag end removed
+}
+
+// PreferenceKey to aggregate per-page visibility weights
+private struct PageVisibilityPreferenceKey: PreferenceKey {
+    static var defaultValue: [UUID: CGFloat] = [:]
+    static func reduce(value: inout [UUID: CGFloat], nextValue: () -> [UUID: CGFloat]) {
+        value.merge(nextValue(), uniquingKeysWith: { $1 })
     }
 }

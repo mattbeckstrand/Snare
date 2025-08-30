@@ -52,9 +52,7 @@ struct ContentView: View {
     @StateObject private var reelsTabViewModel = MusicReelsViewModel()
     
     var body: some View {
-        NavigationStack {
-            mainTabView
-        }
+        mainTabView
         .environmentObject(platformAuthViewModel)
         .onAppear(perform: handleOnAppear)
         .onDisappear(perform: handleOnDisappear)
@@ -147,6 +145,9 @@ struct ContentView: View {
             }
             .tag(4)
         }
+        .tint(selectedTab == 2 ? .white : Color.accentColor)
+        // Ensure the TabView's background extends under the tab bar area
+        .background(Color(.systemBackground).ignoresSafeArea(edges: .bottom))
         // Inject a UIKit accessor to detect tab reselection events without intercepting touches
         .background(
             Group {
@@ -157,13 +158,9 @@ struct ContentView: View {
                 #endif
             }
         )
-        .overlay(
-            // Navigation Links for full-page navigation
-            NavigationLink(destination: NotificationView().environmentObject(DeepLinkService.shared), isActive: $showNotifications) {
-                EmptyView()
-            }
-            .hidden()
-        )
+        .fullScreenCover(isPresented: $showNotifications) {
+            NotificationView().environmentObject(DeepLinkService.shared)
+        }
         .onChange(of: showNotifications) { isShowing in
             if !isShowing {
                 // When notification view is dismissed, check if we need to navigate
@@ -335,7 +332,6 @@ struct ContentView: View {
                 selectedTab = 0
             }
         }
-
         print("[ContentView] Initial selectedTab=\(selectedTab)")
         
         // Clear any stale deep link state when app appears

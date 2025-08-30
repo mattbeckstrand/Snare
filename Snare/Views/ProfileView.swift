@@ -2312,7 +2312,7 @@ struct RecentlyPlayedView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color(.systemBackground).ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea(edges: .top)
                 
                 VStack(spacing: 0) {
                     // Header
