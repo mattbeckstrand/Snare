@@ -57,7 +57,7 @@ struct HomeView: View {
         NavigationView {
             ScrollViewReader { proxy in
             ZStack {
-                Color(.systemBackground).ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea(edges: .top)
                 
                 ScrollView {
                     LazyVStack(spacing: 0) {

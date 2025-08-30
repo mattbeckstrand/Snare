@@ -2,6 +2,7 @@ import SwiftUI
 import AVFoundation
 import Combine
 import UIKit
+import Kingfisher
 
 @MainActor
 class MusicReelsViewModel: ObservableObject {
@@ -17,6 +18,10 @@ class MusicReelsViewModel: ObservableObject {
     @Published var previewProgress: Double = 0.0
     @Published var previewTimeRemaining: Int = 30
     @Published var currentIndex: Int = 0 // Persist reel position across view remounts
+    // Prepared assets for instant page swaps
+    @Published var preparedArtwork: [UUID: UIImage] = [:]
+    private var preparedAudio: [UUID: AVURLAsset] = [:]
+    private var preparedReady: Set<UUID> = []
     
     // Flag to reduce unnecessary updates during transitions
     private var isInTransition: Bool = false
@@ -35,6 +40,8 @@ class MusicReelsViewModel: ObservableObject {
     private var previewStartTime: Date?
     private var isLoadingMore: Bool = false
     private var hasCleanedUp: Bool = false
+    // Audio prefetch cache for next/previous items
+    private var audioPrefetchAssets: [UUID: AVURLAsset] = [:]
     
     init() {
         print("[MusicReels] 🏗️ ViewModel initialized")
@@ -190,6 +197,25 @@ class MusicReelsViewModel: ObservableObject {
             }
         }
     }
+
+    /// Called when paging has settled on a specific index. Starts playback immediately and prefetches neighbors.
+    func onPageSettled(to index: Int) {
+        guard recommendations.indices.contains(index) else { return }
+        currentIndex = index
+        let song = recommendations[index]
+        // Stop any current playback and start new one immediately
+        stopPlayback()
+        Task { [weak self] in
+            #if DEBUG
+            print("[Reels][VM] onPageSettled index=\(index) title=\(song.title)")
+            #endif
+            await self?.playSong(song)
+        }
+        // Prefetch neighbors in the background
+        Task { [weak self] in
+            await self?.prepareAssets(for: [index - 1, index, index + 1].filter { self?.recommendations.indices.contains($0) == true })
+        }
+    }
     
     func addToLibrary(_ song: Song) async {
         addingSongIds.insert(song.id)
@@ -273,11 +299,21 @@ class MusicReelsViewModel: ObservableObject {
     private func setupAudioSession() {
         do {
             let audioSession = AVAudioSession.sharedInstance()
-            try audioSession.setCategory(.playback, mode: .default, options: [])
+            try audioSession.setCategory(.playback, mode: .default, options: [.allowBluetooth, .allowAirPlay])
             try audioSession.setActive(true, options: [])
+            print("[MusicReels] Audio session setup successfully")
         } catch {
             print("Failed to setup audio session: \(error)")
-            // Don't fail completely, just log the error
+            // Try fallback configuration without options
+            do {
+                let audioSession = AVAudioSession.sharedInstance()
+                try audioSession.setCategory(.playback)
+                try audioSession.setActive(true)
+                print("[MusicReels] Audio session setup with fallback configuration")
+            } catch let fallbackError {
+                print("Failed to setup audio session with fallback: \(fallbackError)")
+                // Continue anyway - audio may still work in some cases
+            }
         }
     }
     
@@ -357,22 +393,7 @@ class MusicReelsViewModel: ObservableObject {
         // Light-weight stop of current playback instead of full teardown
         stopPlayback()
         
-        var resolvedPreviewUrl: String? = song.previewUrl
-        if (resolvedPreviewUrl ?? "").isEmpty {
-            // Try iTunes 30s preview by title + artist
-            let term = "\(song.title) \(song.artist)"
-            let itunesUrl = await ItunesPreviewService.shared.lookupPreviewUrl(term: term)
-            if !itunesUrl.isEmpty { resolvedPreviewUrl = itunesUrl }
-        }
-        if (resolvedPreviewUrl ?? "").isEmpty {
-            // As a last resort (only when connected to Spotify), try to find a Spotify preview via search
-            if musicServiceManager.isConnected(to: .spotify) {
-                if let first = try? await musicServiceManager.spotifyService.searchSongs(query: "\(song.title) \(song.artist)", limit: 1).first,
-                   let prev = first.previewUrl, !prev.isEmpty {
-                    resolvedPreviewUrl = prev
-                }
-            }
-        }
+        let resolvedPreviewUrl: String? = await resolvePreviewURL(for: song)
         guard let previewUrl = resolvedPreviewUrl, !previewUrl.isEmpty else {
             // If a provider is connected, play via provider; otherwise, no playback
             if musicServiceManager.hasAnyConnection {
@@ -468,6 +489,155 @@ class MusicReelsViewModel: ObservableObject {
         #if DEBUG
         print("[MusicReels][VM] observers after didPlayToEnd sink: \(cancellables.count)")
         #endif
+    }
+
+    /// Resolve the most likely preview URL for a song using multiple strategies.
+    private func resolvePreviewURL(for song: Song) async -> String? {
+        if let direct = song.previewUrl, !direct.isEmpty { return direct }
+        // Try iTunes 30s preview by title + artist
+        let term = "\(song.title) \(song.artist)"
+        let itunesUrl = await ItunesPreviewService.shared.lookupPreviewUrl(term: term)
+        if !itunesUrl.isEmpty { return itunesUrl }
+        // As a last resort (only when connected to Spotify), try to find a Spotify preview via search
+        if musicServiceManager.isConnected(to: .spotify) {
+            if let first = try? await musicServiceManager.spotifyService.searchSongs(query: term, limit: 1).first,
+               let prev = first.previewUrl, !prev.isEmpty {
+                return prev
+            }
+        }
+        return nil
+    }
+
+    /// Prefetch artwork and audio for the neighbors of the current index.
+    private func prefetchNeighbors(centerIndex: Int) async {
+        guard !recommendations.isEmpty else { return }
+        let neighborIndices = [centerIndex - 1, centerIndex + 1].filter { recommendations.indices.contains($0) }
+        var artworkURLs: [URL] = []
+        for idx in neighborIndices {
+            let song = recommendations[idx]
+            if let url = song.artworkURL, url.absoluteString.hasPrefix("http") { artworkURLs.append(url) }
+            else if !song.albumArtUrl.isEmpty, let url = URL(string: song.albumArtUrl) { artworkURLs.append(url) }
+        }
+        if !artworkURLs.isEmpty {
+            let prefetcher = ImagePrefetcher(urls: artworkURLs)
+            prefetcher.start()
+        }
+        // Prefetch audio assets
+        for idx in neighborIndices {
+            let song = recommendations[idx]
+            if let urlString = await resolvePreviewURL(for: song), let url = URL(string: urlString) {
+                let asset = AVURLAsset(url: url)
+                // Prime the 'playable' key; ignore result
+                asset.loadValuesAsynchronously(forKeys: ["playable"]) {}
+                await MainActor.run {
+                    audioPrefetchAssets[song.id] = asset
+                    // Keep only neighbors to avoid unbounded growth
+                    let validIds = neighborIndices.compactMap { recommendations[$0].id }
+                    audioPrefetchAssets = audioPrefetchAssets.filter { validIds.contains($0.key) }
+                }
+            }
+        }
+    }
+
+    // MARK: - Preparation APIs (artwork + audio)
+    func isSongPrepared(_ id: UUID) -> Bool { preparedReady.contains(id) }
+
+    func waitUntilPrepared(songId: UUID, timeout: TimeInterval = 0.6) async -> Bool {
+        let start = Date()
+        while Date().timeIntervalSince(start) < timeout {
+            if preparedReady.contains(songId) { return true }
+            try? await Task.sleep(nanoseconds: 30_000_000) // 30ms poll
+        }
+        return preparedReady.contains(songId)
+    }
+
+    func prepareAssets(for indices: [Int]) async {
+        guard !indices.isEmpty else { return }
+        for idx in indices {
+            guard recommendations.indices.contains(idx) else { continue }
+            let song = recommendations[idx]
+            let songId = song.id
+            #if DEBUG
+            print("[Reels][VM][Prepare] idx=\(idx) title=\(song.title)")
+            #endif
+            // Artwork: try memory/disk cache via Kingfisher first
+            if preparedArtwork[songId] == nil {
+                if let url = song.artworkURL ?? URL(string: song.albumArtUrl), url.absoluteString.hasPrefix("http") {
+                    let cache = KingfisherManager.shared.cache
+                    // Try to retrieve (memory/disk). If found, store to prepared and mark ready later
+                    let result = await withCheckedContinuation { continuation in
+                        cache.retrieveImage(forKey: url.absoluteString) { res in
+                            continuation.resume(returning: res)
+                        }
+                    }
+                    if case .success(let cacheResult) = result, let image = cacheResult.image {
+                        await MainActor.run { self.preparedArtwork[songId] = image }
+                        #if DEBUG
+                        print("[Reels][VM][Prepare] artwork cache hit idx=\(idx) url=\(url.absoluteString)")
+                        #endif
+                    } else {
+                        // Download and store using URLSession (async to avoid main thread blocking)
+                        do {
+                            let (data, _) = try await URLSession.shared.data(from: url)
+                            if let image = UIImage(data: data) {
+                                await MainActor.run {
+                                    self.preparedArtwork[songId] = image
+                                    KingfisherManager.shared.cache.store(image, forKey: url.absoluteString)
+                                }
+                                #if DEBUG
+                                print("[Reels][VM][Prepare] artwork downloaded idx=\(idx) url=\(url.absoluteString) size=\(image.size)")
+                                #endif
+                            }
+                        } catch {
+                            print("[Reels][VM][Prepare] artwork download failed idx=\(idx) url=\(url.absoluteString) error=\(error)")
+                        }
+                    }
+                }
+            }
+            // Audio: prepare AVURLAsset playable
+            if preparedAudio[songId] == nil {
+                if let urlString = await resolvePreviewURL(for: song), let url = URL(string: urlString) {
+                    let asset = AVURLAsset(url: url)
+                    preparedAudio[songId] = asset
+                    asset.loadValuesAsynchronously(forKeys: ["playable"]) { }
+                    #if DEBUG
+                    print("[Reels][VM][Prepare] audio asset primed idx=\(idx) url=\(url.absoluteString)")
+                    #endif
+                }
+            }
+            // Mark ready if both are ready
+            await MainActor.run {
+                if let img = preparedArtwork[songId], img.size.width > 0,
+                   let asset = preparedAudio[songId] {
+                    var error: NSError?
+                    let status = asset.statusOfValue(forKey: "playable", error: &error)
+                    if status == .loaded {
+                        preparedReady.insert(songId)
+                        #if DEBUG
+                        print("[Reels][VM][Prepare] READY idx=\(idx) title=\(song.title)")
+                        #endif
+                    }
+                }
+            }
+        }
+    }
+
+    func playPrepared(songId: UUID) {
+        guard let song = recommendations.first(where: { $0.id == songId }) else { return }
+        #if DEBUG
+        print("[Reels][VM] playPrepared title=\(song.title)")
+        #endif
+        if let asset = preparedAudio[songId] {
+            let item = AVPlayerItem(asset: asset)
+            audioPlayer = AVPlayer(playerItem: item)
+            currentPlayingSong = song
+            isPlaying = true
+            audioPlayer?.play()
+            startPreviewTimer()
+            Task { await seenSongsService.markSongAsSeen(songId: songId, context: "reels") }
+            return
+        }
+        Task { await playSong(song) }
     }
     
     private func playFromMusicPlatform(_ song: Song) async {

@@ -24,7 +24,7 @@ struct DiscoverView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color(.systemBackground).ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea(edges: .top)
                 
                 VStack(spacing: 0) {
                     // Search bar at top
@@ -968,7 +968,7 @@ struct AllScenariosView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color(.systemBackground).ignoresSafeArea()
+                Color.blue.ignoresSafeArea(edges: .top)
                 
                 if isLoading {
                     VStack {

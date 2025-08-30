@@ -6,6 +6,7 @@ import Kingfisher
 class ArtworkLoader: ObservableObject {
     @Published var image: UIImage?
     @Published var isLoading: Bool = false
+    @Published var currentSongId: UUID? = nil
     
     private let loadingStateManager = LoadingStateManager.shared
     private static var itunesLookupTimestamps: [String: Date] = [:]
@@ -13,14 +14,12 @@ class ArtworkLoader: ObservableObject {
     private var currentToken: UUID?
 
     func loadArtwork(for song: Song) async {
-        // Reset state
-        image = nil // Clear previously shown image to avoid stale artwork
+        currentSongId = song.id
         isLoading = false
         let token = UUID()
         currentToken = token
         
-        // print("[ArtworkLoader] loadArtwork start title='\(song.title)' artist='\(song.artist)' album='\(song.album)' albumArtUrl='\(song.albumArtUrl)' spotifyId='\(song.spotifyId ?? "nil")' appleMusicId='\(song.appleMusicId ?? "nil")'")
-        // Priority 1: Check Kingfisher cache first
+        // Priority 1: Check Kingfisher cache first without clearing current image to avoid flicker on cache hits
         if !song.albumArtUrl.isEmpty, let url = URL(string: song.albumArtUrl) {
             let cache = KingfisherManager.shared.cache
             let cacheResult = await withCheckedContinuation { continuation in
@@ -36,6 +35,9 @@ class ArtworkLoader: ObservableObject {
             }
         }
         
+        // No cache hit; clear to avoid showing stale image while we fetch/resolve
+        image = nil
+
         // Priority 2: Try to load from valid HTTP URL (skip user-specific URLs)
         if let url = song.artworkURL, 
            url.absoluteString.hasPrefix("http") && 
@@ -187,7 +189,10 @@ class ArtworkLoader: ObservableObject {
         
         Task {
             do {
-                let (data, response) = try await URLSession.shared.data(from: url)
+                // Add timeout protection to prevent hangs
+                let (data, response) = try await withTimeout(seconds: 5.0) {
+                    try await URLSession.shared.data(from: url)
+                }
 
                 
                 // Check if response is valid

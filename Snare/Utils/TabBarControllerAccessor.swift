@@ -51,6 +51,8 @@ struct TabBarControllerAccessor: UIViewControllerRepresentable {
         // Attach tap recognizer once to detect re-taps on the same tab item
         // Keep a weak reference for diagnostics if needed
         coordinator.tabBarController = resolved
+        // Ensure initial appearance matches current selected tab
+        coordinator.applyAppearance(for: resolved.selectedIndex, in: resolved)
     }
 
     private func findTabBarController(from root: UIViewController) -> UITabBarController? {
@@ -68,6 +70,24 @@ struct TabBarControllerAccessor: UIViewControllerRepresentable {
         var lastSelectedIndex: Int?
         weak var tabBarController: UITabBarController?
         weak var previousDelegate: UITabBarControllerDelegate?
+
+        fileprivate func applyAppearance(for index: Int, in tabBarController: UITabBarController) {
+            let appearance = UITabBarAppearance()
+            let tabBar = tabBarController.tabBar
+            if index == 2 {
+                // Reels: solid black background
+                appearance.configureWithOpaqueBackground()
+                appearance.backgroundColor = .black
+                tabBar.isTranslucent = false
+            } else {
+                // Other tabs: system default material/blur background
+                appearance.configureWithDefaultBackground()
+                tabBar.isTranslucent = true
+            }
+            tabBar.standardAppearance = appearance
+            tabBar.scrollEdgeAppearance = appearance
+            print("[TabBarAccessor] Applied tab bar appearance for index=\(index)")
+        }
 
         func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController) -> Bool {
             if let index = tabBarController.viewControllers?.firstIndex(of: viewController) {
@@ -89,6 +109,8 @@ struct TabBarControllerAccessor: UIViewControllerRepresentable {
 
         func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
             let index = tabBarController.selectedIndex
+            // Apply instance-level appearance based on selected tab
+            applyAppearance(for: index, in: tabBarController)
             // Additional safety: emit reselection if same index selected again
             if let last = lastSelectedIndex, last == index {
                 print("[TabBarAccessor] didSelect re-tap detected on index=\(index)")

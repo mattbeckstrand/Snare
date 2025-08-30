@@ -434,7 +434,7 @@ struct UserProfileView: View {
     @ViewBuilder
     private var mainBodyContent: some View {
         ZStack {
-            Color(.systemBackground).ignoresSafeArea()
+            Color(.systemBackground).ignoresSafeArea(edges: .top)
             
             if viewModel.isLoading {
                 ProgressView("Loading Profile...")
@@ -2977,7 +2977,7 @@ struct UserRecentlyPlayedView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color(.systemBackground).ignoresSafeArea()
+                Color(.systemBackground).ignoresSafeArea(edges: .top)
                 
                 VStack(spacing: 0) {
                     // Header
