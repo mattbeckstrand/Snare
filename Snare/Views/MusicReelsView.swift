@@ -43,6 +43,10 @@ struct MusicReelsView: View {
     @State private var lastVisibilityUpdate: Date = Date.distantPast
     // One-time guard per recommendations change to avoid double positioning
     @State private var didPositionForCurrentRecs: Bool = false
+    // Defer initial scroll target until after first layout/visibility
+    @State private var pendingInitialTargetId: UUID? = nil
+    // One-time correction gate after layout stabilizes
+    @State private var didApplyInitialCorrection: Bool = false
 
     // Callbacks to delegate navigation to the root NavigationStack
     private let onOpenSong: ((Song) -> Void)?
@@ -107,21 +111,18 @@ struct MusicReelsView: View {
         .onChange(of: viewModel.recommendations) { _, newRecs in
             // Reset per-change positioning guard
             didPositionForCurrentRecs = false
+            didApplyInitialCorrection = false
             // Clamp current index to new bounds
             if !newRecs.isEmpty && currentIndex >= newRecs.count {
                 currentIndex = max(0, newRecs.count - 1)
             }
             // Position scroll to the restored index exactly once per data load
-            if !newRecs.isEmpty, !didPositionForCurrentRecs {
+            if !newRecs.isEmpty {
                 let startIndex = min(max(0, viewModel.currentIndex), max(0, newRecs.count - 1))
                 if newRecs.indices.contains(startIndex) {
                     let targetId = newRecs[startIndex].id
-                    // Only set when no scroll target yet or when current target is not present in new dataset
-                    let currentTargetStillValid = scrollId.flatMap { sid in newRecs.contains(where: { $0.id == sid }) } ?? false
-                    if scrollId == nil || !currentTargetStillValid {
-                        scrollId = targetId
-                        didPositionForCurrentRecs = true
-                    }
+                    // Defer applying until after layout/visibility is available
+                    pendingInitialTargetId = targetId
                     currentIndex = startIndex
                     // Artwork will be loaded when onPageSettled fires
                     didStartAutoplay = true
@@ -190,7 +191,7 @@ struct MusicReelsView: View {
     private var mainContentView: some View {
         // iOS 17+ native paging with explicit viewport-sized pages
         GeometryReader { proxy in
-            let pageHeight = proxy.size.height + proxy.safeAreaInsets.bottom
+            let pageHeight = proxy.size.height
             ScrollView(.vertical) {
                 LazyVStack(spacing: 0) {
                     ForEach(viewModel.recommendations, id: \.id) { song in
@@ -217,7 +218,6 @@ struct MusicReelsView: View {
             .scrollTargetBehavior(.paging)
             .contentMargins(.vertical, 0, for: .scrollContent)
             .scrollPosition(id: $scrollId)
-            .ignoresSafeArea(edges: .bottom)
             .coordinateSpace(name: "reelsScroll")
         }
         .onPreferenceChange(PageVisibilityPreferenceKey.self) { dict in
@@ -226,6 +226,16 @@ struct MusicReelsView: View {
             guard now.timeIntervalSince(lastVisibilityUpdate) > 0.1 else { return }
             lastVisibilityUpdate = now
             
+            // One-time correction after layout: ensure the intended page is centered
+            if !didApplyInitialCorrection {
+                let desiredId = pendingInitialTargetId ?? dict.max(by: { $0.value < $1.value })?.key
+                if let desiredId, desiredId != scrollId {
+                    scrollId = desiredId
+                }
+                didApplyInitialCorrection = true
+                didPositionForCurrentRecs = true
+            }
+
             // Opportunistically prepare artwork for the two most visible pages
             let ids = dict.keys
             let indices = viewModel.recommendations.enumerated().compactMap { ids.contains($0.element.id) ? $0.offset : nil }
@@ -287,7 +297,7 @@ struct MusicReelsView: View {
                 addToLibraryView(for: song)
                     .padding(.top, 2)
             }
-            .offset(y: -60)
+            .offset(y: -24)
             .offset(y: slideOffset)
         }
         .onAppear {
@@ -299,61 +309,10 @@ struct MusicReelsView: View {
         }
     }
 
-    // Per-page background that stays confined to the page bounds
+    // Per-page background: force solid black only
     private func pageBackground(for song: Song) -> some View {
-        Group {
-            if let img = viewModel.preparedArtwork[song.id] {
-                Image(uiImage: img)
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: isTransitioning ? 10 : 30)
-                    .opacity(0.35)
-                    .allowsHitTesting(false)
-                    .onAppear {
-                        #if DEBUG
-                        if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
-                            print("[Reels][BG] using prepared artwork for idx=\(idx) title=\(song.title)")
-                        }
-                        #endif
-                    }
-            } else if let url = (song.artworkURL ?? URL(string: song.albumArtUrl)) {
-                KFImage(url)
-                    .cacheOriginalImage()
-                    .onSuccess { _ in
-                        #if DEBUG
-                        if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
-                            print("[Reels][BG] KFImage success idx=\(idx) title=\(song.title)")
-                        }
-                        #endif
-                    }
-                    .onFailure { _ in
-                        #if DEBUG
-                        if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
-                            print("[Reels][BG] KFImage failure idx=\(idx) title=\(song.title)")
-                        }
-                        #endif
-                    }
-                    .resizable()
-                    .scaledToFill()
-                    .blur(radius: isTransitioning ? 10 : 30)
-                    .opacity(0.35)
-                    .allowsHitTesting(false)
-            } else {
-                LinearGradient(
-                    gradient: Gradient(colors: [Color.black.opacity(0.65), Color.black.opacity(0.4), Color.black.opacity(0.65)]),
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .allowsHitTesting(false)
-                .onAppear {
-                    #if DEBUG
-                    if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
-                        print("[Reels][BG] fallback gradient idx=\(idx) title=\(song.title)")
-                    }
-                    #endif
-                }
-            }
-        }
+        Color.black
+            .allowsHitTesting(false)
     }
 
     // Compute visibility weight for a page and return as a single-entry map
