@@ -456,6 +456,14 @@ private struct AlbumInfoRow: View {
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
             }
+
+            // Release date (if available)
+            if let date = album.releaseDate {
+                Text("Released \(itemFormatter.string(from: date))")
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal)

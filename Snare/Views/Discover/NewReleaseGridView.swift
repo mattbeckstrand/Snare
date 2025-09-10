@@ -11,16 +11,22 @@ struct NewReleaseGridView: View {
     let releases: [NewRelease]
     @Environment(\.dismiss) private var dismiss
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 20), count: 2)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 3)
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 24) {
+            LazyVGrid(columns: columns, spacing: 20) {
                 ForEach(releases) { rel in
                     NavigationLink(destination: AlbumDetailView(album: rel.album)) {
-                        AlbumArtworkView(albumName: rel.album.title, artistName: rel.album.artist, artworkUrl: rel.album.artworkUrl)
+                        AlbumArtworkView(albumName: rel.album.title, artistName: rel.album.artist, artworkUrl: rel.album.artworkUrl, contentMode: .fill)
+                            .frame(maxWidth: CGFloat.infinity)
                             .aspectRatio(1, contentMode: .fill)
-                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(Color.secondary.opacity(0.1), lineWidth: 0.5)
+                            )
+                            .debugSize("NewReleaseGridView.tile")
                     }
                 }
             }

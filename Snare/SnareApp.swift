@@ -36,7 +36,11 @@ struct SnareApp: App {
     
     var body: some Scene {
         WindowGroup {
-            RootView()
+            ZStack {
+                AppColors.background.ignoresSafeArea()
+                RootView()
+                    .background(Color.clear)
+            }
                 .environmentObject(authViewModel)
                 .environmentObject(NotificationService.shared)
                 .environmentObject(StartupPerformanceManager.shared)

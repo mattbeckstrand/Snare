@@ -150,7 +150,7 @@ struct MusicReelsView: View {
     // MARK: - Background View
     @ViewBuilder
     private var backgroundView: some View {
-        Color.black.ignoresSafeArea()
+        AppColors.background.ignoresSafeArea()
     }
     
     // MARK: - Content View

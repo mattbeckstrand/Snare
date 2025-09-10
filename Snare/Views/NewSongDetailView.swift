@@ -464,14 +464,51 @@ struct RatingsView: View {
 // MARK: - Song Info Header (centered artwork + title + secondary info)
 private struct SongInfoHeader: View {
     let song: Song
+    @ObservedObject private var player = MusicServiceManager.shared
+    @ObservedObject private var platformAuth = MusicPlatformAuthViewModel.shared
     
     var body: some View {
         VStack(alignment: .center, spacing: 12) {
             // Artwork centered (match album page sizing)
-            MusicArtworkView(song: song)
-                .frame(width: 220, height: 220)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .shadow(radius: 6)
+            ZStack(alignment: .bottomTrailing) {
+                MusicArtworkView(song: song)
+                    .frame(width: 220, height: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .shadow(radius: 6)
+
+                // Play/Pause overlay button
+                let canPlay = player.hasAnyConnection
+                let isCurrent: Bool = {
+                    if let current = player.currentSong {
+                        if current.id == song.id { return player.isPlaying }
+                        // Fallback match by title+artist
+                        return current.title == song.title && current.artist == song.artist && player.isPlaying
+                    }
+                    return false
+                }()
+
+                Button(action: {
+                    Task {
+                        if isCurrent {
+                            _ = try? await MusicServiceManager.shared.pausePlayback()
+                        } else {
+                            _ = try? await MusicServiceManager.shared.playSong(song)
+                        }
+                    }
+                }) {
+                    Image(systemName: isCurrent ? "pause.fill" : "play.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(10)
+                        .background(Color.black.opacity(0.7))
+                        .clipShape(Circle())
+                        .shadow(radius: 2)
+                }
+                .disabled(!canPlay)
+                .opacity(canPlay ? 1 : 0.4)
+                .padding(.trailing, 10)
+                .padding(.bottom, 10)
+            }
             
             // Title
             Text(song.title)
@@ -512,6 +549,14 @@ private struct SongInfoHeader: View {
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(1)
+            }
+
+            // Release date (if available)
+            if let date = song.releaseDate {
+                Text("Released \(itemFormatter.string(from: date))")
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
             }
         }
         .frame(maxWidth: .infinity)
@@ -618,7 +663,7 @@ struct HeroHeaderView: View {
             .frame(height: 300)
             .overlay(
                 LinearGradient(
-                    gradient: Gradient(colors: [.clear, Color(.systemBackground)]),
+                    gradient: Gradient(colors: [.clear, AppColors.background]),
                     startPoint: .center,
                     endPoint: .bottom
                 )

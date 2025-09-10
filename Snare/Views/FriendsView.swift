@@ -20,6 +20,8 @@ struct FriendsView: View {
     
     var body: some View {
         NavigationView {
+            ZStack {
+                AppColors.background.ignoresSafeArea()
             VStack(spacing: 0) {
                 // Tab Selector
                 tabSelector
@@ -128,6 +130,7 @@ struct FriendsView: View {
                     await viewModel.refreshAll(forceRefresh: true)
                 }
             }
+            }
         }
     }
     
@@ -143,7 +146,7 @@ struct FriendsView: View {
                     VStack(spacing: 4) {
                         Text(tab.rawValue)
                             .appTextStyle(selectedTab == tab ? .body : .secondary)
-                            .foregroundColor(.black)
+                            .foregroundColor(.primary)
                         
                         // Underline indicator
                         Rectangle()

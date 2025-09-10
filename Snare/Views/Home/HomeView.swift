@@ -57,7 +57,7 @@ struct HomeView: View {
         NavigationView {
             ScrollViewReader { proxy in
             ZStack {
-                Color(.systemBackground).ignoresSafeArea(edges: .top)
+                AppColors.background.ignoresSafeArea(edges: .top)
                 
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -598,7 +598,7 @@ struct HomeView: View {
             }
             .padding(.horizontal, 20)
             .padding(.top, 0)
-            .background(Color(.systemBackground))
+            .background(AppColors.background)
             
             // Tutorial hint positioned relative to the Snare logo with dismiss X
             if (viewModel.tutorialPhase == .switchToForYouIntro || tutorialPhaseObserver == .switchToForYouIntro) && selectedFeedSegment == 0 {

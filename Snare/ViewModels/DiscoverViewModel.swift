@@ -645,7 +645,7 @@ class DiscoverViewModel: ObservableObject {
             
             await MainActor.run {
                 guard !albums.isEmpty else { return }
-                let trimmed = Array(albums.prefix(6))
+                let trimmed = Array(albums.prefix(12))
                 self.newReleases = trimmed
                 self.cacheDiscoverData(key: "newReleases", data: trimmed as [Album])
                 self.lastDataFetch["newReleases"] = Date()

@@ -5,12 +5,14 @@ struct AlbumArtworkView: View {
     let albumName: String
     let artistName: String
     let artworkUrl: String?
+    let contentMode: SwiftUI.ContentMode
     @StateObject private var artworkLoader = AlbumArtworkLoader()
     
-    init(albumName: String, artistName: String, artworkUrl: String? = nil) {
+    init(albumName: String, artistName: String, artworkUrl: String? = nil, contentMode: SwiftUI.ContentMode = .fill) {
         self.albumName = albumName
         self.artistName = artistName
         self.artworkUrl = artworkUrl
+        self.contentMode = contentMode
     }
     
     var body: some View {
@@ -18,7 +20,7 @@ struct AlbumArtworkView: View {
             if let image = artworkLoader.image {
                 Image(uiImage: image)
                     .resizable()
-                    .aspectRatio(contentMode: .fill)
+                    .aspectRatio(contentMode: contentMode)
             } else {
                 Rectangle()
                     .fill(Color.gray.opacity(0.1))

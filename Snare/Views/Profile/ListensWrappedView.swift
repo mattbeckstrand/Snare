@@ -66,13 +66,13 @@ struct ListensWrappedView: View {
             // Page indicators - centered
             HStack(spacing: 8) {
                 Circle()
-                    .fill(currentPage == 0 ? Color.blue : Color.secondary.opacity(0.3))
+                    .fill(currentPage == 0 ? AppColors.accent : Color.secondary.opacity(0.25))
                     .frame(width: 8, height: 8)
                 Circle()
-                    .fill(currentPage == 1 ? Color.blue : Color.secondary.opacity(0.3))
+                    .fill(currentPage == 1 ? AppColors.accent : Color.secondary.opacity(0.25))
                     .frame(width: 8, height: 8)
                 Circle()
-                    .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
+                    .fill(currentPage == 2 ? AppColors.accent : Color.secondary.opacity(0.25))
                     .frame(width: 8, height: 8)
             }
             .padding(.top, 25)
@@ -129,6 +129,22 @@ struct TopMusicSection<T: Identifiable>: View {
     
     private let sectionHeight: CGFloat = 400
     
+    // MARK: - Visual Design Helpers
+    private var sectionGradient: LinearGradient {
+        let colors: [Color]
+        switch title {
+        case "Top Artists":
+            colors = [Color.purple, Color.pink]
+        case "Top Songs":
+            colors = [Color.teal, Color.blue]
+        case "Top Albums":
+            colors = [Color.orange, Color.red]
+        default:
+            colors = [Color.gray.opacity(0.7), Color.gray]
+        }
+        return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             // Section Header - matching display name font style
@@ -136,14 +152,34 @@ struct TopMusicSection<T: Identifiable>: View {
                 Text(title)
                     .appTextStyle(.sectionTitle)
                     .fontWeight(.bold)
+                    .overlay(
+                        sectionGradient
+                            .mask(
+                                Text(title)
+                                    .appTextStyle(.sectionTitle)
+                                    .fontWeight(.bold)
+                            )
+                    )
+                    .foregroundColor(.clear)
                 
                 Spacer()
                 
                 Button(action: onSeeMore) {
                     Text("See All")
                         .appTextStyle(.secondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            Capsule(style: .continuous)
+                                .fill(Color.white.opacity(0.08))
+                        )
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+                        )
                         .foregroundColor(.primary)
                 }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 20)
             
@@ -181,6 +217,7 @@ struct TopMusicSection<T: Identifiable>: View {
         }
         // .padding(.top, 20) // REMOVED: This was causing the large unwanted gap.
         .frame(width: UIScreen.main.bounds.width, height: sectionHeight, alignment: .top) // Ensure fixed height, top-aligned
+        .background(Color.clear)
         .background(
             Group {
                 if onItemTapped == nil {
@@ -247,20 +284,46 @@ struct TopMusicRow<T: Identifiable>: View {
         self.onRowTapped = onRowTapped
     }
     
+    // MARK: - Visual helpers
+    private var rowGradient: LinearGradient {
+        let colors: [Color]
+        if item is ArtistDisplayItem {
+            colors = [Color.purple, Color.pink]
+        } else if item is AlbumDisplayItem {
+            colors = [Color.orange, Color.red]
+        } else {
+            colors = [Color.teal, Color.blue]
+        }
+        return LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing)
+    }
+    
+    private var badgeBackground: Color { Color.secondary.opacity(0.15) }
+    
     var body: some View {
-        // Exact same code as TopSongRowView from discovery page
-        HStack(spacing: 8) {
+        // Exact same code as TopSongRowView from discovery page, with aesthetic upgrades
+        HStack(spacing: 10) {
             // Rank indicator
             Text("\(rank)")
-                .appTextStyle(.secondary)
+                .appTextStyle(.caption)
+                .fontWeight(.bold)
                 .foregroundColor(.primary)
-                .frame(width: 22, alignment: .leading)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    Capsule(style: .continuous)
+                        .fill(rowGradient.opacity(0.5))
+                )
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+                )
 
             // Album artwork
             if let songItem = item as? SongDisplayItem {
                 MusicArtworkView(song: songItem.song)
-                    .frame(width: 44, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .frame(width: 52, height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 4)
             } else if let albumItem = item as? AlbumDisplayItem {
                 let albumSong = Song(
                     id: UUID(),
@@ -280,19 +343,21 @@ struct TopMusicRow<T: Identifiable>: View {
                     isrc: nil
                 )
                 MusicArtworkView(song: albumSong)
-                    .frame(width: 44, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .frame(width: 52, height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 4)
             } else if let artistItem = item as? ArtistDisplayItem {
                 ArtistArtworkView(artistName: artistItem.artistName)
-                    .frame(width: 44, height: 44)
-                    .clipShape(RoundedRectangle(cornerRadius: 22))
+                    .frame(width: 52, height: 52)
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 4)
             }
 
             // Song details
             VStack(alignment: .leading, spacing: 1) {
                 if let songItem = item as? SongDisplayItem {
                     Text(songItem.song.title)
-                        .appTextStyle(.secondary)
+                        .appTextStyle(.headline)
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
@@ -302,7 +367,7 @@ struct TopMusicRow<T: Identifiable>: View {
                         .lineLimit(1)
                 } else if let albumItem = item as? AlbumDisplayItem {
                     Text(albumItem.albumName)
-                        .appTextStyle(.secondary)
+                        .appTextStyle(.headline)
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
@@ -312,7 +377,7 @@ struct TopMusicRow<T: Identifiable>: View {
                         .lineLimit(1)
                 } else if let artistItem = item as? ArtistDisplayItem {
                     Text(artistItem.artistName)
-                        .appTextStyle(.secondary)
+                        .appTextStyle(.headline)
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
@@ -328,16 +393,25 @@ struct TopMusicRow<T: Identifiable>: View {
             Spacer()
 
             // Listen count
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 Image(systemName: "headphones")
                     .appTextStyle(.caption)
-                    .foregroundColor(.gray)
                 Text("\(playCount)")
                     .appTextStyle(.caption)
-                    .foregroundColor(.gray)
             }
+            .foregroundColor(.secondary)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(badgeBackground)
+            )
+            .overlay(
+                Capsule(style: .continuous)
+                    .stroke(Color.white.opacity(0.12), lineWidth: 0.5)
+            )
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6)
         .contentShape(Rectangle())
         .onTapGesture {
             onRowTapped?()
@@ -365,7 +439,7 @@ struct EmptyStateView: View {
         VStack(spacing: 12) {
             Image(systemName: "music.note.list")
                 .appTextStyle(.display)
-                .appForeground(AppColors.secondary)
+                .appForeground(AppColors.accent)
             
             Text("No listening data yet")
                 .appTextStyle(.secondary)
