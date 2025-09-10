@@ -47,6 +47,22 @@ struct MusicReelsView: View {
     @State private var pendingInitialTargetId: UUID? = nil
     // One-time correction gate after layout stabilizes
     @State private var didApplyInitialCorrection: Bool = false
+    // Debounced settle for scrollId to avoid mid-gesture jumps
+    @State private var scrollSettleWorkItem: DispatchWorkItem? = nil
+    private let scrollSettleDelay: TimeInterval = 0.05
+    @State private var isClampingScrollJump: Bool = false
+    // Prevent double-advance within a single flick by locking to first committed page briefly
+    @State private var lastCommittedScrollId: UUID? = nil
+    @State private var commitLockUntil: Date = .distantPast
+    private let commitLockWindow: TimeInterval = 0.35
+    // (Immediate play) keep vars but unused now
+    @State private var lastScrollCommitAt: Date = .distantPast
+    private let minPageCommitInterval: TimeInterval = 0.0
+    @State private var lastVisibilityMap: [UUID: CGFloat] = [:]
+    @State private var candidateId: UUID? = nil
+    @State private var candidateSince: Date = .distantPast
+    private let commitVisibilityThreshold: CGFloat = 0.0
+    private let commitDwellTime: TimeInterval = 0.0
 
     // Callbacks to delegate navigation to the root NavigationStack
     private let onOpenSong: ((Song) -> Void)?
@@ -59,6 +75,11 @@ struct MusicReelsView: View {
         self.onOpenSong = onOpenSong
         self.onOpenArtist = onOpenArtist
         self.onOpenAlbum = onOpenAlbum
+    }
+    
+    // MARK: - Logging
+    private func reelsLog(_ event: String, _ details: String = "") {
+        print("[Reels][MusicReelsView] \(event) \(details)")
     }
     
     // Safely derive the song to display. Prefer the actively playing song, otherwise clamp index.
@@ -79,7 +100,6 @@ struct MusicReelsView: View {
 
         .onAppear {
             appearCount += 1
-            print("[MusicReels] 🎬 View appeared with ID: \(viewId) (#\(appearCount)) pathCount=0")
             
             // Only reset critical flags that could prevent proper functioning
             didStartAutoplay = false
@@ -94,8 +114,7 @@ struct MusicReelsView: View {
                 }
             }
             // If we already have a paused current song, resume it on return.
-            if let current = viewModel.currentPlayingSong, !viewModel.isPlaying {
-                print("[Reels][Autoplay] Resuming paused song: \(current.title)")
+            if let _ = viewModel.currentPlayingSong, !viewModel.isPlaying {
                 viewModel.resumePlayback()
                 didStartAutoplay = true
             }
@@ -105,13 +124,20 @@ struct MusicReelsView: View {
         .background(
             GeometryReader { proxy in
                 Color.clear
-                    .onAppear { reelHeight = proxy.size.height }
+                    .onAppear {
+                        reelHeight = proxy.size.height
+                        viewportHeight = proxy.size.height
+                    }
             }
         )
         .onChange(of: viewModel.recommendations) { _, newRecs in
-            // Reset per-change positioning guard
-            didPositionForCurrentRecs = false
-            didApplyInitialCorrection = false
+            reelsLog("RECS_CHANGED", "count=\(newRecs.count)")
+            // Only clear correction if current target is invalid
+            let currentTargetStillValid = scrollId.flatMap { sid in newRecs.contains(where: { $0.id == sid }) } ?? false
+            if !currentTargetStillValid {
+                didPositionForCurrentRecs = false
+                didApplyInitialCorrection = false
+            }
             // Clamp current index to new bounds
             if !newRecs.isEmpty && currentIndex >= newRecs.count {
                 currentIndex = max(0, newRecs.count - 1)
@@ -121,8 +147,11 @@ struct MusicReelsView: View {
                 let startIndex = min(max(0, viewModel.currentIndex), max(0, newRecs.count - 1))
                 if newRecs.indices.contains(startIndex) {
                     let targetId = newRecs[startIndex].id
-                    // Defer applying until after layout/visibility is available
-                    pendingInitialTargetId = targetId
+                    // Only set a pending target if we don't already have a valid one
+                    if !currentTargetStillValid {
+                        pendingInitialTargetId = targetId
+                        reelsLog("PENDING_TARGET_SET", "index=\(startIndex)")
+                    }
                     currentIndex = startIndex
                     // Artwork will be loaded when onPageSettled fires
                     didStartAutoplay = true
@@ -131,11 +160,13 @@ struct MusicReelsView: View {
         }
         .onDisappear {
             disappearCount += 1
-            print("[MusicReels] 🚪 View disappearing with ID: \(viewId) (#\(disappearCount)) pathCount=0")
             // Pause when leaving Reels; do not fully cleanup so we can restore
             viewModel.pausePlayback()
             didStartAutoplay = false
             didInitialAppear = false
+            // Cancel any pending scroll settle tasks
+            scrollSettleWorkItem?.cancel()
+            scrollSettleWorkItem = nil
         }
     }
     
@@ -225,52 +256,73 @@ struct MusicReelsView: View {
             let now = Date()
             guard now.timeIntervalSince(lastVisibilityUpdate) > 0.1 else { return }
             lastVisibilityUpdate = now
+            lastVisibilityMap = dict
             
             // One-time correction after layout: ensure the intended page is centered
             if !didApplyInitialCorrection {
-                let desiredId = pendingInitialTargetId ?? dict.max(by: { $0.value < $1.value })?.key
-                if let desiredId, desiredId != scrollId {
-                    scrollId = desiredId
+                // Only perform correction to a previously computed pending target
+                if let desiredId = pendingInitialTargetId {
+                    let strongestWeight = dict.values.max() ?? 0
+                    if (scrollId == nil || scrollId != desiredId) && strongestWeight >= 0.78 {
+                        reelsLog("INITIAL_CORRECTION", "setting scrollId to pending target")
+                        scrollId = desiredId
+                    } else {
+                        reelsLog("INITIAL_CORRECTION_SKIPPED", "strongestWeight=\(String(format: "%.2f", strongestWeight))")
+                    }
+                    didApplyInitialCorrection = true
+                    didPositionForCurrentRecs = true
+                    // Clear pending target once used or evaluated
+                    pendingInitialTargetId = nil
                 }
-                didApplyInitialCorrection = true
-                didPositionForCurrentRecs = true
             }
 
             // Opportunistically prepare artwork for the two most visible pages
             let ids = dict.keys
             let indices = viewModel.recommendations.enumerated().compactMap { ids.contains($0.element.id) ? $0.offset : nil }
-            #if DEBUG
-            let top = dict.sorted { $0.value > $1.value }.prefix(2)
-            let labels = top.map { entry in
-                if let idx = viewModel.recommendations.firstIndex(where: { $0.id == entry.key }) {
-                    let s = viewModel.recommendations[idx]
-                    return "#\(idx) (\(s.title)) w=\(String(format: "%.2f", entry.value))"
-                }
-                return "? w=\(String(format: "%.2f", entry.value))"
-            }.joined(separator: ", ")
-            print("[Reels][Visibility] Top pages: \(labels)")
-            #endif
             Task { await viewModel.prepareAssets(for: indices) }
         }
         .onChange(of: scrollId) { _, newId in
-            guard let newId = newId, let idx = viewModel.recommendations.firstIndex(where: { $0.id == newId }) else { return }
-            // Let native paging settle; avoid programmatically changing scrollId here
+            // Immediate handling: start playback as soon as the page changes
+            guard let newId = newId else { return }
+            guard let idx = viewModel.recommendations.firstIndex(where: { $0.id == newId }) else { return }
+            let oldIndex = currentIndex
+            let delta = idx - oldIndex
+            reelsLog("SCROLL_ID_CHANGED", "from=\(oldIndex) to=\(idx) delta=\(delta)")
+            if abs(delta) > 1 {
+                reelsLog("JUMP_DETECTED", "from=\(oldIndex) to=\(idx) recommendations=\(viewModel.recommendations.count)")
+                // Clamp to single-step to avoid skipping songs unintentionally
+                if !isClampingScrollJump {
+                    let step = delta > 0 ? 1 : -1
+                    let clampedIndex = max(0, min(viewModel.recommendations.count - 1, oldIndex + step))
+                    if viewModel.recommendations.indices.contains(clampedIndex) {
+                        let clampedId = viewModel.recommendations[clampedIndex].id
+                        reelsLog("CLAMP_SCROLL", "target=\(idx) -> clamped=\(clampedIndex)")
+                        isClampingScrollJump = true
+                        scrollId = clampedId
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) { isClampingScrollJump = false }
+                        return
+                    }
+                }
+            }
             let targetId = newId
             if viewModel.isSongPrepared(targetId) {
                 applyPreparedSwap(targetIndex: idx)
             } else {
-                // Proceed normally without forcing scroll; use existing loader and start playback
                 isTransitioning = true
                 currentIndex = idx
                 let targetSong = viewModel.recommendations[idx]
                 artworkLoader.image = nil
                 artworkLoader.currentSongId = targetSong.id
                 viewModel.onPageSettled(to: idx)
+                reelsLog("PAGE_SETTLED_UNPREPARED", "index=\(idx) title=\(targetSong.title)")
                 let impactFeedback = UIImpactFeedbackGenerator(style: .light)
                 impactFeedback.impactOccurred()
                 Task { await artworkLoader.loadArtwork(for: targetSong) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { isTransitioning = false }
             }
+            lastCommittedScrollId = targetId
+            lastScrollCommitAt = Date()
+            scrollSettleWorkItem = nil
         }
     }
     
@@ -300,13 +352,7 @@ struct MusicReelsView: View {
             .offset(y: -24)
             .offset(y: slideOffset)
         }
-        .onAppear {
-            #if DEBUG
-            if let idx = viewModel.recommendations.firstIndex(where: { $0.id == song.id }) {
-                print("[Reels][Page] appear idx=\(idx) title=\(song.title)")
-            }
-            #endif
-        }
+        .onAppear { }
     }
 
     // Per-page background: force solid black only
@@ -342,6 +388,7 @@ struct MusicReelsView: View {
         }
         // Start playback using prepared audio if available
         viewModel.playPrepared(songId: targetSong.id)
+        reelsLog("APPLY_PREPARED_SWAP", "index=\(targetIndex) title=\(targetSong.title)")
         let impactFeedback = UIImpactFeedbackGenerator(style: .light)
         impactFeedback.impactOccurred()
         // Ensure neighbors remain prepared
@@ -414,11 +461,9 @@ struct MusicReelsView: View {
                 preservedAlbum = song.album
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("REELS_DISABLE_NAV") {
-                    print("[Reels][Nav] disabled via arg - song detail push suppressed")
                     return
                 }
                 #endif
-                print("[Reels][Nav] pushing song title=\(song.title)")
                 onOpenSong?(song)
             }) {
                 Text(song.title)
@@ -446,11 +491,9 @@ struct MusicReelsView: View {
                 preservedAlbum = song.album
                 #if DEBUG
                 if ProcessInfo.processInfo.arguments.contains("REELS_DISABLE_NAV") {
-                    print("[Reels][Nav] disabled via arg - artist detail push suppressed")
                     return
                 }
                 #endif
-                print("[Reels][Nav] pushing artist artist=\(song.artist)")
                 onOpenArtist?(song.artist)
             }) {
                 Text(song.artist)
@@ -493,11 +536,9 @@ struct MusicReelsView: View {
                     )
                     #if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("REELS_DISABLE_NAV") {
-                        print("[Reels][Nav] disabled via arg - album detail push suppressed")
                         return
                     }
                     #endif
-                    print("[Reels][Nav] pushing album album=\(song.album)")
                     onOpenAlbum?(album)
                 }) {
                     Text(song.album)
