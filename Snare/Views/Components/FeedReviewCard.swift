@@ -121,6 +121,7 @@ struct FeedReviewCard: View {
         .rotationEffect(.degrees(deleteRotation))
         .opacity(deleteOpacity)
         .onTapGesture { 
+            print("[FeedReviewCard] Card tapped reviewId=\(favorite.id.uuidString)")
             // Navigate to detail view
             onCardTapped?() 
         }
@@ -347,41 +348,56 @@ struct FeedReviewCard: View {
     
     private var artworkSection: some View {
         ZStack(alignment: .topLeading) {
-            // Artwork content
             if favorite.itemType == "song", let song = favorite.toSong() {
-                MusicArtworkView(song: song)
-                    .aspectRatio(contentMode: .fill)
+                NavigationLink(destination: NewSongDetailView(song: song)) {
+                    MusicArtworkView(song: song)
+                        .aspectRatio(contentMode: .fill)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .simultaneousGesture(TapGesture().onEnded {
+                    print("[FeedReviewCard] Artwork tapped (NavigationLink) type=song itemId=\(favorite.itemId) reviewId=\(favorite.id.uuidString)")
+                })
             } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                AlbumArtworkView(
-                    albumName: album.title,
-                    artistName: album.artist,
-                    artworkUrl: album.artworkUrl
-                )
-                    .aspectRatio(contentMode: .fill)
+                NavigationLink(destination: AlbumDetailView(album: album)) {
+                    AlbumArtworkView(
+                        albumName: album.title,
+                        artistName: album.artist,
+                        artworkUrl: album.artworkUrl
+                    )
+                        .aspectRatio(contentMode: .fill)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .simultaneousGesture(TapGesture().onEnded {
+                    print("[FeedReviewCard] Artwork tapped (NavigationLink) type=album itemId=\(favorite.itemId) reviewId=\(favorite.id.uuidString)")
+                })
             } else if favorite.itemType == "artist" {
-                // Always use ArtistArtworkView to ensure trimming/cropping logic runs
-                ArtistArtworkView(artistName: favorite.artist ?? favorite.title ?? favorite.itemId, artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl)
-                    .aspectRatio(contentMode: .fill)
-                    .task {
-                        // Fetch artwork URL once and store for cache hit on re-render
-                        if artistArtworkUrl.isEmpty {
-                            let url = await ArtistArtworkService.shared.getArtworkUrl(for: favorite.artist ?? favorite.title ?? favorite.itemId)
-                            if !url.isEmpty {
-                                artistArtworkUrl = url
+                let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
+                NavigationLink(destination: ArtistDetailView(artistName: artistName)) {
+                    ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl)
+                        .aspectRatio(contentMode: .fill)
+                        .task {
+                            if artistArtworkUrl.isEmpty {
+                                let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+                                if !url.isEmpty {
+                                    artistArtworkUrl = url
+                                }
                             }
                         }
-                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+                .simultaneousGesture(TapGesture().onEnded {
+                    print("[FeedReviewCard] Artwork tapped (NavigationLink) type=artist itemId=\(favorite.itemId) reviewId=\(favorite.id.uuidString)")
+                })
             } else {
                 Color(.secondarySystemBackground)
-                    .onAppear {
+                    .onTapGesture {
+                        print("[FeedReviewCard] Artwork tapped (fallback) type=\(favorite.itemType) itemId=\(favorite.itemId) reviewId=\(favorite.id.uuidString)")
+                        onAlbumArtTapped?()
                     }
             }
         }
         .frame(width: 120, height: 120)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .onTapGesture {
-            onAlbumArtTapped?()
-        }
     }
 
     // MARK: Social state & buttons
