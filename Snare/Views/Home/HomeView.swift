@@ -409,7 +409,7 @@ struct HomeView: View {
                     },
                     isActive: Binding(
                         get: { selectedSongForDetail != nil },
-                        set: { if !$0 { selectedSongForDetail = nil } }
+                        set: { if !$0 { print("[HomeView] Song detail nav popped; clearing selectedSongForDetail"); selectedSongForDetail = nil } }
                     )
                 ) {
                     EmptyView()
@@ -426,7 +426,7 @@ struct HomeView: View {
                     },
                     isActive: Binding(
                         get: { selectedAlbumForDetail != nil },
-                        set: { if !$0 { selectedAlbumForDetail = nil } }
+                        set: { if !$0 { print("[HomeView] Album detail nav popped; clearing selectedAlbumForDetail"); selectedAlbumForDetail = nil } }
                     )
                 ) {
                     EmptyView()
@@ -443,7 +443,7 @@ struct HomeView: View {
                     },
                     isActive: Binding(
                         get: { selectedArtistForDetail != nil },
-                        set: { if !$0 { selectedArtistForDetail = nil } }
+                        set: { if !$0 { print("[HomeView] Artist detail nav popped; clearing selectedArtistForDetail"); selectedArtistForDetail = nil } }
                     )
                 ) {
                     EmptyView()
@@ -998,6 +998,7 @@ struct HomeView: View {
                     selectedProfileId = profile.id
                 },
                 onCardTapped: {
+                    print("[HomeView] Card onCardTapped reviewId=\(review.id.uuidString)")
                     // Prefetch comments to speed up detail view (Tip #1)
                     if case .review(let fav, _) = activity {
                         Task.detached {
@@ -1008,6 +1009,7 @@ struct HomeView: View {
                     selectedReviewItem = activity
                 },
                 onAlbumArtTapped: {
+                    print("[HomeView] onAlbumArtTapped reviewId=\(review.id.uuidString) type=\(review.itemType)")
                     handleAlbumArtTap(for: review)
                 },
                 onCommentTapped: {
@@ -1154,17 +1156,21 @@ struct HomeView: View {
     }
     
     private func handleAlbumArtTap(for favorite: UserFavorite) {
+        print("[HomeView] handleAlbumArtTap favorite.type=\(favorite.itemType) id=\(favorite.itemId)")
         switch favorite.itemType {
         case "song":
             if let song = favorite.toSong() {
+                print("[HomeView] Navigating to Song detail songId=\(song.id.uuidString)")
                 selectedSongForDetail = song
             }
         case "album":
             if let album = favorite.toAlbum() {
+                print("[HomeView] Navigating to Album detail albumId=\(album.id.uuidString)")
                 selectedAlbumForDetail = album
             }
         case "artist":
             if let artist = favorite.artist {
+                print("[HomeView] Navigating to Artist detail name=\(artist)")
                 selectedArtistForDetail = artist
             }
         default:
