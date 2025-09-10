@@ -33,7 +33,7 @@ struct RootView: View {
             } else if authViewModel.isLoadingOnboarding && authViewModel.authState != .onboardingPlatformless {
                 // PHASE 1 OPTIMIZATION: Show logo during startup instead of progress bar
                 ZStack {
-                    MonochromeBackground()
+                    AppColors.background.ignoresSafeArea()
                     BrandLogoView(size: 120)
                         .scaleEffect(startupManager.startupProgress > 0.5 ? 1.06 : 1.0)
                         .animation(.easeInOut(duration: 0.3), value: startupManager.startupProgress)
@@ -43,7 +43,7 @@ struct RootView: View {
             } else {
                 // If we're in the middle of a password-reset flow, keep the underlying view static to avoid flicker.
                 if deepLinkService.shouldShowPasswordReset {
-                    Color.clear
+                    AppColors.background.ignoresSafeArea()
                 } else {
                     // Any authentication errors are now displayed directly on the login screen.
                     switch authViewModel.authState {
@@ -69,11 +69,18 @@ struct RootView: View {
                         authViewModel.completeWelcomeSlides()
                     }
                 case .complete:
-                    ContentView()
+                    ZStack {
+                        AppColors.background.ignoresSafeArea()
+                        ContentView()
+                            .background(Color.clear)
+                    }
                         .environmentObject(authViewModel)
                         .environmentObject(deepLinkService)
                 default:
-                    ProgressView("Loading...")
+                    ZStack {
+                        AppColors.background.ignoresSafeArea()
+                        ProgressView("Loading...")
+                    }
                 }
             }
         }

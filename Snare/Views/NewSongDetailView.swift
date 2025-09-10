@@ -26,101 +26,59 @@ struct NewSongDetailView: View {
     @State private var showReviewsSheet = false
     @State private var showShareSheet = false
     @State private var showActionDialog = false
-    @State private var showDiscoverySheet = false
     @State private var reviews: [UserFavorite] = []
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                // 1. Hero Header with Artist Background
-                HeroHeaderView(song: song)
-                
-                // 2. Metadata + album art row (slightly overlaps header)
-                InfoRow(song: song)
-                .padding(.bottom, 0)
-                .offset(y: -20)
+                // Centered artwork + title + secondary info (match album page style)
+                SongInfoHeader(song: song)
+                    .padding(.vertical, 10)
 
                 // 3. Action Buttons (play button removed)
                 // Action buttons section removed since play button is now on album art
                 
-                // 4. Ratings Section
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Ratings")
-                        .appTextStyle(.sectionTitle)
-                    
-                    RatingsView(stats: stats)
-                    
-                    // Combined Review / Discovery action
-                    Button(action: { showActionDialog = true }) {
-                        HStack(spacing: 12) {
-                            // Icon with subtle background
-                            ZStack {
-                                Circle()
-                                    .fill(Color.accentColor.opacity(0.15))
-                                    .frame(width: 32, height: 32)
-                                Image(systemName: "plus")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.accentColor)
-                            }
-                            
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Review or Recommend")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Share your thoughts about this song")
-                                    .font(.system(size: 12, weight: .regular))
-                                    .foregroundColor(.secondary)
-                            }
-                            
-                            Spacer()
-                            
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.secondary)
+                // 4. Primary action row then stats + histogram
+                HStack(spacing: 12) {
+                    Button(action: { showCreateReviewSheet = true }) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                            Text("Rate Track")
+                                .font(.system(size: 16, weight: .semibold))
                         }
+                        .frame(maxWidth: .infinity)
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
+                        .padding(.vertical, 14)
                         .background(
                             RoundedRectangle(cornerRadius: 16)
-                                .fill(Color(.systemBackground))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .stroke(Color.accentColor.opacity(0.2), lineWidth: 1.5)
-                                )
+                                .fill(AppColors.accent)
                         )
-                        .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
+                        .foregroundColor(.white)
                     }
                     .buttonStyle(PlainButtonStyle())
-                    .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-                        Button("Review Song") { showCreateReviewSheet = true }
-                        Button("Share Recommendation") { showDiscoverySheet = true }
-                        Button("Cancel", role: .cancel) {}
-                    }
 
+                    OpenInProviderButtonView(song: song, compact: true)
+                        .frame(width: 52)
                 }
                 .padding(.horizontal)
                 .padding(.top, 8)
+                .padding(.bottom, 4)
+
+                VStack(alignment: .leading, spacing: 16) {
+                    RatingStatsRow(
+                        averageRating: stats?.averageRating ?? 0,
+                        userRating: userRating > 0 ? userRating : nil
+                    )
+
+                    RatingsView(stats: stats)
+                }
+                .padding(.horizontal)
                 .padding(.bottom, 8)
                 
-                // 5. Stat Boxes (Letterboxd-style)
-                if let stats = stats {
-                    HStack(spacing: 12) {
-                        StatCard(iconName: "headphones", label: "Listens", value: formatCount(stats.listenCount), color: .blue) {
-                            showListenersSheet = true
-                        }
-                        StatCard(iconName: "star.fill", label: "Reviews", value: formatCount(stats.reviewCount), color: .green) {
-                            showReviewsSheet = true
-                        }
-                        StatCard(iconName: "sparkles", label: "Discovers", value: formatCount(stats.shareCount), color: .purple)
-                    }
-                    .padding(.horizontal)
-                    .padding(.bottom, 16)
-                }
+                // Removed stat boxes for listens/reviews/discovers per reviews-only focus
                 
-                // 6. Open in Music Provider Button
-                openInProviderButton
-                    .padding(.horizontal)
-                    .padding(.bottom, 4)
+                // Removed legacy full-width provider button; compact button is shown next to Rate
 
                 // 7. Community Reviews Section
                 VStack(alignment: .leading, spacing: 16) {
@@ -170,7 +128,6 @@ struct NewSongDetailView: View {
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
-        .ignoresSafeArea(edges: .top)
         .swipeToGoBack()
         .onAppear {
             loadStats()
@@ -227,15 +184,7 @@ struct NewSongDetailView: View {
             .presentationDetents([.fraction(0.35), .medium, .large])
             .presentationDragIndicator(.hidden)
         }
-        .sheet(isPresented: $showDiscoverySheet) {
-            ShareDiscoverySheet(song: song) {
-                showDiscoverySheet = false
-                // Close song detail view and switch to Home tab to see the new recommendation
-                dismiss()
-                NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
-                NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
-            }
-        }
+        // Discovery sheet removed per reviews-only focus
     }
     
     private func loadReviews() {
@@ -470,11 +419,11 @@ struct RatingsView: View {
     var body: some View {
         let barMaxHeight: CGFloat = 50
         HStack(alignment: .bottom, spacing: 8) {
-            // 1-star marker
+            // 1-star marker (left)
             Image(systemName: "star.fill")
-                .foregroundColor(.accentColor)
+                .foregroundColor(.yellow)
                 .font(.system(size: 12))
-            
+
             // Histogram
             GeometryReader { geo in
                 let totalSpacing: CGFloat = 2 * 9 // 10 bars → 9 gaps
@@ -484,7 +433,7 @@ struct RatingsView: View {
                     ForEach(0..<10) { idx in
                         let height = ratingsPercentages[idx] * barMaxHeight
                         Rectangle()
-                            .fill(Color.accentColor)
+                            .fill(Color(.systemGray))
                             .frame(width: barWidth, height: height)
                             .cornerRadius(2)
                     }
@@ -498,21 +447,75 @@ struct RatingsView: View {
                 )
             }
             .frame(height: barMaxHeight)
-            
-            // Average rating + 5-star marker
-            VStack(alignment: .center, spacing: 4) {
-                Text(String(format: "%.1f", averageRating))
-                    .font(.title3.bold())
-                HStack(spacing: 2) {
-                    ForEach(0..<5) { _ in
-                        Image(systemName: "star.fill")
-                            .foregroundColor(.accentColor)
-                            .font(.system(size: 9))
-                    }
+
+            // 5-star marker (right) — no numeric average
+            HStack(spacing: 2) {
+                ForEach(0..<5) { _ in
+                    Image(systemName: "star.fill")
+                        .foregroundColor(.yellow)
+                        .font(.system(size: 12))
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Song Info Header (centered artwork + title + secondary info)
+private struct SongInfoHeader: View {
+    let song: Song
+    
+    var body: some View {
+        VStack(alignment: .center, spacing: 12) {
+            // Artwork centered (match album page sizing)
+            MusicArtworkView(song: song)
+                .frame(width: 220, height: 220)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
+                .shadow(radius: 6)
+            
+            // Title
+            Text(song.title)
+                .font(.largeTitle).bold()
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+            
+            // Artist
+            NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
+                Text(song.artist)
+                    .font(.title3)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            
+            // Album (tap to go to album detail)
+            NavigationLink(
+                destination: AlbumDetailView(
+                    album: Album(
+                        id: UUID(),
+                        title: song.album,
+                        artist: song.artist,
+                        artworkUrl: song.albumArtUrl,
+                        releaseDate: song.releaseDate,
+                        totalTracks: nil,
+                        genres: nil,
+                        createdAt: Date(),
+                        appleMusicId: nil,
+                        spotifyId: nil,
+                        previewUrl: nil,
+                        externalUrls: nil
+                    )
+                )
+            ) {
+                Text(song.album)
+                    .appTextStyle(.headline)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal)
     }
 }
 

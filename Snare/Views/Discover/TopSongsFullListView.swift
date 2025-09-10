@@ -39,13 +39,7 @@ struct TopSongsFullListView: View {
                 )
             }
         }
-        .sheet(isPresented: $showDiscoverySheet) {
-            if let song = selectedSong {
-                ShareDiscoverySheet(song: song) {
-                    showDiscoverySheet = false
-                }
-            }
-        }
+        // Discovery sheet removed (reviews-only)
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSong {
                 UnifiedReviewView.create(
@@ -59,12 +53,7 @@ struct TopSongsFullListView: View {
             }
         }
         .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-            Button("Review Song") {
-                showReviewModal = true
-            }
-            Button("Share Recommendation") {
-                showDiscoverySheet = true
-            }
+            Button("Review Song") { showReviewModal = true }
             Button("Cancel", role: .cancel) { }
         }
     }

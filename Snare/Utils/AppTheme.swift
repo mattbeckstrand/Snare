@@ -36,6 +36,8 @@ struct AppColors {
     static let primary = Color.primary
     static let secondary = Color.secondary
     static let accent = Color.blue
+    // Global app background: very dark gunmetal gray (not pure black)
+    static let background = Color(red: 0.10, green: 0.11, blue: 0.12)
 }
 
 // Convenience view modifier so we can write `.appFont(.body)`

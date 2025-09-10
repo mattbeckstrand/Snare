@@ -501,26 +501,7 @@ struct HomeView: View {
                 )
             }
         }
-        .sheet(isPresented: $showDiscoverySheet) {
-            if let toShare = discoveryToShare {
-                if toShare.type == "song", let song = toShare.song {
-                    ShareDiscoverySheet(song: song) {
-                        showDiscoverySheet = false
-                        Task { await viewModel.refresh(force: true) }
-                    }
-                } else if toShare.type == "album", let album = toShare.album {
-                    ShareDiscoverySheet(album: album) {
-                        showDiscoverySheet = false
-                        Task { await viewModel.refresh(force: true) }
-                    }
-                } else if toShare.type == "artist", let artist = toShare.artist {
-                    ShareDiscoverySheet(artist: artist) {
-                        showDiscoverySheet = false
-                        Task { await viewModel.refresh(force: true) }
-                    }
-                }
-            }
-        }
+        // Discovery sheet removed (reviews-only)
         // Handle direct profile navigation requests (e.g., mentions tapped in feed)
         .onReceive(deepLinkService.$activeProfileID) { profileId in
             if let profileId = profileId {

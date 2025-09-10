@@ -55,7 +55,7 @@ struct SongCard: View {
             .scaleEffect(isPressed ? 0.95 : 1.0)
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
             
-            // Song information with better typography - tap to show action dialog
+            // Song information with better typography - tap to open review
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
                     .appTextStyle(.secondary)
@@ -70,7 +70,7 @@ struct SongCard: View {
                     .truncationMode(.tail)
             }
             .onTapGesture {
-                showActionDialog = true
+                showReviewModal = true
             }
         }
         .frame(width: width)
@@ -92,11 +92,6 @@ struct SongCard: View {
             }
             .hidden()
         )
-        .sheet(isPresented: $showDiscoverySheet) {
-            ShareDiscoverySheet(song: song) {
-                showDiscoverySheet = false
-            }
-        }
         .sheet(isPresented: $showReviewModal) {
             UnifiedReviewView.create(
                 for: song,
@@ -105,15 +100,6 @@ struct SongCard: View {
                     // Review was added successfully
                 }
             )
-        }
-        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-            Button("Review Song") {
-                showReviewModal = true
-            }
-            Button("Share Recommendation") {
-                showDiscoverySheet = true
-            }
-            Button("Cancel", role: .cancel) { }
         }
         .onTapGesture {
             withAnimation(.easeInOut(duration: 0.1)) {

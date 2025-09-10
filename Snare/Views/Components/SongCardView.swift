@@ -3,9 +3,7 @@ import SwiftUI
 public struct SongCardView: View {
     let song: Song
     @EnvironmentObject var authViewModel: AuthViewModel
-    @State private var showActionDialog = false
     @State private var showReviewModal = false
-    @State private var showDiscoverySheet = false
     @State private var selectedSongForDetail: Song? = nil
     
     public init(song: Song) {
@@ -25,7 +23,7 @@ public struct SongCardView: View {
             }
             .buttonStyle(PlainButtonStyle())
 
-            // Song info - tap to show action dialog
+            // Song info - tap to open review
             VStack(alignment: .leading, spacing: 2) {
                 Text(song.title)
                     .appTextStyle(.secondary)
@@ -38,7 +36,7 @@ public struct SongCardView: View {
                     .lineLimit(1)
             }
             .onTapGesture {
-                showActionDialog = true
+                showReviewModal = true
             }
         }
         .background(
@@ -59,11 +57,6 @@ public struct SongCardView: View {
             }
             .hidden()
         )
-        .sheet(isPresented: $showDiscoverySheet) {
-            ShareDiscoverySheet(song: song) {
-                showDiscoverySheet = false
-            }
-        }
         .sheet(isPresented: $showReviewModal) {
             UnifiedReviewView.create(
                 for: song,
@@ -72,15 +65,6 @@ public struct SongCardView: View {
                     // Review was added successfully
                 }
             )
-        }
-        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-            Button("Review Song") {
-                showReviewModal = true
-            }
-            Button("Share Recommendation") {
-                showDiscoverySheet = true
-            }
-            Button("Cancel", role: .cancel) { }
         }
     }
 }

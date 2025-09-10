@@ -148,13 +148,7 @@ struct RecentPlaysSheet: View {
                 )
             }
         }
-        .sheet(isPresented: $showDiscoverySheet) {
-            if let song = selectedSong {
-                ShareDiscoverySheet(song: song) {
-                    showDiscoverySheet = false
-                }
-            }
-        }
+        .sheet(isPresented: $showDiscoverySheet) { EmptyView() }
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSong {
                 UnifiedReviewView.create(
@@ -170,10 +164,7 @@ struct RecentPlaysSheet: View {
             }
         }
         .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-            Button("Review Song") {
-                showReviewModal = true
-            }
-            Button("Share Recommendation") { showDiscoverySheet = true }
+            Button("Review Song") { showReviewModal = true }
             Button("Cancel", role: .cancel) { }
         }
         .fullScreenCover(isPresented: $showUserProfile) {
@@ -551,7 +542,8 @@ struct RecentPlaysSheet: View {
                                         onLongPress: {
                                             selectedSong = song
                                             showActionDialog = true
-                                        }
+                                        },
+                                        trailingContentPadding: (authViewModel.user?.id != profile.id) ? 44 : 0
                                     )
                                     // Message-about-this button (only when viewing someone else's story)
                                     if let currentUserId = authViewModel.user?.id, currentUserId != profile.id {

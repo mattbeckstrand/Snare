@@ -19,7 +19,6 @@ struct ArtistDetailView: View {
     @State private var showReviewsSheet = false
     @State private var showShareSheet = false
     @State private var showActionDialog = false
-    @State private var showDiscoverySheet = false
     @State private var discography: [Album] = []
     @State private var isLoadingDiscography = false
     @State private var topSongs: [Song] = []
@@ -77,7 +76,7 @@ struct ArtistDetailView: View {
                         ratingDistribution: stats?.ratingDistribution ?? [:]
                     )
                     
-                    Button(action: { showActionDialog = true }) {
+                    Button(action: { showCreateReviewSheet = true }) {
                         HStack(spacing: 12) {
                             // Icon with subtle background
                             ZStack {
@@ -90,7 +89,7 @@ struct ArtistDetailView: View {
                             }
                             
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Review or Recommend")
+                                Text("Review Artist")
                                     .font(.system(size: 15, weight: .semibold))
                                     .foregroundColor(.primary)
                                 Text("Share your thoughts about this artist")
@@ -117,11 +116,7 @@ struct ArtistDetailView: View {
                         .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
                     }
                     .buttonStyle(PlainButtonStyle())
-                    .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-                        Button("Review Artist") { showCreateReviewSheet = true }
-                        Button("Share Recommendation") { showDiscoverySheet = true }
-                        Button("Cancel", role: .cancel) {}
-                    }
+                    // Recommendation option removed
                 }
                 .padding(.horizontal)
                 .padding(.top, 8)
@@ -247,15 +242,7 @@ struct ArtistDetailView: View {
             .presentationDetents([.fraction(0.35), .medium, .large])
             .presentationDragIndicator(.hidden)
         }
-        .sheet(isPresented: $showDiscoverySheet) {
-            ShareDiscoverySheet(artist: artistName) {
-                showDiscoverySheet = false
-                // Close artist detail view and switch to Home tab to see the new recommendation
-                dismiss()
-                NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
-                NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
-            }
-        }
+        // Discovery sheet removed per reviews-only focus
     }
     
     private func loadStats() {

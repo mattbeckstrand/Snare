@@ -5,7 +5,6 @@ struct UnifiedGridCardView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showActionDialog = false
     @State private var showReviewModal = false
-    @State private var showDiscoverySheet = false
     @State private var selectedSongForDetail: Song? = nil
     @State private var selectedAlbumForDetail: Album? = nil
     @State private var selectedArtistForDetail: String? = nil
@@ -23,7 +22,7 @@ struct UnifiedGridCardView: View {
             }
             .buttonStyle(PlainButtonStyle())
             
-            // Content info - tap to show action dialog
+            // Content info - tap to open review
             VStack(alignment: .leading, spacing: 2) {
                 Text(result.title)
                     .appTextStyle(.secondary)
@@ -45,9 +44,7 @@ struct UnifiedGridCardView: View {
                         .appForeground(AppColors.secondary)
                 }
             }
-            .onTapGesture {
-                showActionDialog = true
-            }
+            .onTapGesture { showReviewModal = true }
         }
         .background(
             NavigationLink(
@@ -75,18 +72,12 @@ struct UnifiedGridCardView: View {
             }
             .hidden()
         )
-        .sheet(isPresented: $showDiscoverySheet) {
-            handleDiscoverySheet()
-        }
         .sheet(isPresented: $showReviewModal) {
             handleReviewModal()
         }
         .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
             Button("Review") {
                 showReviewModal = true
-            }
-            Button(recommendLabel) {
-                showDiscoverySheet = true
             }
             Button("Cancel", role: .cancel) { }
         }
@@ -115,23 +106,7 @@ struct UnifiedGridCardView: View {
         }
     }
     
-    @ViewBuilder
-    private func handleDiscoverySheet() -> some View {
-        switch result {
-        case .song(let song):
-            ShareDiscoverySheet(song: song) {
-                showDiscoverySheet = false
-            }
-        case .album(let album):
-            ShareDiscoverySheet(album: album) {
-                showDiscoverySheet = false
-            }
-        case .artist(let artistName):
-            ShareDiscoverySheet(artist: artistName) {
-                showDiscoverySheet = false
-            }
-        }
-    }
+    // Discovery sheet removed
     
     @ViewBuilder
     private func handleReviewModal() -> some View {
@@ -163,11 +138,5 @@ struct UnifiedGridCardView: View {
         }
     }
     
-    private var recommendLabel: String {
-        switch result {
-        case .song: return "Share Recommendation"
-        case .album: return "Share Recommendation"
-        case .artist: return "Share Recommendation"
-        }
-    }
+    // Recommendation label removed
 } 

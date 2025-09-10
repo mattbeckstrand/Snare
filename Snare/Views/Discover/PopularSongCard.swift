@@ -5,7 +5,6 @@ struct PopularSongCard: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var showActionDialog = false
     @State private var showReviewModal = false
-    @State private var showDiscoverySheet = false
     @State private var selectedSongForDetail: Song? = nil
     
     var body: some View {
@@ -25,7 +24,7 @@ struct PopularSongCard: View {
                     .padding(.trailing, 4)
             }
             
-            // Song info below image - tap to show action dialog
+            // Song info below image - tap to open review
             VStack(alignment: .leading, spacing: 2) {
                 Text(popularSong.song.title)
                     .appTextStyle(.footnote)
@@ -44,9 +43,7 @@ struct PopularSongCard: View {
                         .foregroundColor(.gray)
                 }
             }
-            .onTapGesture {
-                showActionDialog = true
-            }
+            .onTapGesture { showReviewModal = true }
         }
         .background(
             NavigationLink(
@@ -66,11 +63,6 @@ struct PopularSongCard: View {
             }
             .hidden()
         )
-        .sheet(isPresented: $showDiscoverySheet) {
-            ShareDiscoverySheet(song: popularSong.song) {
-                showDiscoverySheet = false
-            }
-        }
         .sheet(isPresented: $showReviewModal) {
             UnifiedReviewView.create(
                 for: popularSong.song,
@@ -80,14 +72,6 @@ struct PopularSongCard: View {
                 }
             )
         }
-        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-            Button("Review Song") {
-                showReviewModal = true
-            }
-            Button("Share Recommendation") {
-                showDiscoverySheet = true
-            }
-            Button("Cancel", role: .cancel) { }
-        }
+        // No recommendation option
     }
 } 

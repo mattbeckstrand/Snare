@@ -8,11 +8,12 @@ public struct SongRow: View {
     let onRowTapped: (() -> Void)?
     let onLongPress: (() -> Void)?
     let isSelected: Bool
+    let trailingContentPadding: CGFloat
     
     @Environment(\.colorScheme) private var colorScheme
     
     // Convenience initializer for simple usage without timestamp/source
-    public init(song: Song, isSelected: Bool = false, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil) {
+    public init(song: Song, isSelected: Bool = false, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil, trailingContentPadding: CGFloat = 0) {
         self.song = song
         self.timestamp = nil
         self.source = nil
@@ -20,10 +21,11 @@ public struct SongRow: View {
         self.onRowTapped = onRowTapped
         self.onLongPress = onLongPress
         self.isSelected = isSelected
+        self.trailingContentPadding = trailingContentPadding
     }
     
     // Full initializer for usage with timestamp and source
-    public init(song: Song, timestamp: Date?, source: String?, isSelected: Bool = false, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil) {
+    public init(song: Song, timestamp: Date?, source: String?, isSelected: Bool = false, onAlbumArtTapped: (() -> Void)? = nil, onRowTapped: (() -> Void)? = nil, onLongPress: (() -> Void)? = nil, trailingContentPadding: CGFloat = 0) {
         self.song = song
         self.timestamp = timestamp
         self.source = source
@@ -31,6 +33,7 @@ public struct SongRow: View {
         self.onRowTapped = onRowTapped
         self.onLongPress = onLongPress
         self.isSelected = isSelected
+        self.trailingContentPadding = trailingContentPadding
     }
     
     // Card styling to match home view cards
@@ -62,11 +65,15 @@ public struct SongRow: View {
                 Text(song.title)
                     .appTextStyle(.body)
                     .appForeground(AppColors.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                 
                 Text(song.artist)
                     .appTextStyle(.secondary)
                     .appForeground(AppColors.secondary)
+                    .lineLimit(1)
             }
+            .padding(.trailing, trailingContentPadding)
             
             Spacer()
             

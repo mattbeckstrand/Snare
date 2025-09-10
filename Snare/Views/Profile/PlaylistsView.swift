@@ -682,12 +682,7 @@ struct PlaylistSongRow: View {
             showActionDialog = true
         }
         .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-            Button("Review Song") {
-                showReviewModal = true
-            }
-            Button("Share Recommendation") {
-                showDiscoverySheet = true
-            }
+            Button("Review Song") { showReviewModal = true }
             Button("Cancel", role: .cancel) { }
         }
         .sheet(isPresented: $showReviewModal) {
@@ -699,11 +694,7 @@ struct PlaylistSongRow: View {
                 }
             )
         }
-        .sheet(isPresented: $showDiscoverySheet) {
-            ShareDiscoverySheet(song: song) {
-                showDiscoverySheet = false
-            }
-        }
+        .sheet(isPresented: $showDiscoverySheet) { EmptyView() }
     }
 } 
 
