@@ -942,6 +942,33 @@ final class ListeningHistoryService: ObservableObject {
         return normalizedResponse
     }
     
+    /// Fetch a set of canonical song IDs the current user has listened to recently
+    /// - Parameter limit: Maximum number of rows to scan
+    /// - Returns: Set of `UUID` song IDs from `listening_history`
+    func fetchListenedSongIds(limit: Int = 5000) async -> Set<UUID> {
+        guard let client = client, let userId = try? await profileService.getCurrentUserId() else {
+            return []
+        }
+        do {
+            struct Row: Decodable { let song_id: String }
+            let rows: [Row] = try await client.database
+                .from("listening_history")
+                .select("song_id")
+                .eq("user_id", value: userId.uuidString)
+                .order("timestamp", ascending: false)
+                .limit(limit)
+                .execute()
+                .value
+            var result: Set<UUID> = []
+            for r in rows {
+                if let id = UUID(uuidString: r.song_id) { result.insert(id) }
+            }
+            return result
+        } catch {
+            return []
+        }
+    }
+
     /// Normalizes artwork URLs for songs loaded from database
     private func normalizeArtworkUrl(for song: Song) -> Song {
         // If it's a user-specific library URL, we need to normalize it

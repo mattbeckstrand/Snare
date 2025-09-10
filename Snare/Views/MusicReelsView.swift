@@ -41,6 +41,7 @@ struct MusicReelsView: View {
     @State private var appearCount: Int = 0
     @State private var disappearCount: Int = 0
     @State private var lastVisibilityUpdate: Date = Date.distantPast
+    @State private var hasPositionedInitialScroll: Bool = false
 
     // Callbacks to delegate navigation to the root NavigationStack
     private let onOpenSong: ((Song) -> Void)?
@@ -87,23 +88,13 @@ struct MusicReelsView: View {
                     viewModel.loadRecommendations()
                 }
             }
-
-            // Always ensure autoplay when entering the Reels tab
-            if let current = viewModel.currentPlayingSong {
+            // If we already have a paused current song, resume it on return.
+            if let current = viewModel.currentPlayingSong, !viewModel.isPlaying {
                 print("[Reels][Autoplay] Resuming paused song: \(current.title)")
                 viewModel.resumePlayback()
                 didStartAutoplay = true
-            } else if !viewModel.recommendations.isEmpty {
-                let startIndex = min(max(0, viewModel.currentIndex), max(0, viewModel.recommendations.count - 1))
-                if viewModel.recommendations.indices.contains(startIndex) {
-                    didStartAutoplay = true
-                    let song = viewModel.recommendations[startIndex]
-                    currentIndex = startIndex
-                    print("[Reels][Autoplay] Starting song on appear: \(song.title) @ index=\(startIndex)")
-                    viewModel.togglePlayback(for: song)
-                    Task { await artworkLoader.loadArtwork(for: song) }
-                }
             }
+            // Otherwise do not auto start playback here; let scroll positioning + onPageSettled drive playback
         }
         // Measure container height for smoother geometry-based animations
         .background(
@@ -113,27 +104,21 @@ struct MusicReelsView: View {
             }
         )
         .onChange(of: viewModel.recommendations) { _, newRecs in
-            if isRestoringReel {
-                // Try to restore immediately when recommendations change
-                if let idx = findRestoredIndex(in: newRecs) {
-                    currentIndex = idx
-                }
-                isRestoringReel = false
-                return
-            }
-            // Clamp currentIndex to new bounds to avoid out-of-range access
+            // Clamp current index to new bounds
             if !newRecs.isEmpty && currentIndex >= newRecs.count {
                 currentIndex = max(0, newRecs.count - 1)
             }
-            // Start playback once when data first arrives, restore last index if present
-            if !didStartAutoplay {
+            // Position scroll to the restored index exactly once per data load
+            if !newRecs.isEmpty && !hasPositionedInitialScroll {
                 let startIndex = min(max(0, viewModel.currentIndex), max(0, newRecs.count - 1))
                 if newRecs.indices.contains(startIndex) {
-                    didStartAutoplay = true
-                    let song = newRecs[startIndex]
+                    let targetId = newRecs[startIndex].id
+                    if scrollId != targetId {
+                        scrollId = targetId
+                    }
                     currentIndex = startIndex
-                    viewModel.togglePlayback(for: song)
-                    Task { await artworkLoader.loadArtwork(for: song) }
+                    didStartAutoplay = true
+                    hasPositionedInitialScroll = true
                 }
             }
         }
@@ -257,6 +242,8 @@ struct MusicReelsView: View {
             let targetId = newId
             if viewModel.isSongPrepared(targetId) {
                 applyPreparedSwap(targetIndex: idx)
+                // Persist and prefetch without restarting playback again
+                viewModel.updateCurrentIndexPersistAndPrefetch(to: idx)
             } else {
                 // Proceed normally without forcing scroll; use existing loader and start playback
                 isTransitioning = true
@@ -272,8 +259,8 @@ struct MusicReelsView: View {
             }
         }
         .onAppear {
-            // Ensure scroll is positioned to current index when entering
-            if viewModel.recommendations.indices.contains(viewModel.currentIndex) {
+            // Ensure scroll is positioned when entering only if not already set
+            if scrollId == nil, viewModel.recommendations.indices.contains(viewModel.currentIndex) {
                 scrollId = viewModel.recommendations[viewModel.currentIndex].id
             }
         }

@@ -42,10 +42,23 @@ class MusicReelsViewModel: ObservableObject {
     private var hasCleanedUp: Bool = false
     // Audio prefetch cache for next/previous items
     private var audioPrefetchAssets: [UUID: AVURLAsset] = [:]
+    // Persistence keys for restoring last viewed reel position
+    private let lastReelsSongIdKey = "lastReelsSongId"
+    private let lastReelsIndexKey = "lastReelsIndex"
+    // Robustness parameters for infinite scrolling
+    private let nearEndPrefetchThreshold: Int = 15
+    private let nearEndPrefetchThresholdSettled: Int = 18
+    private let desiredAheadBuffer: Int = 22
+    private let initialPrefillTarget: Int = 60
+    private let maxTopUpAttempts: Int = 4
     
     init() {
         print("[MusicReels] 🏗️ ViewModel initialized")
         setupAudioSession()
+        // Restore saved index early; final clamping happens after data loads
+        if let savedIndex = UserDefaults.standard.object(forKey: lastReelsIndexKey) as? Int, savedIndex >= 0 {
+            currentIndex = savedIndex
+        }
     }
     
     deinit {
@@ -191,9 +204,12 @@ class MusicReelsViewModel: ObservableObject {
             }
         }
         // Prefetch when nearing the end to ensure infinite scroll
-        if recommendations.count - index <= 5 {
+        if recommendations.count - index <= nearEndPrefetchThreshold {
             Task { [weak self] in
-                await self?.loadMoreRecommendations()
+                guard let self else { return }
+                await self.loadMoreRecommendations()
+                // Ensure we maintain a comfortable ahead buffer
+                await self.ensureAheadBuffer(minAhead: self.desiredAheadBuffer, fromIndex: index)
             }
         }
     }
@@ -203,6 +219,9 @@ class MusicReelsViewModel: ObservableObject {
         guard recommendations.indices.contains(index) else { return }
         currentIndex = index
         let song = recommendations[index]
+        // Persist current position for restoration next time
+        UserDefaults.standard.set(song.id.uuidString, forKey: lastReelsSongIdKey)
+        UserDefaults.standard.set(index, forKey: lastReelsIndexKey)
         // Stop any current playback and start new one immediately
         stopPlayback()
         Task { [weak self] in
@@ -214,6 +233,16 @@ class MusicReelsViewModel: ObservableObject {
         // Prefetch neighbors in the background
         Task { [weak self] in
             await self?.prepareAssets(for: [index - 1, index, index + 1].filter { self?.recommendations.indices.contains($0) == true })
+        }
+
+        // Proactively load more when nearing the end to prevent scroll dead-ends
+        if recommendations.count - index <= nearEndPrefetchThresholdSettled {
+            Task { [weak self] in
+                guard let self else { return }
+                await self.loadMoreRecommendations()
+                // Maintain ahead buffer after settling to avoid hitting bottom in fast swipes
+                await self.ensureAheadBuffer(minAhead: self.desiredAheadBuffer, fromIndex: index)
+            }
         }
     }
     
@@ -324,6 +353,14 @@ class MusicReelsViewModel: ObservableObject {
         do {
             let songs = try await recommendationService.getRecommendations(limit: 20)
             recommendations = songs
+            // Ensure the saved song is present if it was filtered out (e.g., marked seen)
+            await ensureSavedSongPresentIfNeeded()
+            // After loading (and optionally reinserting), try to restore last viewed position by song ID first
+            restoreLastPositionIfAvailable()
+            // Immediately top-up in the background so we start with a healthy buffer
+            Task { [weak self] in
+                await self?.prefillInitialBufferIfNeeded(target: self?.initialPrefillTarget ?? 60)
+            }
         } catch {
             self.error = "Failed to load recommendations: \(error.localizedDescription)"
             print("Error fetching recommendations: \(error)")
@@ -357,6 +394,18 @@ class MusicReelsViewModel: ObservableObject {
                 return
             }
         }
+
+        // 2.5) Trending fallback for variety
+        do {
+            var trending = try await supabaseService.fetchTrendingSongsAsync(genre: nil, limit: 300)
+            trending.removeAll { existingIds.contains($0.id) }
+            if !trending.isEmpty {
+                recommendations.append(contentsOf: Array(trending.shuffled().prefix(24)))
+                return
+            }
+        } catch {
+            // ignore and continue
+        }
         
         // 3) Final DB fallback (ignore platform/trending availability); sample recent catalog
         do {
@@ -377,10 +426,13 @@ class MusicReelsViewModel: ObservableObject {
             // ignore and proceed to last resort
         }
         
-        // 4) Absolute last resort: recycle some earlier items to avoid dead-end scroll
-        if !recommendations.isEmpty {
-            let recycled = Array(recommendations.shuffled().prefix(min(12, recommendations.count)))
-            recommendations.append(contentsOf: recycled)
+        // 4) Absolute last resort: ask recommendation service again with larger batch to avoid recycling
+        if let more = try? await recommendationService.getRecommendations(limit: 64) {
+            let unique = more.filter { !existingIds.contains($0.id) }
+            if !unique.isEmpty {
+                recommendations.append(contentsOf: unique)
+                return
+            }
         }
     }
     
@@ -639,6 +691,29 @@ class MusicReelsViewModel: ObservableObject {
         }
         Task { await playSong(song) }
     }
+
+    /// Update only the current index and persistence side effects without stopping/starting playback.
+    /// Use when the UI switches pages using preprepared assets to avoid double-starting audio.
+    func updateCurrentIndexPersistAndPrefetch(to index: Int) {
+        guard recommendations.indices.contains(index) else { return }
+        currentIndex = index
+        let song = recommendations[index]
+        // Persist current position
+        UserDefaults.standard.set(song.id.uuidString, forKey: lastReelsSongIdKey)
+        UserDefaults.standard.set(index, forKey: lastReelsIndexKey)
+        // Prefetch neighbors in the background
+        Task { [weak self] in
+            await self?.prepareAssets(for: [index - 1, index, index + 1].filter { self?.recommendations.indices.contains($0) == true })
+        }
+        // Proactively load more when nearing the end to prevent scroll dead-ends
+        if recommendations.count - index <= nearEndPrefetchThresholdSettled {
+            Task { [weak self] in
+                guard let self else { return }
+                await self.loadMoreRecommendations()
+                await self.ensureAheadBuffer(minAhead: self.desiredAheadBuffer, fromIndex: index)
+            }
+        }
+    }
     
     private func playFromMusicPlatform(_ song: Song) async {
         do {
@@ -780,6 +855,75 @@ class MusicReelsViewModel: ObservableObject {
         previewProgress = 0.0
         previewTimeRemaining = 30
     }
+    /// Ensure there are at least `minAhead` items available ahead of the given index.
+    private func ensureAheadBuffer(minAhead: Int, fromIndex index: Int) async {
+        guard minAhead > 0 else { return }
+        var attempts = 0
+        while (recommendations.count - index - 1) < minAhead && attempts < maxTopUpAttempts {
+            await loadMoreRecommendations()
+            attempts += 1
+            try? await Task.sleep(nanoseconds: 60_000_000)
+        }
+    }
+
+    /// On initial load, prefill up to a comfortable buffer so users can swipe freely.
+    private func prefillInitialBufferIfNeeded(target: Int) async {
+        guard target > 0 else { return }
+        var attempts = 0
+        while recommendations.count < target && attempts < maxTopUpAttempts {
+            await loadMoreRecommendations()
+            attempts += 1
+            try? await Task.sleep(nanoseconds: 60_000_000)
+        }
+    }
+
+    // Attempt to restore the last viewed reel position using persisted song ID first, then index
+    private func restoreLastPositionIfAvailable() {
+        if let songIdStr = UserDefaults.standard.string(forKey: lastReelsSongIdKey),
+           let songId = UUID(uuidString: songIdStr),
+           let idx = recommendations.firstIndex(where: { $0.id == songId }) {
+            currentIndex = idx
+            return
+        }
+        if let savedIndex = UserDefaults.standard.object(forKey: lastReelsIndexKey) as? Int,
+           recommendations.indices.contains(savedIndex) {
+            currentIndex = savedIndex
+            return
+        }
+        // Clamp to bounds as a final fallback
+        if !recommendations.isEmpty {
+            currentIndex = min(currentIndex, max(0, recommendations.count - 1))
+        } else {
+            currentIndex = 0
+        }
+    }
+
+    // If the saved song was filtered out by recommendation exclusions, fetch it and insert it
+    private func ensureSavedSongPresentIfNeeded() async {
+        guard let songIdStr = UserDefaults.standard.string(forKey: lastReelsSongIdKey),
+              let songId = UUID(uuidString: songIdStr) else { return }
+        // Already present, nothing to do
+        if recommendations.contains(where: { $0.id == songId }) { return }
+        do {
+            // Fetch the song directly from DB
+            let fetched: [Song] = try await supabaseService.client.database
+                .from("songs")
+                .select()
+                .eq("id", value: songId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            if let song = fetched.first {
+                // Insert at saved index if valid, else prepend
+                let savedIndex = (UserDefaults.standard.object(forKey: lastReelsIndexKey) as? Int) ?? 0
+                if recommendations.indices.contains(savedIndex) {
+                    recommendations.insert(song, at: savedIndex)
+                } else {
+                    recommendations.insert(song, at: 0)
+                }
+            }
+        } catch {
+            // Best-effort; if fetch fails we proceed without reinserting
+        }
+    }
 }
-
-
