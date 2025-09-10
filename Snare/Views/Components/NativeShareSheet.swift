@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Kingfisher
 
 /// A native iOS-style share sheet that shows recently messaged people at the top
 /// and standard share options at the bottom, similar to the native iOS share experience
@@ -13,6 +14,9 @@ struct NativeShareSheet: View {
     @State private var isLoadingRecents = true
     @State private var showSystemShare = false
     @State private var shareImage: UIImage?
+    @State private var artworkSnapshot: UIImage?
+    @State private var avatarSnapshot: UIImage?
+    @State private var showMessageComposer = false
     
     var body: some View {
         VStack(spacing: 0) {
@@ -71,7 +75,7 @@ struct NativeShareSheet: View {
                                 plain: true,
                                 action: {
                                     Task {
-                                        await generateAndShareToMessages()
+                                        await prepareMessageShare()
                                     }
                                 }
                             )
@@ -138,6 +142,11 @@ struct NativeShareSheet: View {
                 )
             }
         }
+        .sheet(isPresented: $showMessageComposer) {
+            let body = generateShareText() + " " + "https://snaremusic.app/review/\(favorite.id)"
+            let data = shareImage?.jpegData(compressionQuality: 0.9)
+            MessageComposeView(body: body, imageData: data)
+        }
     }
     
     private func loadRecentlyMessaged() {
@@ -162,12 +171,19 @@ struct NativeShareSheet: View {
         }
     }
     
-    private func generateAndShareToMessages() async {
+    private func prepareMessageShare() async {
         print("[NativeShareSheet] Generating share image for Messages")
+        async let art: UIImage? = prefetchArtwork()
+        async let ava: UIImage? = prefetchAvatar()
+        let (artwork, avatar) = await (art, ava)
+        await MainActor.run {
+            self.artworkSnapshot = artwork
+            self.avatarSnapshot = avatar
+        }
         let image = await generateShareImage()
         await MainActor.run {
             self.shareImage = image
-            self.showSystemShare = true
+            self.showMessageComposer = true
         }
     }
     
@@ -176,13 +192,38 @@ struct NativeShareSheet: View {
             favorite: favorite,
             profile: profile,
             cardSize: CGSize(width: 1080, height: 1920),
-            preloadedArtwork: nil,
-            preloadedAvatar: nil
+            preloadedArtwork: artworkSnapshot,
+            preloadedAvatar: avatarSnapshot
         ).asUIImage(size: CGSize(width: 1080, height: 1920))
+    }
+
+    private func generateShareText() -> String {
+        switch favorite.itemType {
+        case "artist":
+            let artistName = favorite.artist ?? favorite.title ?? "Unknown Artist"
+            return "Check out my review of \(artistName) on Snare"
+        case "album":
+            let albumName = favorite.album ?? favorite.title ?? "Unknown Album"
+            return "Check out my review of \(albumName) on Snare"
+        case "song":
+            let songName = favorite.title ?? "Unknown Song"
+            return "Check out my review of \(songName) on Snare"
+        default:
+            let title = favorite.title ?? "Unknown"
+            return "Check out my review of \(title) on Snare"
+        }
     }
     
     private func shareToInstagram() async {
         print("[NativeShareSheet] Sharing to Instagram")
+        // Prefetch artwork/avatar to ensure images render inside exported card
+        async let art: UIImage? = prefetchArtwork()
+        async let ava: UIImage? = prefetchAvatar()
+        let (artwork, avatar) = await (art, ava)
+        await MainActor.run {
+            self.artworkSnapshot = artwork
+            self.avatarSnapshot = avatar
+        }
         guard let image = await generateShareImage() else {
             print("[NativeShareSheet] Failed to generate image for Instagram share")
             return
@@ -209,25 +250,70 @@ struct NativeShareSheet: View {
         
         UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(60)])
         
+        // Try multiple URL schemes for better reliability (with canOpenURL checks)
+        // 1) instagram-stories://share (preferred for stickers)
         if var comps = URLComponents(string: "instagram-stories://share") {
-            if !bundleId.isEmpty { 
-                comps.queryItems = [URLQueryItem(name: "source_application", value: bundleId)] 
-            }
-            if let url = comps.url {
+            if !bundleId.isEmpty { comps.queryItems = [URLQueryItem(name: "source_application", value: bundleId)] }
+            if let url = comps.url, UIApplication.shared.canOpenURL(url) {
                 let opened = await UIApplication.shared.open(url, options: [:])
-                if !opened {
-                    print("[NativeShareSheet] Instagram not installed")
-                    await MainActor.run {
-                        showSystemShare = true
-                    }
-                }
-                return
+                if opened { return }
             }
         }
-        
-        await MainActor.run {
-            showSystemShare = true
+        // 2) instagram://story-camera (fallback)
+        if let url = URL(string: "instagram://story-camera"), UIApplication.shared.canOpenURL(url) {
+            let opened = await UIApplication.shared.open(url, options: [:])
+            if opened { return }
         }
+        // 3) instagram://app (last resort)
+        if let url = URL(string: "instagram://app"), UIApplication.shared.canOpenURL(url) {
+            let opened = await UIApplication.shared.open(url, options: [:])
+            if opened { return }
+        }
+        // 4) Offer to install Instagram via App Store if unavailable
+        if let storeUrl = URL(string: "itms-apps://itunes.apple.com/app/instagram/id389801252"), UIApplication.shared.canOpenURL(storeUrl) {
+            _ = await UIApplication.shared.open(storeUrl, options: [:])
+            return
+        }
+        // If all else fails, show the system share sheet
+        await MainActor.run { showSystemShare = true }
+    }
+
+    // MARK: - Prefetch helpers (reuse logic from VisualReviewShareSheet)
+    private func prefetchArtwork() async -> UIImage? {
+        // Song artwork via Song.artworkURL
+        if favorite.itemType == "song", let song = favorite.toSong(), let url = song.artworkURL {
+            do { let (data, _) = try await URLSession.shared.data(from: url); return UIImage(data: data) } catch { return nil }
+        }
+        // Album artwork via URL string
+        if favorite.itemType == "album", let album = favorite.toAlbum(), let url = URL(string: album.artworkUrl) {
+            do { let (data, _) = try await URLSession.shared.data(from: url); return UIImage(data: data) } catch { return nil }
+        }
+        // Artist artwork via service (supports data-URI SVG via Kingfisher)
+        if favorite.itemType == "artist" {
+            let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
+            let urlString = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+            guard !urlString.isEmpty else { return nil }
+            if urlString.hasPrefix("data:image/svg+xml;base64,") {
+                if let url = URL(string: urlString) {
+                    do {
+                        let image = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<UIImage, Error>) in
+                            KingfisherManager.shared.retrieveImage(with: url) { result in
+                                switch result { case .success(let r): continuation.resume(returning: r.image); case .failure(let e): continuation.resume(throwing: e) }
+                            }
+                        }
+                        return image
+                    } catch { return nil }
+                }
+            } else if let url = URL(string: urlString) {
+                do { let (data, _) = try await URLSession.shared.data(from: url); return UIImage(data: data) } catch { return nil }
+            }
+        }
+        return nil
+    }
+
+    private func prefetchAvatar() async -> UIImage? {
+        guard let urlString = profile?.avatar_url, let url = URL(string: urlString) else { return nil }
+        do { let (data, _) = try await URLSession.shared.data(from: url); return UIImage(data: data) } catch { return nil }
     }
     
     private func copyLink() {

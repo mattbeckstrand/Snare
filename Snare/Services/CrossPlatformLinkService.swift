@@ -197,13 +197,40 @@ class CrossPlatformLinkService {
             if let spotifyId = album.spotifyId {
                 return URL(string: "https://open.spotify.com/album/\(spotifyId)")
             }
-            // Could add album search here if needed
+            // Try to resolve via Spotify search
+            do {
+                let results = try await spotifyService.searchAlbums(query: "\(album.title) \(album.artist)", limit: 1)
+                if let first = results.first, let sId = first.spotifyId {
+                    return URL(string: "https://open.spotify.com/album/\(sId)")
+                }
+            } catch { }
             
         case .appleMusic:
             if let appleMusicId = album.appleMusicId {
                 return URL(string: "https://music.apple.com/\(getAppleMusicRegion())/album/\(appleMusicId)")
             }
-            // Could add album search here if needed
+            // Try to resolve via Apple Music search when authorized
+            do {
+                if await AppleMusicAuthService.shared.isAuthorized() {
+                    let results = try await AppleMusicService.shared.searchAlbums(query: "\(album.title) \(album.artist)", limit: 10)
+                    // Pick best match by normalized title + artist similarity
+                    let normalizedTargetTitle = normalizeTitle(album.title).lowercased()
+                    let normalizedTargetArtist = album.artist.lowercased()
+                    let best = results.max { a, b in
+                        let aTitle = normalizeTitle(a.title).lowercased()
+                        let bTitle = normalizeTitle(b.title).lowercased()
+                        let aScore = stringSimilarity(normalizedTargetTitle, aTitle) + stringSimilarity(normalizedTargetArtist, a.artist.lowercased())
+                        let bScore = stringSimilarity(normalizedTargetTitle, bTitle) + stringSimilarity(normalizedTargetArtist, b.artist.lowercased())
+                        return aScore < bScore
+                    }
+                    if let amId = best?.appleMusicId {
+                        return URL(string: "https://music.apple.com/\(getAppleMusicRegion())/album/\(amId)")
+                    }
+                }
+            } catch { }
+            // Fallback to Apple Music web search by title + artist (no API token required)
+            let q = urlEncodedQuery("\(album.title) \(album.artist)")
+            return URL(string: "https://music.apple.com/\(getAppleMusicRegion())/search?term=\(q)&types=albums")
         }
         
         return nil
@@ -491,6 +518,8 @@ class CrossPlatformLinkService {
         if let appleMusicId = album.appleMusicId {
             return (URL(string: "https://music.apple.com/\(getAppleMusicRegion())/album/\(appleMusicId)"), "Apple Music")
         }
-        return (nil, "Music App")
+        // As last resort, link to Apple Music web search for albums
+        let q = urlEncodedQuery("\(album.title) \(album.artist)")
+        return (URL(string: "https://music.apple.com/\(getAppleMusicRegion())/search?term=\(q)&types=albums"), "Apple Music")
     }
 }

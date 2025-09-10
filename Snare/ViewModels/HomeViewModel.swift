@@ -985,9 +985,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         processedFeed.append(contentsOf: meaningfulReviews.compactMap { review in
             review.user != nil ? FeedItem.review(review, review.user!) : nil
         })
-        processedFeed.append(contentsOf: followedDiscoveries.compactMap { discovery in
-            discovery.user != nil ? FeedItem.discovery(discovery, discovery.user!) : nil
-        })
+        // Discovery items removed from feed (reviews-only)
 
         processedFeed.append(contentsOf: reposts.map { FeedItem.repost($0) })
         
@@ -1118,13 +1116,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 return hasContent && !isDiscoveryShare && !isBlocked && (review.user != nil)
             }
 
-            // Fetch discoveries globally
-            let discoveries = try await DiscoveryService.shared.fetchDiscoveries(limit: 100, currentUserId: self.currentUserID)
-            let filteredDiscoveries = discoveries.filter { disc in
-                guard let user = disc.user else { return false }
-                let uid = user.id.lowercased()
-                return !blockedUserIds.contains(uid) && !usersWhoBlockedMe.contains(uid)
-            }
+            // Discoveries removed from For You feed (reviews-only)
 
             // Build feed items (exclude reposts by construction)
             var items: [FeedItem] = []
@@ -1132,10 +1124,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 guard let profile = rev.user else { return nil }
                 return .review(rev, profile)
             })
-            items.append(contentsOf: filteredDiscoveries.compactMap { disc in
-                guard let profile = disc.user else { return nil }
-                return .discovery(disc, profile)
-            })
+            // Do not include discovery items
 
             // Sort by timestamp desc
             items.sort { $0.timestamp > $1.timestamp }
@@ -1275,13 +1264,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 return ts > baseline && rev.user != nil && ((rev.review?.isEmpty == false) || (rev.rating ?? 0) > 0)
             }
 
-            let recentDiscoveries = (try? await DiscoveryService.shared.fetchDiscoveries(limit: 50, currentUserId: self.currentUserID))?.filter { disc in
-                disc.createdAt > baseline && disc.user != nil
-            } ?? []
+            // No recent discoveries fetched
 
             var newItems: [FeedItem] = []
             newItems.append(contentsOf: recentReviews.compactMap { rev in rev.user != nil ? .review(rev, rev.user!) : nil })
-            newItems.append(contentsOf: recentDiscoveries.compactMap { disc in disc.user != nil ? .discovery(disc, disc.user!) : nil })
+            // Do not append discovery items
             guard !newItems.isEmpty else { return }
 
             newItems.sort { $0.timestamp > $1.timestamp }

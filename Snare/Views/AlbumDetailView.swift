@@ -20,7 +20,6 @@ struct AlbumDetailView: View {
     @State private var showReviewsSheet = false
     @State private var showShareSheet = false
     @State private var showActionDialog = false
-    @State private var showDiscoverySheet = false
     @State private var tracklist: [Song] = []
     @State private var isLoadingTracklist = false
     @State private var reviews: [UserFavorite] = []
@@ -32,84 +31,52 @@ struct AlbumDetailView: View {
                 AlbumInfoRow(album: album)
                     .padding(.vertical, 10)
 
-                // Ratings Section
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Ratings")
-                        .appTextStyle(.sectionTitle)
+                // Primary action row
+                HStack(spacing: 12) {
+                    Button(action: { showCreateReviewSheet = true }) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "star.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                            Text("Rate Album")
+                                .font(.system(size: 16, weight: .semibold))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(AppColors.accent)
+                        )
+                        .foregroundColor(.white)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .frame(maxWidth: .infinity)
 
+                    OpenInProviderAlbumButtonView(album: album, compact: true)
+                        .frame(width: 52)
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+
+                // Average + your rating, then histogram
+                VStack(alignment: .leading, spacing: 16) {
+                    RatingStatsRow(
+                        averageRating: stats?.averageRating ?? 0,
+                        userRating: userRating > 0 ? userRating : nil
+                    )
                     RatingHistogramView(
                         averageRating: stats?.averageRating ?? 0,
                         totalRatings: stats?.reviewCount ?? 0,
                         ratingDistribution: stats?.ratingDistribution ?? [:]
                     )
-
-                    Button(action: { showActionDialog = true }) {
-                        HStack(spacing: 12) {
-                            // Icon with subtle background
-                            ZStack {
-                                Circle()
-                                    .fill(Color.accentColor.opacity(0.15))
-                                    .frame(width: 32, height: 32)
-                                Image(systemName: "plus")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.accentColor)
-                            }
-                            
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Review or Recommend")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Share your thoughts about this album")
-                                    .font(.system(size: 12, weight: .regular))
-                                    .foregroundColor(.secondary)
-                            }
-                            
-                            Spacer()
-                            
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.secondary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(Color(.systemBackground))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .stroke(Color.accentColor.opacity(0.2), lineWidth: 1.5)
-                                )
-                        )
-                        .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-                        Button("Review Album") { showCreateReviewSheet = true }
-                        Button("Share Recommendation") { showDiscoverySheet = true }
-                        Button("Cancel", role: .cancel) {}
-                    }
                 }
                 .padding(.horizontal)
-                .padding(.top, 8)
                 .padding(.bottom, 8)
 
-                // Stats Cards (modern style)
-                HStack(spacing: 12) {
-                    StatCard(iconName: "headphones", label: "Listens", value: stats != nil ? formatCount(stats!.listenCount) : "—", color: .blue) {
-                        showListenersSheet = true
-                    }
-                    StatCard(iconName: "star.fill", label: "Reviews", value: stats != nil ? formatCount(stats!.reviewCount) : "—", color: .green) {
-                        showReviewsSheet = true
-                    }
-                    StatCard(iconName: "sparkles", label: "Discovers", value: stats != nil ? formatCount(stats!.shareCount) : "—", color: .purple)
-                }
-                .padding(.horizontal)
-                .padding(.bottom, 16)
+                // Removed stat cards (Listens/Reviews/Discovers) per reviews-only focus
                 
-                // Open in Music Provider Button
-                openInProviderButton
-                    .padding(.horizontal)
-                    .padding(.bottom, 4)
+                // Removed legacy full-width provider button; compact button is shown next to Rate
 
                 // 4. Tracklist Section
                 if !tracklist.isEmpty {
@@ -224,15 +191,7 @@ struct AlbumDetailView: View {
             .presentationDetents([.fraction(0.35), .medium, .large])
             .presentationDragIndicator(.hidden)
         }
-        .sheet(isPresented: $showDiscoverySheet) {
-            ShareDiscoverySheet(album: album) {
-                showDiscoverySheet = false
-                // Close album detail view and switch to Home tab to see the new recommendation
-                dismiss()
-                NotificationCenter.default.post(name: NSNotification.Name("SwitchToTab"), object: nil, userInfo: ["tabIndex": 0])
-                NotificationCenter.default.post(name: .dismissRecentPlays, object: nil)
-            }
-        }
+        // Discovery sheet removed per reviews-only focus
         .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
             loadStats()
         }
@@ -409,7 +368,7 @@ struct AlbumRatingsView: View {
                         let isFullStar = (index + 1) % 2 == 0
                         VStack(spacing: 4) {
                             Rectangle()
-                                .fill(Color.accentColor.opacity(isFullStar ? 0.6 : 0.3))
+                                .fill(AppColors.accent.opacity(isFullStar ? 0.6 : 0.3))
                                 .frame(height: ratingsPercentages[index] * 60)
                                 .cornerRadius(3)
                             if isFullStar {
@@ -476,42 +435,29 @@ private struct AlbumInfoRow: View {
     let album: Album
     
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            // Left column: Title & metadata
-            VStack(alignment: .leading, spacing: 6) {
-                Text(album.title)
-                    .font(.title).bold()
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.7)
-                NavigationLink(destination: ArtistDetailView(artistName: album.artist)) {
-                    Text(album.artist)
-                        .font(.title3)
-                        .foregroundColor(.secondary)
-                }
-                if let date = album.releaseDate {
-                    Text(date, formatter: itemFormatter)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-                if let trackCount = album.totalTracks {
-                    Text("\(trackCount) tracks")
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-                if let genre = album.genre {
-                    Text(genre)
-                        .font(.subheadline)
-                        .foregroundColor(.secondary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            // Right column: Artwork
+        VStack(alignment: .center, spacing: 12) {
+            // Artwork centered
             AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
-                .frame(width: 170, height: 170)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .frame(width: 220, height: 220)
+                .clipShape(RoundedRectangle(cornerRadius: 16))
                 .shadow(radius: 6)
+
+            // Title
+            Text(album.title)
+                .font(.largeTitle).bold()
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.7)
+
+            // Artist
+            NavigationLink(destination: ArtistDetailView(artistName: album.artist)) {
+                Text(album.artist)
+                    .font(.title3)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal)
     }
 } 
@@ -578,7 +524,7 @@ struct TrackRow: View {
                     .font(.caption)
                     .foregroundColor(.white)
                     .padding(6)
-                    .background(Circle().fill(Color.accentColor))
+                    .background(Circle().fill(AppColors.accent))
             }
             .disabled(!canPlay || !isReleased)
         }

@@ -1,17 +1,17 @@
 {
   "images" : [
     {
-      "filename" : "logo_bw.PNG",
+      "filename" : "Asset 6.png",
       "idiom" : "universal",
       "scale" : "1x"
     },
     {
-      "filename" : "logo_bw 1.PNG",
+      "filename" : "Asset 6@2x.png",
       "idiom" : "universal",
       "scale" : "2x"
     },
     {
-      "filename" : "logo_bw 2.PNG",
+      "filename" : "Asset 6@3x.png",
       "idiom" : "universal",
       "scale" : "3x"
     }

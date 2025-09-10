@@ -1857,12 +1857,7 @@ class HomeViewCacheManager: ObservableObject {
             }
         }
         
-        // Add discoveries
-        for discovery in discoveries {
-            if let profile = discovery.user {
-                feedItems.append(.discovery(discovery, profile))
-            }
-        }
+        // Discovery items removed (reviews-only)
         
         // Add reposts
         for repost in reposts {

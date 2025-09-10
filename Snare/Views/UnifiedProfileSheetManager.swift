@@ -153,7 +153,6 @@ struct CurrentUserRecentlyPlayedView: View {
     @State private var selectedSong: Song? = nil
     @State private var showActionDialog = false
     @State private var showReviewModal = false
-    @State private var showDiscoverySheet = false
     
     var body: some View {
         NavigationView {
@@ -205,13 +204,6 @@ struct CurrentUserRecentlyPlayedView: View {
             }
             .hidden()
         )
-        .sheet(isPresented: $showDiscoverySheet) {
-            if let song = selectedSong {
-                ShareDiscoverySheet(song: song) {
-                    showDiscoverySheet = false
-                }
-            }
-        }
         .sheet(isPresented: $showReviewModal) {
             if let song = selectedSong {
                 UnifiedReviewView.create(
@@ -224,12 +216,7 @@ struct CurrentUserRecentlyPlayedView: View {
             }
         }
         .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-            Button("Review Song") {
-                showReviewModal = true
-            }
-            Button("Share Recommendation") {
-                showDiscoverySheet = true
-            }
+            Button("Review Song") { showReviewModal = true }
             Button("Cancel", role: .cancel) { }
         }
         .onChange(of: selectedSongForDetail) { newValue in

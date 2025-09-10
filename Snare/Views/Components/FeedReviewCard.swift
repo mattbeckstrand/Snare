@@ -47,12 +47,16 @@ struct FeedReviewCard: View {
     }
 
     private func generateShareImage() async -> UIImage? {
-        await ShareableReviewCard(
+        // Reuse the same prefetching approach as VisualReviewShareSheet for reliability
+        async let artwork: UIImage? = prefetchArtwork()
+        async let avatar: UIImage? = prefetchAvatar()
+        let (artImg, avaImg) = await (artwork, avatar)
+        return await ShareableReviewCard(
             favorite: favorite,
             profile: profile,
             cardSize: CGSize(width: 1080, height: 1920),
-            preloadedArtwork: nil,
-            preloadedAvatar: nil
+            preloadedArtwork: artImg,
+            preloadedAvatar: avaImg
         ).asUIImage(size: CGSize(width: 1080, height: 1920))
     }
 
@@ -75,18 +79,52 @@ struct FeedReviewCard: View {
             item["com.instagram.sharedSticker.appID"] = appId
         }
         UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(60)])
+        // Try multiple URL schemes for better reliability
         if var comps = URLComponents(string: "instagram-stories://share") {
             if !bundleId.isEmpty { comps.queryItems = [URLQueryItem(name: "source_application", value: bundleId)] }
-            if let url = comps.url {
+            if let url = comps.url, UIApplication.shared.canOpenURL(url) {
                 let opened = await UIApplication.shared.open(url, options: [:])
-                if !opened {
-                    print("[FeedReviewCard] Instagram not installed; falling back to system share")
-                    presentSystemShare()
-                }
-                return
+                if opened { return }
             }
         }
+        if let url = URL(string: "instagram://story-camera"), UIApplication.shared.canOpenURL(url) {
+            let opened = await UIApplication.shared.open(url, options: [:])
+            if opened { return }
+        }
+        if let url = URL(string: "instagram://app"), UIApplication.shared.canOpenURL(url) {
+            let opened = await UIApplication.shared.open(url, options: [:])
+            if opened { return }
+        }
+        if let storeUrl = URL(string: "itms-apps://itunes.apple.com/app/instagram/id389801252"), UIApplication.shared.canOpenURL(storeUrl) {
+            _ = await UIApplication.shared.open(storeUrl, options: [:])
+            return
+        }
         presentSystemShare()
+    }
+
+    // MARK: - Prefetch helpers (re-introduced to match VisualReviewShareSheet)
+    private func prefetchArtwork() async -> UIImage? {
+        if favorite.itemType == "song", let song = favorite.toSong(), let url = song.artworkURL {
+            do { let (data, _) = try await URLSession.shared.data(from: url); return UIImage(data: data) } catch { return nil }
+        }
+        if favorite.itemType == "album", let album = favorite.toAlbum(), let url = URL(string: album.artworkUrl) {
+            do { let (data, _) = try await URLSession.shared.data(from: url); return UIImage(data: data) } catch { return nil }
+        }
+        if favorite.itemType == "artist" {
+            let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
+            let urlString = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
+            if let url = URL(string: urlString) {
+                do { let (data, _) = try await URLSession.shared.data(from: url); return UIImage(data: data) } catch { return nil }
+            }
+        }
+        return nil
+    }
+
+    private func prefetchAvatar() async -> UIImage? {
+        if let avatar = profile?.avatar_url, let url = URL(string: avatar) {
+            do { let (data, _) = try await URLSession.shared.data(from: url); return UIImage(data: data) } catch { return nil }
+        }
+        return nil
     }
     private var subtitle: String {
         favorite.artist ?? ""

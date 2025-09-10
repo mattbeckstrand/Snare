@@ -20,11 +20,11 @@ struct RatingHistogramView: View {
     var body: some View {
         let barMaxHeight: CGFloat = 50
         HStack(alignment: .bottom, spacing: 8) {
-            // 1-star marker (visual cue)
+            // 1-star marker (left)
             Image(systemName: "star.fill")
-                .foregroundColor(.accentColor)
+                .foregroundColor(.yellow)
                 .font(.system(size: 12))
-            
+
             // Histogram bars
             GeometryReader { geo in
                 let totalSpacing: CGFloat = 2 * 9 // 10 bars – 9 gaps
@@ -32,7 +32,7 @@ struct RatingHistogramView: View {
                 HStack(alignment: .bottom, spacing: 2) {
                     ForEach(0..<10) { idx in
                         Rectangle()
-                            .fill(Color.accentColor)
+                            .fill(Color(.systemGray))
                             .frame(width: barWidth, height: percentages[idx] * barMaxHeight)
                             .cornerRadius(2)
                     }
@@ -46,20 +46,68 @@ struct RatingHistogramView: View {
                 )
             }
             .frame(height: barMaxHeight)
-            
-            // Average rating & 5-star marker
-            VStack(spacing: 4) {
-                Text(String(format: "%.1f", averageRating))
-                    .font(.title3.bold())
-                HStack(spacing: 2) {
-                    ForEach(0..<5) { _ in
-                        Image(systemName: "star.fill")
-                            .foregroundColor(.accentColor)
-                            .font(.system(size: 9))
-                    }
+
+            // 5-star marker (right) — no numeric average
+            HStack(spacing: 2) {
+                ForEach(0..<5) { _ in
+                    Image(systemName: "star.fill")
+                        .foregroundColor(.yellow)
+                        .font(.system(size: 12))
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 } 
+
+/// Compact stats row that mirrors the reference design: shows only
+/// average rating and the current user's rating. Intentionally hides
+/// total ratings to de-emphasize volume metrics.
+struct RatingStatsRow: View {
+    let averageRating: Double
+    let userRating: Double?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            // Average Rating
+            VStack(spacing: 2) {
+                HStack(spacing: 4) {
+                    Image(systemName: "star.fill")
+                        .foregroundColor(.yellow)
+                    Text(String(format: "%.1f / 5", averageRating))
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.primary)
+                Text("Average Rating")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+
+            // Your Rating
+            VStack(spacing: 2) {
+                HStack(spacing: 4) {
+                    Image(systemName: userRating ?? 0 > 0 ? "star.fill" : "star")
+                    Text(formattedUserRating)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.primary)
+                Text("Your Rating")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(.systemGray6))
+        )
+    }
+
+    private var formattedUserRating: String {
+        guard let val = userRating, val > 0 else { return "—" }
+        return String(format: "%.1f / 5", val)
+    }
+}
