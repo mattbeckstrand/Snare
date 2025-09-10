@@ -691,29 +691,6 @@ class MusicReelsViewModel: ObservableObject {
         }
         Task { await playSong(song) }
     }
-
-    /// Update only the current index and persistence side effects without stopping/starting playback.
-    /// Use when the UI switches pages using preprepared assets to avoid double-starting audio.
-    func updateCurrentIndexPersistAndPrefetch(to index: Int) {
-        guard recommendations.indices.contains(index) else { return }
-        currentIndex = index
-        let song = recommendations[index]
-        // Persist current position
-        UserDefaults.standard.set(song.id.uuidString, forKey: lastReelsSongIdKey)
-        UserDefaults.standard.set(index, forKey: lastReelsIndexKey)
-        // Prefetch neighbors in the background
-        Task { [weak self] in
-            await self?.prepareAssets(for: [index - 1, index, index + 1].filter { self?.recommendations.indices.contains($0) == true })
-        }
-        // Proactively load more when nearing the end to prevent scroll dead-ends
-        if recommendations.count - index <= nearEndPrefetchThresholdSettled {
-            Task { [weak self] in
-                guard let self else { return }
-                await self.loadMoreRecommendations()
-                await self.ensureAheadBuffer(minAhead: self.desiredAheadBuffer, fromIndex: index)
-            }
-        }
-    }
     
     private func playFromMusicPlatform(_ song: Song) async {
         do {

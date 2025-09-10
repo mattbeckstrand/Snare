@@ -41,7 +41,8 @@ struct MusicReelsView: View {
     @State private var appearCount: Int = 0
     @State private var disappearCount: Int = 0
     @State private var lastVisibilityUpdate: Date = Date.distantPast
-    @State private var hasPositionedInitialScroll: Bool = false
+    // One-time guard per recommendations change to avoid double positioning
+    @State private var didPositionForCurrentRecs: Bool = false
 
     // Callbacks to delegate navigation to the root NavigationStack
     private let onOpenSong: ((Song) -> Void)?
@@ -104,21 +105,26 @@ struct MusicReelsView: View {
             }
         )
         .onChange(of: viewModel.recommendations) { _, newRecs in
+            // Reset per-change positioning guard
+            didPositionForCurrentRecs = false
             // Clamp current index to new bounds
             if !newRecs.isEmpty && currentIndex >= newRecs.count {
                 currentIndex = max(0, newRecs.count - 1)
             }
             // Position scroll to the restored index exactly once per data load
-            if !newRecs.isEmpty && !hasPositionedInitialScroll {
+            if !newRecs.isEmpty, !didPositionForCurrentRecs {
                 let startIndex = min(max(0, viewModel.currentIndex), max(0, newRecs.count - 1))
                 if newRecs.indices.contains(startIndex) {
                     let targetId = newRecs[startIndex].id
-                    if scrollId != targetId {
+                    // Only set when no scroll target yet or when current target is not present in new dataset
+                    let currentTargetStillValid = scrollId.flatMap { sid in newRecs.contains(where: { $0.id == sid }) } ?? false
+                    if scrollId == nil || !currentTargetStillValid {
                         scrollId = targetId
+                        didPositionForCurrentRecs = true
                     }
                     currentIndex = startIndex
+                    // Artwork will be loaded when onPageSettled fires
                     didStartAutoplay = true
-                    hasPositionedInitialScroll = true
                 }
             }
         }
@@ -242,8 +248,6 @@ struct MusicReelsView: View {
             let targetId = newId
             if viewModel.isSongPrepared(targetId) {
                 applyPreparedSwap(targetIndex: idx)
-                // Persist and prefetch without restarting playback again
-                viewModel.updateCurrentIndexPersistAndPrefetch(to: idx)
             } else {
                 // Proceed normally without forcing scroll; use existing loader and start playback
                 isTransitioning = true
@@ -256,12 +260,6 @@ struct MusicReelsView: View {
                 impactFeedback.impactOccurred()
                 Task { await artworkLoader.loadArtwork(for: targetSong) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { isTransitioning = false }
-            }
-        }
-        .onAppear {
-            // Ensure scroll is positioned when entering only if not already set
-            if scrollId == nil, viewModel.recommendations.indices.contains(viewModel.currentIndex) {
-                scrollId = viewModel.recommendations[viewModel.currentIndex].id
             }
         }
     }
@@ -289,6 +287,7 @@ struct MusicReelsView: View {
                 addToLibraryView(for: song)
                     .padding(.top, 2)
             }
+            .offset(y: -60)
             .offset(y: slideOffset)
         }
         .onAppear {
