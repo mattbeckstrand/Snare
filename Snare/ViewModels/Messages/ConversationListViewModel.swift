@@ -13,6 +13,7 @@ final class ConversationListViewModel: ObservableObject {
         let conversation: Conversation
         var otherParticipant: Profile?
         var lastMessage: DirectMessage?
+        var unreadFromOtherCount: Int = 0
     }
 
     private let supabase = SupabaseService.shared
@@ -53,7 +54,28 @@ final class ConversationListViewModel: ObservableObject {
 
     private func buildItems(from conversations: [Conversation]) async {
         var builtItems: [ConversationListItem] = conversations.map { convo in
-            ConversationListItem(id: convo.id, conversation: convo, otherParticipant: nil, lastMessage: nil)
+            ConversationListItem(id: convo.id, conversation: convo, otherParticipant: nil, lastMessage: nil, unreadFromOtherCount: 0)
+        }
+
+        // Pre-compute unread counts across all conversations (one query)
+        var unreadCountByConversation: [String: Int] = [:]
+        if let myUserId = AuthService.shared.session?.user.id.uuidString, !builtItems.isEmpty {
+            let conversationIds = builtItems.map { $0.conversation.id }
+            do {
+                let unreadMessages: [DirectMessage] = try await supabase.client.database
+                    .from("direct_messages")
+                    .select("id, conversationId:conversation_id, senderId:sender_id, content, timestamp, isRead:is_read, messageType:message_type, attachment")
+                    .in("conversation_id", values: conversationIds)
+                    .eq("is_read", value: false)
+                    .execute()
+                    .value
+                let myLower = myUserId.lowercased()
+                for msg in unreadMessages where msg.senderId.lowercased() != myLower {
+                    unreadCountByConversation[msg.conversationId, default: 0] += 1
+                }
+            } catch {
+                // Silent fail for unread aggregation
+            }
         }
 
         for index in builtItems.indices {
@@ -84,6 +106,9 @@ final class ConversationListViewModel: ObservableObject {
             } catch {
                 // Silent fail for last message
             }
+
+            // Attach unread count
+            builtItems[index].unreadFromOtherCount = unreadCountByConversation[convo.id] ?? 0
         }
 
         self.items = builtItems

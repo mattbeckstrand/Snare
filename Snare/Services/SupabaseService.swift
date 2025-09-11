@@ -553,14 +553,16 @@ class SupabaseService: ObservableObject {
     /// Count unread messages across all conversations for the current user
     func fetchTotalUnreadMessages() async throws -> Int {
         guard let userId = authService.session?.user.id.uuidString else { return 0 }
+        print("[DM][Unread] fetchTotalUnreadMessages for user=\(userId.prefix(8))")
 
         // Get my conversations first
         let convos: [Conversation] = try await client.database
             .from("conversations")
-            .select()
+            .select("id, participantIds:participant_ids, updatedAt:updated_at")
             .contains("participant_ids", value: [userId])
             .execute()
             .value
+        print("[DM][Unread] conversations count=\(convos.count)")
 
         guard !convos.isEmpty else { return 0 }
         let convoIds = Set(convos.map { $0.id })
@@ -568,13 +570,25 @@ class SupabaseService: ObservableObject {
         // Fetch unread messages and count client-side to avoid complex server filters
         let unread: [DirectMessage] = try await client.database
             .from("direct_messages")
-            .select()
+            .select("id, conversationId:conversation_id, senderId:sender_id, content, timestamp, isRead:is_read, messageType:message_type, attachment")
             .in("conversation_id", values: Array(convoIds))
             .eq("is_read", value: false)
             .execute()
             .value
+        print("[DM][Unread] unread fetched (all senders) count=\(unread.count)")
 
-        let total = unread.filter { $0.senderId != userId }.count
+        let otherSenderUnread = unread.filter { $0.senderId.lowercased() != userId.lowercased() }
+        let total = otherSenderUnread.count
+        print("[DM][Unread] unread from others count=\(total)")
+
+        // Optional: per-conversation sample breakdown (top 5)
+        var perConvo: [String: Int] = [:]
+        for msg in otherSenderUnread { perConvo[msg.conversationId, default: 0] += 1 }
+        let top5 = perConvo.sorted { $0.value > $1.value }.prefix(5)
+        if !top5.isEmpty {
+            let preview = top5.map { "\($0.key.prefix(6)):\($0.value)" }.joined(separator: ", ")
+            print("[DM][Unread] top convos: \(preview)")
+        }
         return total
     }
     

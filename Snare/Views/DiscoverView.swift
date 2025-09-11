@@ -256,9 +256,6 @@ struct DiscoverView: View {
     @ViewBuilder
     private var mainContent: some View {
         VStack(spacing: 36) {
-            // SongDrop hero section (featured at top)
-            enhancedSongDropHeroSection
-
             // New Releases (promoted)
             if !viewModel.newReleases.isEmpty {
                 enhancedNewReleasesSection

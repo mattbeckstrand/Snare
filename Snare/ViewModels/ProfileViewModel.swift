@@ -90,7 +90,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     // Loading state for top albums
     @Published var isLoadingTopAlbums: Bool = true
     
-    @AppStorage("colorSchemePreference") var colorSchemePreference: String = "system" // "light", "dark", or "system"
+    @AppStorage("colorSchemePreference") var colorSchemePreference: String = "dark" // "light" or "dark"
     
     private let supabaseService: SupabaseService
     private let profileService: ProfileService

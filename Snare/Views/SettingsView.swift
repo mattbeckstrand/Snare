@@ -4,7 +4,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var profileViewModel: ProfileViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
-    @AppStorage("colorSchemePreference") private var colorSchemePreference = "system"
+    @AppStorage("colorSchemePreference") private var colorSchemePreference = "dark"
     @State private var showingDeleteAccountAlert = false
     @State private var showingSignOutAlert = false
     
@@ -17,8 +17,7 @@ struct SettingsView: View {
     private var displayTheme: String {
         switch colorSchemePreference {
         case "light": return "Light"
-        case "dark": return "Dark"
-        default: return "System"
+        default: return "Dark"
         }
     }
     
@@ -100,7 +99,6 @@ struct SettingsView: View {
                         Picker("Theme", selection: $colorSchemePreference) {
                             Text("Light").tag("light")
                             Text("Dark").tag("dark")
-                            Text("System").tag("system")
                         }
                         .pickerStyle(SegmentedPickerStyle())
                         .frame(maxWidth: 180)

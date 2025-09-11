@@ -31,7 +31,8 @@ struct MessagesView: View {
                                             }
                                         }(),
                                         avatarURL: item.otherParticipant?.avatar_url,
-                                        timestamp: item.lastMessage?.timestamp
+                                        timestamp: item.lastMessage?.timestamp,
+                                        isUnread: item.unreadFromOtherCount > 0
                                     )
                                 }
                             }

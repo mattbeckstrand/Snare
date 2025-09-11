@@ -56,6 +56,7 @@ struct ContentView: View {
         .environmentObject(platformAuthViewModel)
         .onAppear(perform: handleOnAppear)
         .onDisappear(perform: handleOnDisappear)
+        .task { await refreshMessagesUnreadBadge() }
         .onChange(of: selectedTab, perform: handleTabChange)
         .onReceive(navigationCoordinator.$currentRequest) { request in
             handleNavigationCoordinatorChange(request)
