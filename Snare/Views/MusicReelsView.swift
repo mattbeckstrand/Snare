@@ -40,6 +40,8 @@ struct MusicReelsView: View {
     @State private var appearCount: Int = 0
     @State private var disappearCount: Int = 0
     @State private var lastVisibilityUpdate: Date = Date.distantPast
+    // Track per-page visibility so we can hide UI during transitions
+    @State private var pageVisibilityWeights: [UUID: CGFloat] = [:]
     // One-time guard per recommendations change to avoid double positioning
     @State private var didPositionForCurrentRecs: Bool = false
     // Defer initial scroll target until after first layout/visibility
@@ -56,6 +58,8 @@ struct MusicReelsView: View {
     private func log(_ event: String, _ details: String = "") {
         print("[Reels][JumpDiag] \(event)\(details.isEmpty ? "" : " - \(details)")")
     }
+    // Consistent layout anchor for all pages (prevents first-page odd spacing on cold start)
+    private let albumTopFraction: CGFloat = 0.12
 
     // Callbacks to delegate navigation to the root NavigationStack
     private let onOpenSong: ((Song) -> Void)?
@@ -85,6 +89,8 @@ struct MusicReelsView: View {
         }
         .contentShape(Rectangle())
         .navigationBarHidden(true)
+        .navigationBarBackButtonHidden(true)
+        .toolbar(.hidden, for: .navigationBar)
 
         .onAppear {
             appearCount += 1
@@ -114,7 +120,14 @@ struct MusicReelsView: View {
         .background(
             GeometryReader { proxy in
                 Color.clear
-                    .onAppear { reelHeight = proxy.size.height }
+                    .onAppear {
+                        reelHeight = proxy.size.height
+                        viewportHeight = proxy.size.height
+                    }
+                    .onChange(of: proxy.size.height) { newHeight in
+                        reelHeight = newHeight
+                        viewportHeight = newHeight
+                    }
             }
         )
         .onChange(of: viewModel.recommendations) { _, newRecs in
@@ -239,6 +252,8 @@ struct MusicReelsView: View {
             .coordinateSpace(name: "reelsScroll")
         }
         .onPreferenceChange(PageVisibilityPreferenceKey.self) { dict in
+            // Persist latest visibility weights for per-page UI decisions
+            pageVisibilityWeights = dict
             // Throttle visibility updates to prevent performance issues
             let now = Date()
             guard now.timeIntervalSince(lastVisibilityUpdate) > 0.1 else { return }
@@ -314,19 +329,25 @@ struct MusicReelsView: View {
     }
 
     private func reelPageView(for song: Song) -> some View {
-        ZStack {
-            // Foreground content only; background supplied by pageBackground()
-            VStack(spacing: 18) {
-                albumArtworkView(for: song)
-                    .padding(.top, 6)
-                songInfoView(for: song)
-                previewProgressView(for: song)
-                songRatingView(for: song)
-                addToLibraryView(for: song)
-                    .padding(.top, 2)
+        GeometryReader { gp in
+            let topPadding = max(0, gp.size.height * albumTopFraction)
+            ZStack {
+                VStack(spacing: 18) {
+                    albumArtworkView(for: song)
+                    songInfoView(for: song)
+                    previewProgressView(for: song)
+                    songRatingView(for: song)
+                    addToLibraryView(for: song)
+                        .padding(.top, 2)
+                        // Hide the button unless this page is strongly visible (prevents it pinning at top during scroll)
+                        .opacity((pageVisibilityWeights[song.id] ?? 0) >= 0.88 ? 1.0 : 0.0)
+                        .allowsHitTesting((pageVisibilityWeights[song.id] ?? 0) >= 0.88)
+                        .animation(.easeInOut(duration: 0.12), value: pageVisibilityWeights[song.id] ?? 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .padding(.top, topPadding)
+                .offset(y: slideOffset)
             }
-            .offset(y: -24)
-            .offset(y: slideOffset)
         }
     }
 
