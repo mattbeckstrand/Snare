@@ -307,8 +307,6 @@ struct MusicReelsView: View {
                     artworkLoader.currentSongId = targetSong.id
                     log("PageSettledCall", "toIndex=\(idx) title=\(targetSong.title)")
                     viewModel.onPageSettled(to: idx)
-                    let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-                    impactFeedback.impactOccurred()
                     Task { await artworkLoader.loadArtwork(for: targetSong) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { isTransitioning = false }
                 }
@@ -386,8 +384,7 @@ struct MusicReelsView: View {
         // Start playback using prepared audio if available
         log("PreparedSwap", "toIndex=\(targetIndex) title=\(targetSong.title)")
         viewModel.playPrepared(songId: targetSong.id)
-        let impactFeedback = UIImpactFeedbackGenerator(style: .light)
-        impactFeedback.impactOccurred()
+        // Removed haptic feedback to avoid vibrations during scroll transitions
         // Ensure neighbors remain prepared
         Task { await viewModel.prepareAssets(for: [targetIndex - 1, targetIndex, targetIndex + 1].filter { viewModel.recommendations.indices.contains($0) }) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { isTransitioning = false }

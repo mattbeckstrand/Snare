@@ -122,9 +122,9 @@ struct ContentView: View {
                     showAlbumDetail = true
                 }
             )
-                .onAppear { print("[ContentView][ReelsTab] onAppear") }
-                .onDisappear { print("[ContentView][ReelsTab] onDisappear") }
-                .tabItem { Label("Reels", systemImage: "music.note.list") }
+                .onAppear { print("[ContentView][SamplesTab] onAppear") }
+                .onDisappear { print("[ContentView][SamplesTab] onDisappear") }
+                .tabItem { Label("Samples", systemImage: "music.note.list") }
                 .tag(2)
             
             LazyTabContent(isSelected: selectedTab == 3) {
