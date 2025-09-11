@@ -7,7 +7,9 @@ class MusicRecommendationService: ObservableObject {
     private let musicService = MusicService.shared
     private let musicServiceManager = MusicServiceManager.shared
     private let seenSongs = SeenSongsService.shared
+    private let listeningHistoryService = ListeningHistoryService.shared
     private let supabaseService = SupabaseService.shared
+    private let relationshipService = RelationshipService.shared
     
     private init() {}
     
@@ -21,6 +23,10 @@ class MusicRecommendationService: ObservableObject {
         let platformRecs = try await getPlatformRecommendations(limit: limit / 2)
         allRecommendations.append(contentsOf: platformRecs)
         
+        // Strategy 1.5: Friends-affinity recommendations (people you engage with)
+        let friendsRecs = await getFriendsAffinityRecommendations(limit: max(4, limit / 2))
+        allRecommendations.append(contentsOf: friendsRecs)
+
         // Strategy 2: Discover Weekly style recommendations (new music discovery)
         let discoverRecs = try await getDiscoverWeeklyStyleRecommendations(limit: limit / 3)
         allRecommendations.append(contentsOf: discoverRecs)
@@ -46,9 +52,11 @@ class MusicRecommendationService: ObservableObject {
             }
         }
         
-        // Filter out songs the user has already seen in reels or elsewhere
+        // Filter out songs the user has already seen or listened to
         let seenIds = await seenSongs.fetchSeenSongIds()
-        unique.removeAll { seenIds.contains($0.id) }
+        let listenedIds = await listeningHistoryService.fetchListenedSongIds()
+        let excludedIds = seenIds.union(listenedIds)
+        unique.removeAll { excludedIds.contains($0.id) }
 
         // If we have fewer than half the requested amount, augment using user's recently played (personalized)
         if unique.count < limit / 2 {
@@ -57,7 +65,7 @@ class MusicRecommendationService: ObservableObject {
                 // Dedup and remove seen
                 var added: Set<UUID> = Set(unique.map { $0.id })
                 recent = recent.filter { s in
-                    guard !seenIds.contains(s.id) else { return false }
+                    guard !excludedIds.contains(s.id) else { return false }
                     if added.contains(s.id) { return false }
                     added.insert(s.id)
                     return true
@@ -72,10 +80,10 @@ class MusicRecommendationService: ObservableObject {
         if unique.isEmpty {
             // Try trending RPC first
             do {
-                var trending = try await supabaseService.fetchTrendingSongsAsync(genre: nil, limit: limit * 3)
+                var trending = try await supabaseService.fetchTrendingSongsAsync(genre: nil, limit: limit * 4)
                 var added: Set<UUID> = []
                 trending = trending.filter { song in
-                    guard !seenIds.contains(song.id) else { return false }
+                    guard !excludedIds.contains(song.id) else { return false }
                     if added.contains(song.id) { return false }
                     added.insert(song.id)
                     return true
@@ -88,31 +96,48 @@ class MusicRecommendationService: ObservableObject {
             }
             // DB fallback: pull recent catalog songs and filter by unseen
             do {
-                let dbSongs: [Song] = try await supabaseService.client.database
+                // Pass 1: newest slice
+                let dbSongsNewest: [Song] = try await supabaseService.client.database
                     .from("songs")
                     .select()
                     .order("created_at", ascending: false)
-                    .limit(limit * 4)
+                    .limit(limit * 8)
                     .execute()
                     .value
-                var added: Set<UUID> = []
-                let unseen = dbSongs.filter { song in
-                    guard !seenIds.contains(song.id) else { return false }
-                    if added.contains(song.id) { return false }
-                    added.insert(song.id)
+                var addedNewest: Set<UUID> = []
+                let unseenNewest = dbSongsNewest.filter { song in
+                    guard !excludedIds.contains(song.id) else { return false }
+                    if addedNewest.contains(song.id) { return false }
+                    addedNewest.insert(song.id)
                     return true
                 }
-                if !unseen.isEmpty {
-                    return Array(unseen.shuffled().prefix(limit))
+                if !unseenNewest.isEmpty {
+                    return Array(unseenNewest.shuffled().prefix(limit))
+                }
+                // Pass 2: broader catalog sample (best-effort)
+                let dbSongsBroader: [Song] = try await supabaseService.client.database
+                    .from("songs")
+                    .select()
+                    .limit(limit * 20)
+                    .execute()
+                    .value
+                var addedBroader: Set<UUID> = []
+                let unseenBroader = dbSongsBroader.filter { song in
+                    guard !excludedIds.contains(song.id) else { return false }
+                    if addedBroader.contains(song.id) { return false }
+                    addedBroader.insert(song.id)
+                    return true
+                }
+                if !unseenBroader.isEmpty {
+                    return Array(unseenBroader.shuffled().prefix(limit))
                 }
             } catch {
                 // ignore
             }
-            // Final offline fallback: bundled sample songs so it never returns empty
+            // Final offline fallback: bundled sample songs filtered by excludedIds only
             let samples = SampleContent.sampleSongs
-            let filtered = samples.filter { !seenIds.contains($0.id) }
-            if !filtered.isEmpty { return Array(filtered.shuffled().prefix(limit)) }
-            return Array(samples.shuffled().prefix(limit))
+            let filtered = samples.filter { !excludedIds.contains($0.id) }
+            return Array(filtered.shuffled().prefix(limit))
         }
         // Shuffle for variety and cap to limit
         return Array(unique.shuffled().prefix(limit))
@@ -120,6 +145,106 @@ class MusicRecommendationService: ObservableObject {
     
     // MARK: - Private Methods
     
+    /// Pull songs from friends you interact with the most (DMs, likes, comments, follows)
+    /// Prioritizes their recent listening history and reviews, filtered by unseen/unlistened.
+    private func getFriendsAffinityRecommendations(limit: Int) async -> [Song] {
+        var results: [Song] = []
+        var addedIds: Set<UUID> = []
+        
+        // 1) Build an affinity list of friend user IDs
+        let affinity = await buildFriendAffinity()
+        guard !affinity.isEmpty else { return [] }
+        
+        // 2) Get exclusion set once
+        let seenIds = await seenSongs.fetchSeenSongIds()
+        let listenedIds = await listeningHistoryService.fetchListenedSongIds()
+        let excluded = seenIds.union(listenedIds)
+        
+        // 3) For each friend by descending affinity, pull their recent listening and reviews
+        for (friendId, _) in affinity.prefix(25) {
+            // Recent listening history for friend
+            if let friendUUID = UUID(uuidString: friendId) {
+                if let friendRecent = try? await supabaseService.fetchListeningHistory(userId: friendUUID, limit: 25) {
+                    for entry in friendRecent {
+                        if let song = entry.song, !excluded.contains(song.id), !addedIds.contains(song.id) {
+                            results.append(song)
+                            addedIds.insert(song.id)
+                            if results.count >= limit { return results }
+                        }
+                    }
+                }
+            }
+            
+            // Friend’s recent reviews (fallback content)
+            do {
+                let reviews: [UserFavorite] = try await supabaseService.client.database
+                    .from("reviews")
+                    .select("*, song:songs(*)")
+                    .eq("user_id", value: friendId)
+                    .order("created_at", ascending: false)
+                    .limit(20)
+                    .execute()
+                    .value
+                for review in reviews {
+                    if let song = review.song, !excluded.contains(song.id), !addedIds.contains(song.id) {
+                        results.append(song)
+                        addedIds.insert(song.id)
+                        if results.count >= limit { return results }
+                    }
+                }
+            } catch {
+                // ignore per-friend failure
+            }
+        }
+        
+        return results
+    }
+
+    /// Compute an affinity map of friend user IDs -> score using follows + messaging recency
+    private func buildFriendAffinity() async -> [(String, Double)] {
+        var scoreByUserId: [String: Double] = [:]
+        // Base: users you follow
+        do {
+            if let me = try? await supabaseService.client.auth.user().id {
+                let following = try await relationshipService.fetchFollowing(for: me)
+                // Seed with a base follow score
+                for p in following { scoreByUserId[p.id, default: 0] += 1.0 }
+                
+                // Try to boost by recent DM recency via conversations model (best-effort)
+                // Pull the most recent conversations and add the other participant with decay by time
+                do {
+                    let convos: [Conversation] = try await supabaseService.client.database
+                        .from("conversations")
+                        .select()
+                        .order("updated_at", ascending: false)
+                        .limit(30)
+                        .execute()
+                        .value
+                    let myLower = me.uuidString.lowercased()
+                    let now = Date()
+                    for convo in convos {
+                        let other = convo.participantIds.first { $0.lowercased() != myLower }
+                        guard let otherId = other else { continue }
+                        // Time-decay weight: 1.0 within 1 day, 0.5 within 7 days, 0.2 otherwise
+                        let dt = now.timeIntervalSince(convo.updatedAt)
+                        let weight: Double = dt < 86_400 ? 1.0 : (dt < 604_800 ? 0.5 : 0.2)
+                        scoreByUserId[otherId, default: 0] += weight
+                    }
+                } catch {
+                    // ignore DM affinity if unavailable
+                }
+                
+                // Optionally, boost by recent comment likes/mentions in future
+            }
+        } catch {
+            // ignore
+        }
+        
+        // Sort by score desc
+        let sorted = scoreByUserId.sorted { $0.value > $1.value }
+        return sorted
+    }
+
     private func getPlatformRecommendations(limit: Int) async throws -> [Song] {
         var songs: [Song] = []
         
