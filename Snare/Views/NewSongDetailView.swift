@@ -512,18 +512,10 @@ private struct SongInfoHeader: View {
             
             // Title
             Text(song.title)
-                .font(.largeTitle).bold()
+                .font(.system(size: 30, weight: .bold, design: .rounded))
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
-            
-            // Artist
-            NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
-                Text(song.artist)
-                    .font(.title3)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-            }
             
             // Album (tap to go to album detail)
             NavigationLink(
@@ -545,10 +537,18 @@ private struct SongInfoHeader: View {
                 )
             ) {
                 Text(song.album)
-                    .appTextStyle(.headline)
+                    .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(1)
+            }
+
+            // Artist
+            NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
+                Text(song.artist)
+                    .font(.title3)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
             }
 
             // Release date (if available)
@@ -743,14 +743,7 @@ private struct InfoRow: View {
                     .lineLimit(2)
                     .truncationMode(.tail)
                     .minimumScaleFactor(0.6)
-                NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
-                    Text(song.artist)
-                        .appTextStyle(.sectionTitle)
-                        .foregroundColor(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .minimumScaleFactor(0.7)
-                }
+                // Album first
                 NavigationLink(
                     destination: AlbumDetailView(
                         album: Album(
@@ -770,7 +763,16 @@ private struct InfoRow: View {
                     )
                 ) {
                     Text(song.album)
-                        .appTextStyle(.headline)
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .minimumScaleFactor(0.7)
+                }
+                // Artist after album
+                NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
+                    Text(song.artist)
+                        .appTextStyle(.sectionTitle)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
