@@ -248,7 +248,8 @@ struct MusicReelsView: View {
             .scrollIndicators(.never)
             .scrollTargetBehavior(.paging)
             .contentMargins(.vertical, 0, for: .scrollContent)
-            .scrollPosition(id: $scrollId)
+            // Anchor scroll targets to the center so the initial page lands perfectly centered
+            .scrollPosition(id: $scrollId, anchor: .center)
             .coordinateSpace(name: "reelsScroll")
         }
         .onPreferenceChange(PageVisibilityPreferenceKey.self) { dict in
