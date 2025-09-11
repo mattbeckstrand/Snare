@@ -217,31 +217,56 @@ class MusicReelsViewModel: ObservableObject {
     /// Called when paging has settled on a specific index. Starts playback immediately and prefetches neighbors.
     func onPageSettled(to index: Int) {
         guard recommendations.indices.contains(index) else { return }
-        currentIndex = index
-        let song = recommendations[index]
+        var settledIndex = index
+        // Enforce: never play same artist or album back-to-back
+        if let last = currentPlayingSong {
+            let candidate = recommendations[index]
+            let conflicts = (candidate.artist == last.artist) || (!candidate.album.isEmpty && candidate.album == last.album)
+            if conflicts {
+                // Try next, then previous, then scan forward a few positions to find a non-conflicting item
+                if recommendations.indices.contains(index + 1) {
+                    let f = recommendations[index + 1]
+                    if f.artist != last.artist && (f.album.isEmpty || f.album != last.album) { settledIndex = index + 1 }
+                }
+                if settledIndex == index && recommendations.indices.contains(index - 1) {
+                    let b = recommendations[index - 1]
+                    if b.artist != last.artist && (b.album.isEmpty || b.album != last.album) { settledIndex = index - 1 }
+                }
+                if settledIndex == index {
+                    var step = 2
+                    while step <= 5 && recommendations.indices.contains(index + step) {
+                        let cand = recommendations[index + step]
+                        if cand.artist != last.artist && (cand.album.isEmpty || cand.album != last.album) { settledIndex = index + step; break }
+                        step += 1
+                    }
+                }
+            }
+        }
+        currentIndex = settledIndex
+        let song = recommendations[settledIndex]
         // Persist current position for restoration next time
         UserDefaults.standard.set(song.id.uuidString, forKey: lastReelsSongIdKey)
-        UserDefaults.standard.set(index, forKey: lastReelsIndexKey)
+        UserDefaults.standard.set(settledIndex, forKey: lastReelsIndexKey)
         // Stop any current playback and start new one immediately
         stopPlayback()
         Task { [weak self] in
             #if DEBUG
-            print("[Reels][VM] onPageSettled index=\(index) title=\(song.title)")
+            print("[Reels][VM] onPageSettled index=\(settledIndex) title=\(song.title)")
             #endif
             await self?.playSong(song)
         }
         // Prefetch neighbors in the background
         Task { [weak self] in
-            await self?.prepareAssets(for: [index - 1, index, index + 1].filter { self?.recommendations.indices.contains($0) == true })
+            await self?.prepareAssets(for: [settledIndex - 1, settledIndex, settledIndex + 1].filter { self?.recommendations.indices.contains($0) == true })
         }
 
         // Proactively load more when nearing the end to prevent scroll dead-ends
-        if recommendations.count - index <= nearEndPrefetchThresholdSettled {
+        if recommendations.count - settledIndex <= nearEndPrefetchThresholdSettled {
             Task { [weak self] in
                 guard let self else { return }
                 await self.loadMoreRecommendations()
                 // Maintain ahead buffer after settling to avoid hitting bottom in fast swipes
-                await self.ensureAheadBuffer(minAhead: self.desiredAheadBuffer, fromIndex: index)
+                await self.ensureAheadBuffer(minAhead: self.desiredAheadBuffer, fromIndex: settledIndex)
             }
         }
     }

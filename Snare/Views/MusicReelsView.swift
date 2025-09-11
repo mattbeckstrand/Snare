@@ -294,6 +294,44 @@ struct MusicReelsView: View {
             guard let newId = newId else { return }
             let work = DispatchWorkItem { [newId] in
                 guard let idx = viewModel.recommendations.firstIndex(where: { $0.id == newId }) else { return }
+                // Avoid playing the same artist or album back-to-back.
+                let adjustedIndex: Int = {
+                    guard let last = viewModel.currentPlayingSong else { return idx }
+                    let candidate = viewModel.recommendations[idx]
+                    let isConflict = (candidate.artist == last.artist) || (!candidate.album.isEmpty && candidate.album == last.album)
+                    guard isConflict else { return idx }
+                    // Prefer next item forward, otherwise search backward, then scan forward for first non-conflicting.
+                    let recs = viewModel.recommendations
+                    // Check immediate forward
+                    if recs.indices.contains(idx + 1) {
+                        let f = recs[idx + 1]
+                        if f.artist != last.artist && (f.album.isEmpty || f.album != last.album) { return idx + 1 }
+                    }
+                    // Check immediate backward
+                    if recs.indices.contains(idx - 1) {
+                        let b = recs[idx - 1]
+                        if b.artist != last.artist && (b.album.isEmpty || b.album != last.album) { return idx - 1 }
+                    }
+                    // Scan forwards until a non-conflicting item is found (cap at +5 to avoid long jumps)
+                    var step = 2
+                    while step <= 5 && recs.indices.contains(idx + step) {
+                        let cand = recs[idx + step]
+                        if cand.artist != last.artist && (cand.album.isEmpty || cand.album != last.album) { return idx + step }
+                        step += 1
+                    }
+                    // As a last resort, stick with current index
+                    return idx
+                }()
+
+                // If we adjusted to a different index, programmatically move the scroll and exit
+                if adjustedIndex != idx {
+                    let altId = viewModel.recommendations[adjustedIndex].id
+                    isSettingInitialScroll = true
+                    scrollId = altId
+                    DispatchQueue.main.async { isSettingInitialScroll = false }
+                    return
+                }
+
                 let targetId = newId
                 if viewModel.isSongPrepared(targetId) {
                     log("ScrollSettledPrepared", "idx=\(idx) title=\(viewModel.recommendations[idx].title) programmatic=\(isSettingInitialScroll)")
