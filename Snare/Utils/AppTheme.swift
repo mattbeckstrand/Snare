@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - Global Typography & Color Tokens
 // Central place for app-wide styling so we keep a single source of truth.
@@ -36,8 +37,18 @@ struct AppColors {
     static let primary = Color.primary
     static let secondary = Color.secondary
     static let accent = Color.blue
-    // Global app background: very dark gunmetal gray (not pure black)
-    static let background = Color(red: 0.10, green: 0.11, blue: 0.12)
+    // Global app background: dynamic. Gunmetal gray in dark mode, system background in light mode
+    static let background: Color = {
+        let uiColor = UIColor { trait in
+            if trait.userInterfaceStyle == .dark {
+                // Gunmetal: #1F262A (31,38,42)
+                return UIColor(red: 31.0/255.0, green: 38.0/255.0, blue: 42.0/255.0, alpha: 1.0)
+            } else {
+                return UIColor.systemBackground
+            }
+        }
+        return Color(uiColor)
+    }()
 }
 
 // Convenience view modifier so we can write `.appFont(.body)`

@@ -6,12 +6,14 @@ struct ConversationRowView: View {
     let subtitle: String
     let avatarURL: String?
     let timestamp: Date?
+    let isUnread: Bool
 
-    init(title: String, subtitle: String, avatarURL: String?, timestamp: Date? = nil) {
+    init(title: String, subtitle: String, avatarURL: String?, timestamp: Date? = nil, isUnread: Bool = false) {
         self.title = title
         self.subtitle = subtitle
         self.avatarURL = avatarURL
         self.timestamp = timestamp
+        self.isUnread = isUnread
     }
 
     var body: some View {
@@ -22,7 +24,7 @@ struct ConversationRowView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(title)
-                        .font(.headline)
+                        .font(.headline.weight(isUnread ? .bold : .regular))
                         .foregroundColor(.primary)
                         .lineLimit(1)
                     Spacer(minLength: 8)
@@ -33,9 +35,15 @@ struct ConversationRowView: View {
                     }
                 }
                 Text(subtitle)
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
+                    .font(.subheadline.weight(isUnread ? .semibold : .regular))
+                    .foregroundColor(isUnread ? .primary : .secondary)
                     .lineLimit(2)
+            }
+
+            if isUnread {
+                Circle()
+                    .fill(Color.blue)
+                    .frame(width: 10, height: 10)
             }
         }
         .padding(12)

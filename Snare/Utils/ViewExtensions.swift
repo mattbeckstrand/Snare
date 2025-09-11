@@ -36,6 +36,23 @@ extension View {
     func cornerRadius(_ radius: CGFloat, corners: UIRectCorner) -> some View {
         clipShape(RoundedCorner(radius: radius, corners: corners))
     }
+    
+    /// Debug helper to log the rendered size of a view once it appears and when it changes.
+    /// Uses print statements as requested for lightweight diagnostics.
+    func debugSize(_ label: String) -> some View {
+        self.background(
+            GeometryReader { proxy in
+                Color.clear
+                    .onAppear {
+                        let size = proxy.size
+                        print("[debugSize] \(label) onAppear size=\(Int(size.width))x\(Int(size.height))")
+                    }
+                    .onChange(of: proxy.size) { newSize in
+                        print("[debugSize] \(label) sizeChanged -> \(Int(newSize.width))x\(Int(newSize.height))")
+                    }
+            }
+        )
+    }
 }
 
 // Custom shape for rounded corners

@@ -24,12 +24,12 @@ struct DiscoverView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color(.systemBackground).ignoresSafeArea(edges: .top)
+                AppColors.background.ignoresSafeArea(edges: .top)
                 
                 VStack(spacing: 0) {
                     // Search bar at top
                     searchBarSection
-                        .background(Color(.systemBackground))
+                        .background(AppColors.background)
                         .zIndex(1)
                     
                     ScrollView {
@@ -63,9 +63,7 @@ struct DiscoverView: View {
             UserProfileView(userID: profileId, showCustomNavBar: true)
                 .environmentObject(authViewModel)
         }
-        .sheet(isPresented: $showAllTopSongs) {
-            TopSongsSheet(songs: viewModel.popularSongs)
-        }
+        // Top Songs sheet removed from Discover for now
         .onAppear {
             // Load today's scenario
             Task {
@@ -258,25 +256,16 @@ struct DiscoverView: View {
     @ViewBuilder
     private var mainContent: some View {
         VStack(spacing: 36) {
-            // SongDrop hero section (featured at top)
-            enhancedSongDropHeroSection
-
-            // Tastemakers section
-            enhancedTastemakersSection
-
-            // Top Songs of the Week section
-            topSongsSection
+            // New Releases (promoted)
+            if !viewModel.newReleases.isEmpty {
+                enhancedNewReleasesSection
+            }
 
             // Popular Albums section
             if !viewModel.popularAlbums.isEmpty {
                 enhancedPopularAlbumsSection
             }
 
-            // New Releases
-            if !viewModel.newReleases.isEmpty {
-                enhancedNewReleasesSection
-            }
-            
             // Bottom spacing
             Color.clear.frame(height: 20)
         }
@@ -391,58 +380,7 @@ struct DiscoverView: View {
         }
     }
 
-    // MARK: - Enhanced Tastemakers Section
-    private var enhancedTastemakersSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            EnhancedSectionHeader(
-                title: "Tastemakers", 
-                subtitle: "Curated music experts",
-                onSeeAll: { showAllTastemakers = true }
-            )
-            
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 16) {
-                    ForEach(Array(viewModel.tastemakers.prefix(4))) { tastemaker in
-                        EnhancedTastemakerCard(
-                            tastemaker: tastemaker,
-                            relationshipStatus: viewModel.tastemakerRelationshipStatuses[UUID(uuidString: tastemaker.profile.id) ?? UUID()],
-                            onProfileTapped: {
-                                if let userId = UUID(uuidString: tastemaker.profile.id) {
-                                    selectedProfileForNavigation = userId
-                                }
-                            }
-                        )
-                    }
-                }
-                .padding(.horizontal, 20)
-            }
-        }
-        .sheet(isPresented: $showAllTastemakers) {
-            NavigationView {
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(viewModel.tastemakers) { tastemaker in
-                            if let userId = UUID(uuidString: tastemaker.profile.id),
-                               let relationshipStatus = viewModel.tastemakerRelationshipStatuses[userId] {
-                                TastemakerCardView(tastemaker: tastemaker, relationshipStatus: relationshipStatus)
-                            } else {
-                                TastemakerCardView(tastemaker: tastemaker)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                }
-                .navigationTitle("Tastemakers")
-                .toolbar {
-                    ToolbarItem(placement: .navigationBarTrailing) {
-                        Button("Done") { showAllTastemakers = false }
-                    }
-                }
-            }
-            .environmentObject(authViewModel)
-        }
-    }
+    // Tastemakers section removed for now
 
     // MARK: - Enhanced Popular Albums Section
     private var enhancedPopularAlbumsSection: some View {
@@ -474,7 +412,7 @@ struct DiscoverView: View {
         }
     }
 
-    // MARK: - Enhanced New Releases Section
+    // MARK: - Enhanced New Releases Section (3-across)
     private var enhancedNewReleasesSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             EnhancedSectionHeader(
@@ -483,8 +421,8 @@ struct DiscoverView: View {
                 onSeeAll: { showAllNewReleases = true }
             )
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 20), count: 2), spacing: 24) {
-                ForEach(viewModel.newReleases.prefix(6)) { album in
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 20) {
+                ForEach(viewModel.newReleases.prefix(12)) { album in
                     NavigationLink(destination: AlbumDetailView(album: album)) {
                         EnhancedAlbumCard(album: album, badge: "New")
                     }
@@ -498,121 +436,7 @@ struct DiscoverView: View {
         }
     }
 
-    // MARK: - Top Songs Section
-    private var topSongsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            EnhancedSectionHeader(
-                title: "Top Songs",
-                subtitle: "This week's favorites",
-                onSeeAll: { showAllTopSongs = true },
-                buttonText: "See more"
-            )
-
-            // Vertical list of top 5 songs
-            VStack(spacing: 12) {
-                if viewModel.popularSongs.isEmpty {
-                    // Show placeholder when loading
-                    let _ = print("[TopSongs] Rendering placeholder content (popularSongs is empty)")
-                    ForEach(0..<5, id: \.self) { index in
-                        HStack(spacing: 12) {
-                            // Rank number
-                            ZStack {
-                                Circle()
-                                    .fill(Color(.secondarySystemBackground))
-                                    .frame(width: 28, height: 28)
-                                Text("\(index + 1)")
-                                    .appTextStyle(.caption)
-                                    .fontWeight(.bold)
-                                    .foregroundColor(.secondary)
-                            }
-                            
-                            // Placeholder artwork
-                            RoundedRectangle(cornerRadius: 8)
-                                .fill(Color(.systemGray5))
-                                .frame(width: 48, height: 48)
-                            
-                            // Placeholder text
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Loading...")
-                                    .appTextStyle(.secondary)
-                                    .fontWeight(.semibold)
-                                    .foregroundColor(.secondary)
-                                
-                                Text("Artist")
-                                    .appTextStyle(.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                            
-                            Spacer()
-                        }
-                        .padding(.horizontal, 20)
-                    }
-                } else {
-                    let _ = print("[TopSongs] Rendering real songs content (\(viewModel.popularSongs.count) songs loaded)")
-                    ForEach(Array(viewModel.popularSongs.prefix(5).enumerated()), id: \.offset) { index, popularSong in
-                        let song = popularSong.song
-                        NavigationLink(destination: NewSongDetailView(song: song)) {
-                            HStack(spacing: 12) {
-                            // Rank number
-                            ZStack {
-                                Circle()
-                                    .fill(index < 3 ? AppColors.accent.opacity(0.15) : Color(.secondarySystemBackground))
-                                    .frame(width: 28, height: 28)
-                                Text("\(index + 1)")
-                                    .appTextStyle(.caption)
-                                    .fontWeight(.bold)
-                                    .foregroundColor(index < 3 ? AppColors.accent : .primary)
-                            }
-                            
-                            // Song artwork
-                            MusicArtworkView(song: song)
-                                .frame(width: 48, height: 48)
-                                .clipShape(RoundedRectangle(cornerRadius: 8))
-                            
-                            // Song info
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(song.title)
-                                    .appTextStyle(.secondary)
-                                    .fontWeight(.semibold)
-                                    .foregroundColor(.primary)
-                                    .lineLimit(1)
-                                
-                                Text(song.artist)
-                                    .appTextStyle(.caption)
-                                    .foregroundColor(.secondary)
-                                    .lineLimit(1)
-                            }
-                            
-                            Spacer()
-                            
-                            // Listen count on the right
-                            Text("\(popularSong.listenCount)")
-                                .appTextStyle(.caption)
-                                .foregroundColor(.secondary)
-                                .fontWeight(.medium)
-                        }
-                        .padding(.horizontal, 20)
-                        }
-                        .buttonStyle(PlainButtonStyle())
-                    }
-                }
-            }
-        }
-        .onAppear {
-            print("[TopSongs] Section appeared. Current popularSongs count: \(viewModel.popularSongs.count)")
-            // Trigger loading of popular songs if not already loaded
-            if viewModel.popularSongs.isEmpty {
-                print("[TopSongs] Popular songs empty, triggering loadEnhancementContentInBackground()")
-                Task {
-                    print("[TopSongs] Starting loadEnhancementContentInBackground() task")
-                    await viewModel.loadEnhancementContentInBackground()
-                    print("[TopSongs] Completed loadEnhancementContentInBackground(). New count: \(viewModel.popularSongs.count)")
-                }
-            } else {
-                print("[TopSongs] Popular songs already loaded (\(viewModel.popularSongs.count) songs)")
-            }
-        }
-    }
+    // Top Songs section removed for now
 
     // MARK: - Tastemakers Section
 
@@ -771,13 +595,16 @@ struct EnhancedAlbumCard: View {
             ZStack(alignment: .topTrailing) {
                 AlbumArtworkView(albumName: album.title,
                                  artistName: album.artist,
-                                 artworkUrl: album.artworkUrl)
+                                 artworkUrl: album.artworkUrl,
+                                 contentMode: .fill)
+                    .frame(maxWidth: CGFloat.infinity)
                     .aspectRatio(1, contentMode: .fill)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 12, style: .continuous)
                             .strokeBorder(Color.secondary.opacity(0.1), lineWidth: 0.5)
                     )
+                    .debugSize("EnhancedAlbumCard.artwork")
                 
                 // Badge overlay
                 if let badge = badge {
@@ -796,9 +623,10 @@ struct EnhancedAlbumCard: View {
 
             VStack(spacing: 4) {
                 Text(album.title)
-                    .appTextStyle(.secondary)
+                    .appTextStyle(.caption)
                     .fontWeight(.semibold)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
                     .foregroundColor(.primary)
                     .multilineTextAlignment(.center)
 

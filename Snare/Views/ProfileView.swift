@@ -737,7 +737,7 @@ struct ProfileView: View {
     private var mainZStack: some View {
         ZStack {
             // Dynamic background
-            Color(.systemBackground)
+            AppColors.background
                 .ignoresSafeArea()
             
             mainVStack
@@ -1573,7 +1573,7 @@ struct ReviewGridCard: View {
                 .padding(.vertical, 5)
                 .background(
                     Capsule()
-                        .fill(Color.black.opacity(0.5))
+                        .fill(Color.white.opacity(0.15))
                         .shadow(color: .black.opacity(0.2), radius: 2, x: 0, y: 1)
                 )
                 .padding(.top, 8)
@@ -2289,7 +2289,7 @@ struct SearchResultsView: View {
         }
         .background(
             RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemBackground))
+                .fill(AppColors.background)
                 .shadow(color: .black.opacity(0.05), radius: 4, x: 0, y: 2)
         )
         .padding(.horizontal, 20)
@@ -2311,7 +2311,7 @@ struct RecentlyPlayedView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color(.systemBackground).ignoresSafeArea(edges: .top)
+                AppColors.background.ignoresSafeArea(edges: .top)
                 
                 VStack(spacing: 0) {
                     // Header
@@ -2435,7 +2435,7 @@ struct RecentlyPlayedView: View {
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 16)
-                .fill(Color(.systemBackground))
+                .fill(AppColors.background)
                 .shadow(color: .black.opacity(0.05), radius: 8, x: 0, y: 2)
         )
         .contentShape(Rectangle())

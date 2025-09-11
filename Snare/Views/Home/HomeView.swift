@@ -38,6 +38,7 @@ struct HomeView: View {
     @State private var showMusicReels = false
     @State private var showMessages = false
     @StateObject private var reelsViewModel = MusicReelsViewModel()
+    @State private var messagesUnreadCount = 0
 
 
     
@@ -57,7 +58,7 @@ struct HomeView: View {
         NavigationView {
             ScrollViewReader { proxy in
             ZStack {
-                Color(.systemBackground).ignoresSafeArea(edges: .top)
+                AppColors.background.ignoresSafeArea(edges: .top)
                 
                 ScrollView {
                     LazyVStack(spacing: 0) {
@@ -89,6 +90,7 @@ struct HomeView: View {
                         // Recompute following users and freeze the avatar order on app foreground
                         _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
                         await HomeViewCacheManager.shared.freezeCarouselOrder()
+                        await refreshMessagesUnreadCount()
                     }
                 }
 #endif
@@ -534,6 +536,14 @@ struct HomeView: View {
                 print("[Tutorial] Review sheet dismissed. Current phase=\(phase)")
             }
         }
+        .onAppear {
+            Task { await refreshMessagesUnreadCount() }
+        }
+        .onChange(of: showMessages) { isPresented in
+            if !isPresented {
+                Task { await refreshMessagesUnreadCount() }
+            }
+        }
     }
     
     private var headerSection: some View {
@@ -591,14 +601,27 @@ struct HomeView: View {
                 Button(action: {
                     showMessages = true
                 }) {
-                    Image(systemName: "paperplane")
-                        .font(.title2)
-                        .foregroundColor(.primary)
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "paperplane")
+                            .font(.title2)
+                            .foregroundColor(.primary)
+                        if messagesUnreadCount > 0 {
+                            Text(messagesUnreadCount > 99 ? "99+" : "\(messagesUnreadCount)")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.vertical, 2)
+                                .padding(.horizontal, 4)
+                                .background(
+                                    Capsule().fill(Color.red)
+                                )
+                                .offset(x: 8, y: -8)
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 20)
             .padding(.top, 0)
-            .background(Color(.systemBackground))
+            .background(AppColors.background)
             
             // Tutorial hint positioned relative to the Snare logo with dismiss X
             if (viewModel.tutorialPhase == .switchToForYouIntro || tutorialPhaseObserver == .switchToForYouIntro) && selectedFeedSegment == 0 {
@@ -895,6 +918,18 @@ struct HomeView: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: - Messages Unread Count
+    private func refreshMessagesUnreadCount() async {
+        do {
+            let count = try await SupabaseService.shared.fetchTotalUnreadMessages()
+            print("[Home][DM] refreshMessagesUnreadCount fetched=\(count)")
+            await MainActor.run { messagesUnreadCount = count }
+        } catch {
+            print("[Home][DM][Error] refreshMessagesUnreadCount failed: \(error)")
+            await MainActor.run { messagesUnreadCount = 0 }
         }
     }
 

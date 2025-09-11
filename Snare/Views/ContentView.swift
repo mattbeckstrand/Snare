@@ -56,6 +56,7 @@ struct ContentView: View {
         .environmentObject(platformAuthViewModel)
         .onAppear(perform: handleOnAppear)
         .onDisappear(perform: handleOnDisappear)
+        .task { await refreshMessagesUnreadBadge() }
         .onChange(of: selectedTab, perform: handleTabChange)
         .onReceive(navigationCoordinator.$currentRequest) { request in
             handleNavigationCoordinatorChange(request)
@@ -147,7 +148,7 @@ struct ContentView: View {
         }
         .tint(selectedTab == 2 ? .white : Color.accentColor)
         // Ensure the TabView's background extends under the tab bar area
-        .background(Color(.systemBackground).ignoresSafeArea(edges: .bottom))
+        .background(AppColors.background.ignoresSafeArea(edges: .bottom))
         // Inject a UIKit accessor to detect tab reselection events without intercepting touches
         .background(
             Group {

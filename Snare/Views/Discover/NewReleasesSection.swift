@@ -8,13 +8,22 @@ struct AlbumCoverCard: View {
         VStack(spacing: 6) {
             AlbumArtworkView(albumName: album.title,
                              artistName: album.artist,
-                             artworkUrl: album.artworkUrl)
+                             artworkUrl: album.artworkUrl,
+                             contentMode: .fill)
+                .frame(maxWidth: CGFloat.infinity)
                 .aspectRatio(1, contentMode: .fill)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.secondary.opacity(0.1), lineWidth: 0.5)
+                )
+                .debugSize("AlbumCoverCard.artwork")
 
             Text(album.title)
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
+                .appTextStyle(.caption)
+                .fontWeight(.semibold)
                 .lineLimit(1)
+                .truncationMode(.tail)
                 .foregroundColor(.primary)
 
             Text(album.artist)
@@ -32,13 +41,13 @@ struct NewReleasesSection: View {
     // Callback when user taps "See All"
     var onSeeAll: (() -> Void)? = nil
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 20), count: 2)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 3)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             SectionHeaderView(title: "New Releases", onSeeAll: onSeeAll)
 
-            LazyVGrid(columns: columns, spacing: 24) {
+            LazyVGrid(columns: columns, spacing: 20) {
                 ForEach(albums.prefix(6)) { album in
                     NavigationLink(destination: AlbumDetailView(album: album)) {
                         AlbumCoverCard(album: album)
@@ -48,6 +57,7 @@ struct NewReleasesSection: View {
             }
             .padding(.horizontal, 20)
         }
+        .background(AppColors.background)
     }
 }
 

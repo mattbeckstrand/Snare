@@ -15,7 +15,7 @@ import Kingfisher
 struct SnareApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
     @StateObject private var authViewModel = AuthViewModel()
-    @AppStorage("colorSchemePreference") private var colorSchemePreference = "system"
+    @AppStorage("colorSchemePreference") private var colorSchemePreference = "dark"
     
     // Deep link state
     @State private var pendingDeepLinkNavigation: String?
@@ -28,20 +28,29 @@ struct SnareApp: App {
         case "dark":
             return .dark
         case "system":
-            return nil
+            return .dark
         default:
-            return nil
+            return .dark
         }
     }
     
     var body: some Scene {
         WindowGroup {
-            RootView()
+            ZStack {
+                AppColors.background.ignoresSafeArea()
+                RootView()
+                    .background(Color.clear)
+            }
                 .environmentObject(authViewModel)
                 .environmentObject(NotificationService.shared)
                 .environmentObject(StartupPerformanceManager.shared)
                 .preferredColorScheme(colorScheme)
                 .onAppear {
+                    // Migrate any legacy "system" preference to "dark" to default to dark mode
+                    if colorSchemePreference == "system" {
+                        colorSchemePreference = "dark"
+                        print("[Theme] Migrated colorSchemePreference from 'system' to 'dark'")
+                    }
                     ImageCacheTuner.shared.configure()
                     StartupPerformanceManager.shared.startOptimizedStartup()
                 }

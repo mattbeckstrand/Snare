@@ -1261,13 +1261,13 @@ struct ListensWrappedViewWrapper: View {
             // Page indicators - centered
             HStack(spacing: 8) {
                 Circle()
-                    .fill(currentPage == 0 ? Color.blue : Color.secondary.opacity(0.3))
+                    .fill(currentPage == 0 ? AppColors.accent : Color.secondary.opacity(0.25))
                     .frame(width: 8, height: 8)
                 Circle()
-                    .fill(currentPage == 1 ? Color.blue : Color.secondary.opacity(0.3))
+                    .fill(currentPage == 1 ? AppColors.accent : Color.secondary.opacity(0.25))
                     .frame(width: 8, height: 8)
                 Circle()
-                    .fill(currentPage == 2 ? Color.blue : Color.secondary.opacity(0.3))
+                    .fill(currentPage == 2 ? AppColors.accent : Color.secondary.opacity(0.25))
                     .frame(width: 8, height: 8)
             }
             .padding(.top, 12)

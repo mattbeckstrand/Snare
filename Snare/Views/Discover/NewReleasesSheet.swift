@@ -6,7 +6,7 @@ struct NewReleasesSheet: View {
     @StateObject private var vm = NewReleasesViewModel()
 
     private var grid: [GridItem] {
-        let cols = UIDevice.current.userInterfaceIdiom == .pad ? 4 : 2
+        let cols = UIDevice.current.userInterfaceIdiom == .pad ? 6 : 3
         return Array(repeating: GridItem(.flexible(), spacing: 12), count: cols)
     }
 
@@ -37,6 +37,7 @@ struct NewReleasesSheet: View {
             }
             .navigationTitle("New Releases")
             .navigationBarTitleDisplayMode(.inline)
+            .background(AppColors.background)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button("Done") { dismiss() }
@@ -45,6 +46,7 @@ struct NewReleasesSheet: View {
             .task { await vm.loadFirstPage(preloadedAlbums: preloadedAlbums) }
         }
         .presentationDetents([.large])
+        .background(AppColors.background)
     }
 }
 
