@@ -38,6 +38,9 @@ class MusicReelsViewModel: ObservableObject {
     private let supabaseService = SupabaseService.shared
     private var previewTimer: Timer?
     private var previewStartTime: Date?
+    private var timeObserverToken: Any?
+    private var timeObserverPlayer: AVPlayer?
+    private var persistPositionWorkItem: DispatchWorkItem?
     private var isLoadingMore: Bool = false
     private var hasCleanedUp: Bool = false
     // Audio prefetch cache for next/previous items
@@ -67,6 +70,17 @@ class MusicReelsViewModel: ObservableObject {
         // Clean up the preview timer first
         previewTimer?.invalidate()
         previewTimer = nil
+        
+        // Remove time observer if present
+        if let token = timeObserverToken {
+            timeObserverPlayer?.removeTimeObserver(token)
+            timeObserverToken = nil
+            timeObserverPlayer = nil
+        }
+        
+        // Cancel any pending persistence work
+        persistPositionWorkItem?.cancel()
+        persistPositionWorkItem = nil
         
         // Clean up audio player safely
         if let player = audioPlayer {
@@ -217,58 +231,41 @@ class MusicReelsViewModel: ObservableObject {
     /// Called when paging has settled on a specific index. Starts playback immediately and prefetches neighbors.
     func onPageSettled(to index: Int) {
         guard recommendations.indices.contains(index) else { return }
-        var settledIndex = index
-        // Enforce: never play same artist or album back-to-back
-        if let last = currentPlayingSong {
-            let candidate = recommendations[index]
-            let conflicts = (candidate.artist == last.artist) || (!candidate.album.isEmpty && candidate.album == last.album)
-            if conflicts {
-                // Try next, then previous, then scan forward a few positions to find a non-conflicting item
-                if recommendations.indices.contains(index + 1) {
-                    let f = recommendations[index + 1]
-                    if f.artist != last.artist && (f.album.isEmpty || f.album != last.album) { settledIndex = index + 1 }
-                }
-                if settledIndex == index && recommendations.indices.contains(index - 1) {
-                    let b = recommendations[index - 1]
-                    if b.artist != last.artist && (b.album.isEmpty || b.album != last.album) { settledIndex = index - 1 }
-                }
-                if settledIndex == index {
-                    var step = 2
-                    while step <= 5 && recommendations.indices.contains(index + step) {
-                        let cand = recommendations[index + step]
-                        if cand.artist != last.artist && (cand.album.isEmpty || cand.album != last.album) { settledIndex = index + step; break }
-                        step += 1
-                    }
-                }
-            }
+        currentIndex = index
+        let song = recommendations[index]
+        // Persist current position for restoration next time (debounced)
+        persistPositionWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            UserDefaults.standard.set(song.id.uuidString, forKey: self.lastReelsSongIdKey)
+            UserDefaults.standard.set(index, forKey: self.lastReelsIndexKey)
         }
-        currentIndex = settledIndex
-        let song = recommendations[settledIndex]
-        // Persist current position for restoration next time
-        UserDefaults.standard.set(song.id.uuidString, forKey: lastReelsSongIdKey)
-        UserDefaults.standard.set(settledIndex, forKey: lastReelsIndexKey)
+        persistPositionWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: work)
         // Stop any current playback and start new one immediately
         stopPlayback()
         Task { [weak self] in
             #if DEBUG
-            print("[Reels][VM] onPageSettled index=\(settledIndex) title=\(song.title)")
+            print("[Reels][VM] onPageSettled index=\(index) title=\(song.title)")
             #endif
             await self?.playSong(song)
         }
         // Prefetch neighbors in the background
         Task { [weak self] in
-            await self?.prepareAssets(for: [settledIndex - 1, settledIndex, settledIndex + 1].filter { self?.recommendations.indices.contains($0) == true })
+            await self?.prepareAssets(for: [index - 1, index, index + 1].filter { self?.recommendations.indices.contains($0) == true })
         }
 
         // Proactively load more when nearing the end to prevent scroll dead-ends
-        if recommendations.count - settledIndex <= nearEndPrefetchThresholdSettled {
+        if recommendations.count - index <= nearEndPrefetchThresholdSettled {
             Task { [weak self] in
                 guard let self else { return }
                 await self.loadMoreRecommendations()
                 // Maintain ahead buffer after settling to avoid hitting bottom in fast swipes
-                await self.ensureAheadBuffer(minAhead: self.desiredAheadBuffer, fromIndex: settledIndex)
+                await self.ensureAheadBuffer(minAhead: self.desiredAheadBuffer, fromIndex: index)
             }
         }
+        // Prune prepared caches to a small window around the current index
+        prunePreparedCaches(around: index)
     }
     
     func addToLibrary(_ song: Song) async {
@@ -770,12 +767,20 @@ class MusicReelsViewModel: ObservableObject {
     }
     
     private func stopPlayback() {
+        // Remove time observer first to avoid callbacks after teardown
+        if let token = timeObserverToken {
+            timeObserverPlayer?.removeTimeObserver(token)
+            timeObserverToken = nil
+            timeObserverPlayer = nil
+        }
         audioPlayer?.pause()
         audioPlayer?.replaceCurrentItem(with: nil)
         isPlaying = false
         currentPlayingSong = nil
         // Stop the preview timer when stopping playback
         stopPreviewTimer()
+        // Cancel all playback-related subscriptions to prevent accumulation
+        cancellables.removeAll()
     }
     
     private func addToSpotifyLibrary(_ song: Song) async throws {
@@ -790,7 +795,7 @@ class MusicReelsViewModel: ObservableObject {
     }
     
     private func startPreviewTimer() {
-        // Prevent multiple timers from running
+        // Prevent multiple mechanisms from running
         stopPreviewTimer()
         
         // Reset progress
@@ -799,60 +804,52 @@ class MusicReelsViewModel: ObservableObject {
         previewStartTime = Date()
         
         #if DEBUG
-        print("🎵 Preview timer started for song: \(currentPlayingSong?.title ?? "unknown")")
+        print("🎵 Preview tracking started for song: \(currentPlayingSong?.title ?? "unknown")")
         #endif
         
-        // Create a timer that updates every 0.1 seconds for smooth progress
-        previewTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
-            guard let self = self,
-                  let startTime = self.previewStartTime,
-                  self.currentPlayingSong != nil else {
-                #if DEBUG
-                print("🎵 Preview timer stopped - guard conditions not met")
-                #endif
+        // Use AVPlayer periodic time observer for accurate progress, on main queue
+        guard let player = audioPlayer else { return }
+        let interval = CMTime(seconds: 0.1, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
+        timeObserverToken = player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
+            guard let self = self, let startTime = self.previewStartTime, self.currentPlayingSong != nil else {
                 self?.stopPreviewTimer()
                 return
             }
-            
             let elapsed = Date().timeIntervalSince(startTime)
             let remaining = max(0, 30 - elapsed)
-            
-            DispatchQueue.main.async {
-                // Reduce update frequency during transitions to prevent view recreation
-                if !self.isInTransition {
-                    self.previewProgress = min(1.0, elapsed / 30.0)
-                    self.previewTimeRemaining = Int(ceil(remaining))
-                }
-                
-                // Stop when we reach 30 seconds
-                if elapsed >= 30.0 {
-                    #if DEBUG
-                    print("🎵 Preview timer completed - 30 seconds reached")
-                    #endif
-                    self.stopPlayback()
-                    self.stopPreviewTimer()
-                }
-                
-                // Safety timeout - prevent timer from running indefinitely
-                if elapsed > 35.0 {
-                    #if DEBUG
-                    print("🎵 Preview timer safety timeout triggered")
-                    #endif
-                    self.stopPreviewTimer()
-                }
+            if !self.isInTransition {
+                self.previewProgress = min(1.0, elapsed / 30.0)
+                self.previewTimeRemaining = Int(ceil(remaining))
+            }
+            if elapsed >= 30.0 {
+                #if DEBUG
+                print("🎵 Preview observer completed - 30 seconds reached")
+                #endif
+                self.stopPlayback()
+                self.stopPreviewTimer()
             }
         }
+        timeObserverPlayer = player
     }
     
     private func stopPreviewTimer() {
         #if DEBUG
-        if previewTimer != nil {
-            print("🎵 Preview timer stopped")
+        if previewTimer != nil || timeObserverToken != nil {
+            print("🎵 Preview tracking stopped")
         }
         #endif
         
+        // Invalidate any legacy timer
         previewTimer?.invalidate()
         previewTimer = nil
+        
+        // Remove time observer if present
+        if let token = timeObserverToken {
+            timeObserverPlayer?.removeTimeObserver(token)
+            timeObserverToken = nil
+            timeObserverPlayer = nil
+        }
+        
         previewStartTime = nil
         previewProgress = 0.0
         previewTimeRemaining = 30
@@ -927,5 +924,18 @@ class MusicReelsViewModel: ObservableObject {
         } catch {
             // Best-effort; if fetch fails we proceed without reinserting
         }
+    }
+}
+
+// Add helper at file end
+extension MusicReelsViewModel {
+    fileprivate func prunePreparedCaches(around index: Int, window: Int = 5) {
+        guard !recommendations.isEmpty else { return }
+        let lower = max(0, index - window)
+        let upper = min(recommendations.count - 1, index + window)
+        let keepIds = Set(recommendations[lower...upper].map { $0.id })
+        preparedArtwork = preparedArtwork.filter { keepIds.contains($0.key) }
+        preparedAudio = preparedAudio.filter { keepIds.contains($0.key) }
+        preparedReady = preparedReady.filter { keepIds.contains($0) }
     }
 }

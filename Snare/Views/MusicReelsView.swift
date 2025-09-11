@@ -286,7 +286,11 @@ struct MusicReelsView: View {
             // Opportunistically prepare artwork for the two most visible pages
             let ids = dict.keys
             let indices = viewModel.recommendations.enumerated().compactMap { ids.contains($0.element.id) ? $0.offset : nil }
-            Task { await viewModel.prepareAssets(for: indices) }
+            // Only prepare if at least one visible item is not fully prepared
+            let needsPrepare = ids.contains { !viewModel.isSongPrepared($0) }
+            if needsPrepare && !indices.isEmpty {
+                Task { await viewModel.prepareAssets(for: indices) }
+            }
         }
         .onChange(of: scrollId) { _, newId in
             // Debounce handling to avoid reacting to transient targets during deceleration
