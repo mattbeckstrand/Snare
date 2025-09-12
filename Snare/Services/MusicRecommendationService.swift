@@ -19,21 +19,39 @@ class MusicRecommendationService: ObservableObject {
     func getRecommendations(limit: Int = 20) async throws -> [Song] {
         var allRecommendations: [Song] = []
         
+        // Priority 0: Server-side personalized user_recommendations if available
+        do {
+            let userRecs = try await supabaseService.fetchUserRecommendations(limit: limit * 2)
+            if !userRecs.isEmpty {
+                allRecommendations.append(contentsOf: userRecs)
+            }
+        } catch {
+            // ignore and proceed with client strategies
+        }
+        
         // Strategy 1: Platform-specific recommendations (most personalized)
-        let platformRecs = try await getPlatformRecommendations(limit: limit / 2)
-        allRecommendations.append(contentsOf: platformRecs)
+        if allRecommendations.count < limit {
+            let platformRecs = try await getPlatformRecommendations(limit: max(0, limit - allRecommendations.count))
+            allRecommendations.append(contentsOf: platformRecs)
+        }
         
         // Strategy 1.5: Friends-affinity recommendations (people you engage with)
-        let friendsRecs = await getFriendsAffinityRecommendations(limit: max(4, limit / 2))
-        allRecommendations.append(contentsOf: friendsRecs)
+        if allRecommendations.count < limit {
+            let friendsRecs = await getFriendsAffinityRecommendations(limit: max(4, limit - allRecommendations.count))
+            allRecommendations.append(contentsOf: friendsRecs)
+        }
 
         // Strategy 2: Discover Weekly style recommendations (new music discovery)
-        let discoverRecs = try await getDiscoverWeeklyStyleRecommendations(limit: limit / 3)
-        allRecommendations.append(contentsOf: discoverRecs)
+        if allRecommendations.count < limit {
+            let discoverRecs = try await getDiscoverWeeklyStyleRecommendations(limit: max(0, limit - allRecommendations.count))
+            allRecommendations.append(contentsOf: discoverRecs)
+        }
         
         // Strategy 3: Genre exploration (expand musical horizons)
-        let genreRecs = try await getGenreExplorationRecommendations(limit: limit / 4)
-        allRecommendations.append(contentsOf: genreRecs)
+        if allRecommendations.count < limit {
+            let genreRecs = try await getGenreExplorationRecommendations(limit: max(0, limit - allRecommendations.count))
+            allRecommendations.append(contentsOf: genreRecs)
+        }
         
         // Strategy 4: Fallback to trending/new releases
         if allRecommendations.count < limit {
@@ -42,7 +60,6 @@ class MusicRecommendationService: ObservableObject {
         }
         
         // Remove duplicates
-        // Deduplicate by canonical song ID (not by full struct) to avoid duplicates
         var unique: [Song] = []
         var seenIdsSet: Set<UUID> = []
         for song in allRecommendations {
@@ -62,7 +79,6 @@ class MusicRecommendationService: ObservableObject {
         if unique.count < limit / 2 {
             do {
                 var recent = try await musicServiceManager.getRecentlyPlayed(limit: limit * 2)
-                // Dedup and remove seen
                 var added: Set<UUID> = Set(unique.map { $0.id })
                 recent = recent.filter { s in
                     guard !excludedIds.contains(s.id) else { return false }
@@ -76,9 +92,7 @@ class MusicRecommendationService: ObservableObject {
             }
         }
         
-        // If everything was filtered out, try trending/new music as a secondary source (still unseen)
         if unique.isEmpty {
-            // Try trending RPC first
             do {
                 var trending = try await supabaseService.fetchTrendingSongsAsync(genre: nil, limit: limit * 4)
                 var added: Set<UUID> = []
@@ -92,11 +106,8 @@ class MusicRecommendationService: ObservableObject {
                     return Array(trending.shuffled().prefix(limit))
                 }
             } catch {
-                // Ignore and try DB fallback next
             }
-            // DB fallback: pull recent catalog songs and filter by unseen
             do {
-                // Pass 1: newest slice
                 let dbSongsNewest: [Song] = try await supabaseService.client.database
                     .from("songs")
                     .select()
@@ -114,7 +125,6 @@ class MusicRecommendationService: ObservableObject {
                 if !unseenNewest.isEmpty {
                     return Array(unseenNewest.shuffled().prefix(limit))
                 }
-                // Pass 2: broader catalog sample (best-effort)
                 let dbSongsBroader: [Song] = try await supabaseService.client.database
                     .from("songs")
                     .select()
@@ -132,14 +142,11 @@ class MusicRecommendationService: ObservableObject {
                     return Array(unseenBroader.shuffled().prefix(limit))
                 }
             } catch {
-                // ignore
             }
-            // Final offline fallback: bundled sample songs filtered by excludedIds only
             let samples = SampleContent.sampleSongs
             let filtered = samples.filter { !excludedIds.contains($0.id) }
             return Array(filtered.shuffled().prefix(limit))
         }
-        // Shuffle for variety and cap to limit
         return Array(unique.shuffled().prefix(limit))
     }
     
