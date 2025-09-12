@@ -593,10 +593,10 @@ struct EnhancedAlbumCard: View {
     var body: some View {
         VStack(spacing: 8) {
             ZStack(alignment: .topTrailing) {
-                AlbumArtworkView(albumName: album.title,
-                                 artistName: album.artist,
-                                 artworkUrl: album.artworkUrl,
-                                 contentMode: .fill)
+                ArtworkView(item: .album(name: album.title,
+                                 artist: album.artist,
+                                 url: album.artworkUrl))
+                    .aspectRatio(contentMode: .fill)
                     .frame(maxWidth: CGFloat.infinity)
                     .aspectRatio(1, contentMode: .fill)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -735,7 +735,7 @@ struct TopSongsSheet: View {
                                 }
                                 
                                 // Song artwork
-                                MusicArtworkView(song: song)
+                                ArtworkView(item: .song(song))
                                     .frame(width: 56, height: 56)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
                                 

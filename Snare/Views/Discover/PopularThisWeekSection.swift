@@ -187,7 +187,7 @@ struct AlbumArtworkCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 // Album artwork with friend avatars overlay
                 ZStack(alignment: .bottomTrailing) {
-                    MusicArtworkView(song: popularSong.song)
+                    ArtworkView(item: .song(popularSong.song))
                         .frame(width: 120, height: 120)
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     

@@ -448,7 +448,7 @@ struct UnifiedReviewView: View {
                     ForEach(Array(selectedSongIds.enumerated()), id: \.element) { index, songId in
                         if let song = tracklist.first(where: { $0.id == songId }) {
                             HStack(spacing: 12) {
-                                MusicArtworkView(song: song)
+                                ArtworkView(item: .song(song))
                                     .frame(width: 44, height: 44)
                                     .cornerRadius(8)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -503,7 +503,7 @@ struct UnifiedReviewView: View {
             List {
                 ForEach(tracklist, id: \.id) { song in
                     HStack(spacing: 12) {
-                        MusicArtworkView(song: song)
+                        ArtworkView(item: .song(song))
                             .frame(width: 44, height: 44)
                             .cornerRadius(8)
                         VStack(alignment: .leading, spacing: 2) {
@@ -543,30 +543,16 @@ struct UnifiedReviewView: View {
     private var artworkView: some View {
         switch contentType {
         case .song(let song):
-            return AnyView(MusicArtworkView(song: song))
+            return AnyView(ArtworkView(item: .song(song)))
         case .album(let album):
-            return AnyView(
-                KFImage(URL(string: album.artworkUrl))
-                    .placeholder {
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(Color.gray.opacity(0.1))
-                            .overlay(
-                                Image(systemName: "opticaldisc")
-                                    .font(.system(size: 30))
-                                    .foregroundColor(.gray)
-                            )
-                    }
-                    .fade(duration: 0.25)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-            )
+            return AnyView(ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl)))
         case .artist:
-            return AnyView(ArtistArtworkView(artistName: contentTitle))
+            return AnyView(ArtworkView(item: .artist(name: contentTitle, url: nil)))
         case .userFavorite(let favorite, _):
             switch favorite.itemType {
             case "song":
                 if let song = favorite.toSong() {
-                    return AnyView(MusicArtworkView(song: song))
+                    return AnyView(ArtworkView(item: .song(song)))
                 } else {
                     return AnyView(
                         RoundedRectangle(cornerRadius: 12)
@@ -599,7 +585,7 @@ struct UnifiedReviewView: View {
                         playedAt: nil,
                         isrc: nil
                     )
-                    return AnyView(MusicArtworkView(song: albumSong))
+                    return AnyView(ArtworkView(item: .song(albumSong)))
                 } else {
                     // Fallback: Extract album artwork from metadata
                     let albumArtUrl: String? = {
@@ -630,7 +616,7 @@ struct UnifiedReviewView: View {
                             playedAt: nil,
                             isrc: nil
                         )
-                        return AnyView(MusicArtworkView(song: fallbackSong))
+                        return AnyView(ArtworkView(item: .song(fallbackSong)))
                     } else {
                         return AnyView(
                             RoundedRectangle(cornerRadius: 12)
@@ -655,12 +641,7 @@ struct UnifiedReviewView: View {
                     return nil
                 }()
                 
-                return AnyView(
-                    ArtistArtworkView(
-                        artistName: favorite.title ?? favorite.artist ?? "Unknown Artist",
-                        artworkUrl: artistArtworkUrl
-                    )
-                )
+                return AnyView(ArtworkView(item: .artist(name: favorite.title ?? favorite.artist ?? "Unknown Artist", url: artistArtworkUrl)))
             default:
                 return AnyView(
                     RoundedRectangle(cornerRadius: 12)

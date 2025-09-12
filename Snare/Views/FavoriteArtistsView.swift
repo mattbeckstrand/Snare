@@ -20,7 +20,7 @@ struct FavoriteArtistsView: View {
                     ForEach(favoriteArtists, id: \.self) { artist in
                         VStack(spacing: 8) {
                             Button(action: { onSelect(artist) }) {
-                                ArtistArtworkView(artistName: artist)
+                                ArtworkView(item: .artist(name: artist, url: nil))
                                     .frame(width: 110, height: 110)
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
                             }

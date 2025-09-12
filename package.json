@@ -10,8 +10,12 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@react-native-async-storage/async-storage": "^2.2.0",
     "express": "^5.1.0",
     "jsonwebtoken": "^9.0.2",
-    "node-fetch": "^3.3.2"
+    "node-fetch": "^3.3.2",
+    "posthog-react-native": "^4.5.0",
+    "react-native-device-info": "^14.0.4",
+    "react-native-localize": "^3.5.2"
   }
 }

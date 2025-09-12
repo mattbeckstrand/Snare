@@ -749,10 +749,7 @@ final class AppleMusicService {
         let artist = artistNamesArr.first ?? rawArtist
         let album = track.albumTitle ?? ""
         
-
-        
-        // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
-        let albumArtUrl = await getAppleMusicTrackArtworkUrl(from: track, artist: artist, album: album)
+        let albumArtUrl = track.artwork?.url(width: 300, height: 300)?.absoluteString ?? ""
         
         let duration = track.duration ?? 0
         let genre = track.genreNames.first ?? ""
@@ -794,10 +791,7 @@ final class AppleMusicService {
         let artist = artistNamesArr.first ?? rawArtist
         let album = appleSong.albumTitle ?? ""
         
-
-        
-        // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
-        let albumArtUrl = await getAppleMusicArtworkUrl(from: appleSong, artist: artist, album: album)
+        let albumArtUrl = appleSong.artwork?.url(width: 300, height: 300)?.absoluteString ?? ""
         
         let duration = appleSong.duration ?? 0
         let genre = appleSong.genreNames.first ?? ""
@@ -826,8 +820,7 @@ final class AppleMusicService {
     }
     
     private func convertToAppAlbum(_ album: MusicKit.Album) async -> Album {
-        // Prioritize Apple Music's native artwork (fast), fallback to MusicBrainz only if needed
-        let artworkUrl = await getAppleMusicAlbumArtworkUrl(from: album, artist: album.artistName, album: album.title)
+        let artworkUrl = album.artwork?.url(width: 300, height: 300)?.absoluteString ?? ""
         
         return Album(
             id: UUID(),
@@ -910,11 +903,7 @@ final class AppleMusicService {
                                 let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(event.id)")
                                 
                                 // Use Apple Music artwork if available, otherwise fallback to MusicBrainz
-                                let albumArtUrl = await self.getAppleMusicBackendArtworkUrl(
-                                    artwork: attr.artwork,
-                                    artist: attr.artistName,
-                                    album: attr.albumName ?? ""
-                                )
+                                let albumArtUrl = attr.artwork?.url.replacingOccurrences(of: "{w}", with: "300").replacingOccurrences(of: "{h}", with: "300") ?? ""
                                 
                                 return Song(
                                     id: stableId, // ✅ Now uses stable UUID instead of UUID()

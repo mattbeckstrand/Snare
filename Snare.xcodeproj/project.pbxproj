@@ -228,6 +228,7 @@
 			packageReferences = (
 				EBE325892DC72A3100784985 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 				F1226AB82E131FBE00EF3863 /* XCRemoteSwiftPackageReference "Kingfisher" */,
+				F1A4FEC32E74D2BF00DC69AC /* XCRemoteSwiftPackageReference "posthog-ios" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = EBFE92F32D978F48005AA086 /* Products */;
@@ -630,6 +631,14 @@
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 8.3.3;
+			};
+		};
+		F1A4FEC32E74D2BF00DC69AC /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/PostHog/posthog-ios";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 3.31.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

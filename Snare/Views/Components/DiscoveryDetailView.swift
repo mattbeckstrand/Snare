@@ -74,7 +74,7 @@ struct DiscoveryDetailView: View {
                 // Artwork
                 if let song = song {
                     NavigationLink(destination: NewSongDetailView(song: song)) {
-                        MusicArtworkView(song: song)
+                        ArtworkView(item: .song(song))
                             .frame(maxWidth: .infinity)
                             .aspectRatio(1, contentMode: .fit)
                             .cornerRadius(12)

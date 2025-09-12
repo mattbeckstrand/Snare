@@ -20,7 +20,7 @@ struct FavoriteSongsView: View {
                     ForEach(favoriteSongs, id: \.id) { song in
                         Button(action: { onSelect(song) }) {
                             VStack(spacing: 8) {
-                                MusicArtworkView(song: song)
+                                ArtworkView(item: .song(song))
                                     .frame(width: 110, height: 110)
                                     .clipShape(RoundedRectangle(cornerRadius: 12))
                                 

@@ -1096,26 +1096,23 @@ struct UserFavoriteRow: View {
             Group {
                 // If it's an artist review, use the dedicated ArtistArtworkView
                 if favorite.itemType == "artist", let artistName = favorite.artist {
-
-                    ArtistArtworkView(artistName: artistName)
+                    ArtworkView(item: .artist(name: artistName, url: extractArtworkUrlFromMetadata(favorite.itemMetadata)))
                         .frame(width: 56, height: 56)
                         .cornerRadius(12)
                         .clipped()
                 } else {
-
                     // For songs and albums, use the existing metadata URL
                     let artworkUrl = extractArtworkUrlFromMetadata(favorite.itemMetadata)
-                    if !artworkUrl.isEmpty {
-                        KFImage(URL(string: artworkUrl))
-                            .placeholder {
-                                placeholderView
-                            }
-                            .fade(duration: 0.25)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                        .frame(width: 56, height: 56)
-                        .cornerRadius(12)
-                        .clipped()
+                    if let song = favorite.toSong() {
+                        ArtworkView(item: .song(song))
+                            .frame(width: 56, height: 56)
+                            .cornerRadius(12)
+                            .clipped()
+                    } else if let album = favorite.toAlbum() {
+                        ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
+                            .frame(width: 56, height: 56)
+                            .cornerRadius(12)
+                            .clipped()
                     } else {
                         placeholderView
                     }

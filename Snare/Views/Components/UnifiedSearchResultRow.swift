@@ -51,11 +51,11 @@ struct UnifiedSearchResultRow: View {
     private var artworkView: some View {
         switch result {
         case .song(let song):
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
         case .album(let album):
-            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+            ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
         case .artist(let artistName):
-            ArtistArtworkView(artistName: artistName)
+            ArtworkView(item: .artist(name: artistName, url: nil))
         }
     }
 } 

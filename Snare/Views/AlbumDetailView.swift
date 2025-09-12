@@ -408,7 +408,7 @@ struct AlbumHeroHeaderView: View {
             }
 
             // Foreground: album artwork view – replaces backdrop once it resolves/caches
-            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: overrideArtworkUrl?.isEmpty == false ? overrideArtworkUrl : album.artworkUrl)
+            ArtworkView(item: .album(name: album.title, artist: album.artist, url: overrideArtworkUrl?.isEmpty == false ? overrideArtworkUrl : album.artworkUrl))
         }
         .frame(maxWidth: .infinity)
         .frame(height: 300)
@@ -437,7 +437,7 @@ private struct AlbumInfoRow: View {
     var body: some View {
         VStack(alignment: .center, spacing: 12) {
             // Artwork centered
-            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+            ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
                 .frame(width: 220, height: 220)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .shadow(radius: 6)

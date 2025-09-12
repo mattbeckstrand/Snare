@@ -1,7 +1,6 @@
 import SwiftUI
 import UIKit
 import Combine
-import Kingfisher
 
 /// A lightweight review card optimised for feed usage.
 /// Emphasises the media artwork and title; user avatar is a small overlay.
@@ -19,8 +18,7 @@ struct FeedReviewCard: View {
     var reposter: Profile? = nil // Add this line
     // Removed options sheet button per design request
 
-    // Local cache for artist artwork URL so we can reuse KFImage like albums
-    @State private var artistArtworkUrl: String = ""
+    // Simplified: no per-view artist URL cache; resolution centralized via ArtworkService
     
     // Animation state for deletion
     @State private var isDeleting = false
@@ -388,7 +386,7 @@ struct FeedReviewCard: View {
         ZStack(alignment: .topLeading) {
             if favorite.itemType == "song", let song = favorite.toSong() {
                 NavigationLink(destination: NewSongDetailView(song: song)) {
-                    MusicArtworkView(song: song)
+                    ArtworkView(item: .song(song))
                         .aspectRatio(contentMode: .fill)
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -397,11 +395,7 @@ struct FeedReviewCard: View {
                 })
             } else if favorite.itemType == "album", let album = favorite.toAlbum() {
                 NavigationLink(destination: AlbumDetailView(album: album)) {
-                    AlbumArtworkView(
-                        albumName: album.title,
-                        artistName: album.artist,
-                        artworkUrl: album.artworkUrl
-                    )
+                    ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
                         .aspectRatio(contentMode: .fill)
                 }
                 .buttonStyle(PlainButtonStyle())
@@ -411,16 +405,8 @@ struct FeedReviewCard: View {
             } else if favorite.itemType == "artist" {
                 let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
                 NavigationLink(destination: ArtistDetailView(artistName: artistName)) {
-                    ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl)
+                    ArtworkView(item: .artist(name: artistName, url: nil))
                         .aspectRatio(contentMode: .fill)
-                        .task {
-                            if artistArtworkUrl.isEmpty {
-                                let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
-                                if !url.isEmpty {
-                                    artistArtworkUrl = url
-                                }
-                            }
-                        }
                 }
                 .buttonStyle(PlainButtonStyle())
                 .simultaneousGesture(TapGesture().onEnded {

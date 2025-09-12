@@ -18,10 +18,8 @@ class MusicReelsViewModel: ObservableObject {
     @Published var previewProgress: Double = 0.0
     @Published var previewTimeRemaining: Int = 30
     @Published var currentIndex: Int = 0 // Persist reel position across view remounts
-    // Prepared assets for instant page swaps
-    @Published var preparedArtwork: [UUID: UIImage] = [:]
+    // Prepared assets for instant page swaps (audio only)
     private var preparedAudio: [UUID: AVURLAsset] = [:]
-    private var preparedReady: Set<UUID> = []
     
     // Flag to reduce unnecessary updates during transitions
     private var isInTransition: Bool = false
@@ -652,15 +650,15 @@ class MusicReelsViewModel: ObservableObject {
     }
 
     // MARK: - Preparation APIs (artwork + audio)
-    func isSongPrepared(_ id: UUID) -> Bool { preparedReady.contains(id) }
+    func isSongPrepared(_ id: UUID) -> Bool { preparedAudio[id] != nil }
 
     func waitUntilPrepared(songId: UUID, timeout: TimeInterval = 0.6) async -> Bool {
         let start = Date()
         while Date().timeIntervalSince(start) < timeout {
-            if preparedReady.contains(songId) { return true }
+            if preparedAudio[songId] != nil { return true }
             try? await Task.sleep(nanoseconds: 30_000_000) // 30ms poll
         }
-        return preparedReady.contains(songId)
+        return preparedAudio[songId] != nil
     }
 
     func prepareAssets(for indices: [Int]) async {
@@ -672,40 +670,6 @@ class MusicReelsViewModel: ObservableObject {
             #if DEBUG
             print("[Reels][VM][Prepare] idx=\(idx) title=\(song.title)")
             #endif
-            // Artwork: try memory/disk cache via Kingfisher first
-            if preparedArtwork[songId] == nil {
-                if let url = song.artworkURL ?? URL(string: song.albumArtUrl), url.absoluteString.hasPrefix("http") {
-                    let cache = KingfisherManager.shared.cache
-                    // Try to retrieve (memory/disk). If found, store to prepared and mark ready later
-                    let result = await withCheckedContinuation { continuation in
-                        cache.retrieveImage(forKey: url.absoluteString) { res in
-                            continuation.resume(returning: res)
-                        }
-                    }
-                    if case .success(let cacheResult) = result, let image = cacheResult.image {
-                        await MainActor.run { self.preparedArtwork[songId] = image }
-                        #if DEBUG
-                        print("[Reels][VM][Prepare] artwork cache hit idx=\(idx) url=\(url.absoluteString)")
-                        #endif
-                    } else {
-                        // Download and store using URLSession (async to avoid main thread blocking)
-                        do {
-                            let (data, _) = try await URLSession.shared.data(from: url)
-                            if let image = UIImage(data: data) {
-                                await MainActor.run {
-                                    self.preparedArtwork[songId] = image
-                                    KingfisherManager.shared.cache.store(image, forKey: url.absoluteString)
-                                }
-                                #if DEBUG
-                                print("[Reels][VM][Prepare] artwork downloaded idx=\(idx) url=\(url.absoluteString) size=\(image.size)")
-                                #endif
-                            }
-                        } catch {
-                            print("[Reels][VM][Prepare] artwork download failed idx=\(idx) url=\(url.absoluteString) error=\(error)")
-                        }
-                    }
-                }
-            }
             // Audio: prepare AVURLAsset playable
             if preparedAudio[songId] == nil {
                 if let urlString = await resolvePreviewURL(for: song), let url = URL(string: urlString) {
@@ -715,20 +679,6 @@ class MusicReelsViewModel: ObservableObject {
                     #if DEBUG
                     print("[Reels][VM][Prepare] audio asset primed idx=\(idx) url=\(url.absoluteString)")
                     #endif
-                }
-            }
-            // Mark ready if both are ready
-            await MainActor.run {
-                if let img = preparedArtwork[songId], img.size.width > 0,
-                   let asset = preparedAudio[songId] {
-                    var error: NSError?
-                    let status = asset.statusOfValue(forKey: "playable", error: &error)
-                    if status == .loaded {
-                        preparedReady.insert(songId)
-                        #if DEBUG
-                        print("[Reels][VM][Prepare] READY idx=\(idx) title=\(song.title)")
-                        #endif
-                    }
                 }
             }
         }

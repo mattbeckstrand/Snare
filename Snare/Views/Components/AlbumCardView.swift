@@ -12,7 +12,7 @@ public struct AlbumCardView: View {
             // Intentionally left blank to allow NavigationLink to handle tap
         }) {
             VStack(alignment: .leading, spacing: 8) {
-                AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+                ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
                     .frame(width: 150, height: 150)
                     .cornerRadius(12)
                     .shadow(color: .black.opacity(0.1), radius: 6, x: 0, y: 3)

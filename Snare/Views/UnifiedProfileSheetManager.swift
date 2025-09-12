@@ -264,7 +264,7 @@ struct CurrentUserRecentlyPlayedView: View {
     private func recentlyPlayedRow(song: Song, timestamp: Date) -> some View {
         HStack(spacing: 16) {
             // Song artwork
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
@@ -376,7 +376,7 @@ struct FriendSongCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 8) {
                 if let song = favorite.toSong() {
-                    MusicArtworkView(song: song)
+                    ArtworkView(item: .song(song))
                         .frame(width: 120, height: 120)
                         .cornerRadius(12)
                     
@@ -408,7 +408,7 @@ struct FriendAlbumCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 8) {
                 if let album = favorite.toAlbum() {
-                    AlbumArtworkView(albumName: album.title, artistName: album.artist)
+                    ArtworkView(item: .album(name: album.title, artist: album.artist, url: nil))
                         .frame(width: 120, height: 120)
                         .cornerRadius(12)
                     
@@ -440,7 +440,7 @@ struct FriendArtistCard: View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 8) {
                 if let artistName = favorite.title {
-                    ArtistArtworkView(artistName: artistName)
+                    ArtworkView(item: .artist(name: artistName, url: nil))
                         .frame(width: 120, height: 120)
                         .cornerRadius(12)
                     

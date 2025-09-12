@@ -19,7 +19,7 @@ struct ShareableReviewCard: View {
         self.preloadedAvatar = preloadedAvatar
     }
     
-    @State private var artistArtworkUrl: String = ""
+    // Simplified: rely on ArtworkView; no per-view artist URL state
     
     private var title: String {
         switch favorite.itemType {
@@ -119,7 +119,7 @@ struct ShareableReviewCard: View {
                                 )
                                 .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 15)
                         } else if favorite.itemType == "song", let song = favorite.toSong() {
-                            MusicArtworkView(song: song)
+                            ArtworkView(item: .song(song))
                                 .frame(width: min(cardSize.width * 0.65, 800), height: min(cardSize.width * 0.65, 800))
                                 .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                                 .overlay(
@@ -128,11 +128,7 @@ struct ShareableReviewCard: View {
                                 )
                                 .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 15)
                         } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                            AlbumArtworkView(
-                                albumName: album.title,
-                                artistName: album.artist,
-                                artworkUrl: album.artworkUrl
-                            )
+                            ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
                             .frame(width: min(cardSize.width * 0.65, 800), height: min(cardSize.width * 0.65, 800))
                             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                             .overlay(
@@ -141,10 +137,7 @@ struct ShareableReviewCard: View {
                             )
                             .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 15)
                         } else if favorite.itemType == "artist" {
-                            ArtistArtworkView(
-                                artistName: favorite.artist ?? favorite.title ?? favorite.itemId,
-                                artworkUrl: artistArtworkUrl.isEmpty ? nil : artistArtworkUrl
-                            )
+                            ArtworkView(item: .artist(name: favorite.artist ?? favorite.title ?? favorite.itemId, url: nil))
                             .aspectRatio(contentMode: .fill)
                             .frame(width: min(cardSize.width * 0.65, 800), height: min(cardSize.width * 0.65, 800))
                             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -153,14 +146,6 @@ struct ShareableReviewCard: View {
                                     .stroke(Color.white.opacity(0.1), lineWidth: 1)
                             )
                             .shadow(color: Color.black.opacity(0.6), radius: 25, x: 0, y: 15)
-                            .task {
-                                if artistArtworkUrl.isEmpty {
-                                    let url = await ArtistArtworkService.shared.getArtworkUrl(for: favorite.artist ?? favorite.title ?? favorite.itemId)
-                                    if !url.isEmpty {
-                                        artistArtworkUrl = url
-                                    }
-                                }
-                            }
                         } else {
                             RoundedRectangle(cornerRadius: 28, style: .continuous)
                                 .fill(Color.gray.opacity(0.3))

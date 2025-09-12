@@ -29,7 +29,7 @@ struct PriorityFeedCard: View {
     private let reposterProfile: Profile?
     private let originalContentType: String?
 
-    @State private var artistArtworkUrl: String = ""
+    // Simplified: rely on centralized ArtworkView; no per-view artist URL state
     
     // Display helper for truncated review preview
     private var previewReviewText: String? {
@@ -359,25 +359,13 @@ struct PriorityFeedCard: View {
                 if userFavorite.itemType == "artist" {
                     // Artist review: use simple artist name approach like working profile views
                     let artistName = userFavorite.artist ?? userFavorite.title ?? userFavorite.itemId
-                    ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl)
-                        .onAppear {
-                            if artistArtworkUrl.isEmpty {
-                                Task {
-                                    let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
-                                    await MainActor.run { self.artistArtworkUrl = url }
-                                }
-                            }
-                        }
+                    ArtworkView(item: .artist(name: artistName, url: nil))
                         .frame(width: 90, height: 90)
                         .cornerRadius(10)
                 } else if userFavorite.itemType == "album" {
                     // Album review: use AlbumArtworkView for consistent loading & fallbacks
                     if let album = userFavorite.toAlbum() {
-                        AlbumArtworkView(
-                            albumName: album.title,
-                            artistName: album.artist,
-                            artworkUrl: album.artworkUrl
-                        )
+                        ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
                         .frame(width: 90, height: 90)
                         .cornerRadius(10)
                     } else {
@@ -393,7 +381,7 @@ struct PriorityFeedCard: View {
                 } else if userFavorite.itemType == "song" {
                     // Song review: use MusicArtworkView for consistent loading
                     if let song = userFavorite.toSong() {
-                        MusicArtworkView(song: song)
+                        ArtworkView(item: .song(song))
                             .frame(width: 90, height: 90)
                             .cornerRadius(10)
                     } else {
@@ -408,7 +396,7 @@ struct PriorityFeedCard: View {
                     }
                 }
             } else if let song = listeningHistory?.song {
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .frame(width: 90, height: 90)
                     .cornerRadius(10)
             } else if let repost = repost {
@@ -418,19 +406,11 @@ struct PriorityFeedCard: View {
                     if let review = repost.content {
                         if review.itemType == "artist" {
                             let artistName = review.artist ?? review.title ?? review.itemId
-                            ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl)
-                                .onAppear {
-                                    if artistArtworkUrl.isEmpty {
-                                        Task {
-                                            let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
-                                            await MainActor.run { self.artistArtworkUrl = url }
-                                        }
-                                    }
-                                }
+                            ArtworkView(item: .artist(name: artistName, url: nil))
                                 .frame(width: 90, height: 90)
                                 .cornerRadius(10)
                         } else if let song = review.toSong() {
-                            MusicArtworkView(song: song)
+                            ArtworkView(item: .song(song))
                                 .frame(width: 90, height: 90)
                                 .cornerRadius(10)
                         } else {
@@ -446,7 +426,7 @@ struct PriorityFeedCard: View {
                     }
                 case .discovery:
                     if let discovery = repost.discovery, let song = discovery.toSong() {
-                        MusicArtworkView(song: song)
+                        ArtworkView(item: .song(song))
                             .frame(width: 90, height: 90)
                             .cornerRadius(10)
                     } else {
@@ -904,12 +884,26 @@ struct FeedCardContent: View {
         VStack(alignment: .leading, spacing: 16) {
             // Song Info
             HStack(spacing: 16) {
-                // Use MusicArtworkView instead of KFImage for proper music artwork handling
-                MusicArtworkView(
-                    artworkURL: albumArtUrl,
-                    appleMusicId: appleMusicId,
-                    spotifyId: spotifyId
-                )
+                // Use centralized ArtworkView with a minimal Song model
+                ArtworkView(item: .song(
+                    Song(
+                        id: UUID(),
+                        title: songTitle,
+                        artist: artistName,
+                        album: "",
+                        albumArtUrl: albumArtUrl,
+                        duration: 0,
+                        genre: nil,
+                        releaseDate: nil,
+                        createdAt: Date(),
+                        spotifyId: spotifyId,
+                        appleMusicId: appleMusicId,
+                        previewUrl: nil,
+                        externalUrls: nil,
+                        playedAt: nil,
+                        isrc: nil
+                    )
+                ))
                 .frame(width: 80, height: 80)
                 .cornerRadius(8)
                 
