@@ -237,24 +237,9 @@ struct PlaylistGridCard: View {
                     .fill(Color.gray.opacity(0.1))
                     .frame(width: 80, height: 80)
                 
-                if let artworkUrl = playlist.artworkUrl, let url = URL(string: artworkUrl) {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } else {
-                            Image(systemName: "music.note.list")
-                                .font(.system(size: 24))
-                                .foregroundColor(.gray)
-                        }
-                    }
+                ArtworkView(item: .playlist(name: playlist.name, url: playlist.artworkUrl))
+                    .frame(width: 80, height: 80)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                } else {
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 24))
-                        .foregroundColor(.gray)
-                }
             }
 
             // Playlist details
@@ -322,24 +307,9 @@ struct PlaylistDetailModalView: View {
                                     .fill(Color.gray.opacity(0.1))
                                     .frame(width: 80, height: 80)
                                 
-                                if let artworkUrl = playlist.artworkUrl, let url = URL(string: artworkUrl) {
-                                    AsyncImage(url: url) { phase in
-                                        if let image = phase.image {
-                                            image
-                                                .resizable()
-                                                .aspectRatio(contentMode: .fill)
-                                        } else {
-                                            Image(systemName: "music.note.list")
-                                                .font(.system(size: 24))
-                                                .foregroundColor(.gray)
-                                        }
-                                    }
+                                ArtworkView(item: .playlist(name: playlist.name, url: playlist.artworkUrl))
+                                    .frame(width: 80, height: 80)
                                     .clipShape(RoundedRectangle(cornerRadius: 8))
-                                } else {
-                                    Image(systemName: "music.note.list")
-                                        .font(.system(size: 24))
-                                        .foregroundColor(.gray)
-                                }
                             }
                             
                             // Playlist info
@@ -638,7 +608,7 @@ struct PlaylistSongRow: View {
             Button(action: {
                 showSongDetail = true
             }) {
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .frame(width: 44, height: 44)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
             }

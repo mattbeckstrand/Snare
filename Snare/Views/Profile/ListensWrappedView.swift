@@ -320,7 +320,7 @@ struct TopMusicRow<T: Identifiable>: View {
 
             // Album artwork
             if let songItem = item as? SongDisplayItem {
-                MusicArtworkView(song: songItem.song)
+                ArtworkView(item: .song(songItem.song))
                     .frame(width: 52, height: 52)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 4)
@@ -342,12 +342,12 @@ struct TopMusicRow<T: Identifiable>: View {
                     playedAt: nil,
                     isrc: nil
                 )
-                MusicArtworkView(song: albumSong)
+                ArtworkView(item: .song(albumSong))
                     .frame(width: 52, height: 52)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 4)
             } else if let artistItem = item as? ArtistDisplayItem {
-                ArtistArtworkView(artistName: artistItem.artistName)
+                ArtworkView(item: .artist(name: artistItem.artistName, url: nil))
                     .frame(width: 52, height: 52)
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .shadow(color: Color.black.opacity(0.2), radius: 6, x: 0, y: 4)

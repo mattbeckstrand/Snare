@@ -9,7 +9,7 @@ public struct ArtistRowView: View {
     
     public var body: some View {
         HStack(spacing: 10) {
-            ArtistArtworkView(artistName: artistName)
+            ArtworkView(item: .artist(name: artistName, url: nil))
                 .frame(width: 46, height: 46)
                 .clipShape(Circle())
                 .shadow(color: .black.opacity(0.1), radius: 3, x: 0, y: 2)

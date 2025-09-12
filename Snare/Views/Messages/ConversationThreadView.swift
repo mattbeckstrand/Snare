@@ -99,7 +99,7 @@ private struct MessageBubble: View {
                         let albumName = review.album ?? review.title ?? ""
                         let artistName = review.artist ?? ""
                         if !albumName.isEmpty || !artistName.isEmpty {
-                            AlbumArtworkView(albumName: albumName, artistName: artistName, artworkUrl: review.artworkUrl)
+                            ArtworkView(item: .album(name: albumName, artist: artistName, url: review.artworkUrl))
                                 .frame(width: 50, height: 50)
                                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                         } else {
@@ -201,16 +201,22 @@ private struct AsyncArtworkView: View {
     var body: some View {
         Group {
             if let url = URL(string: urlString), !urlString.isEmpty {
-                AsyncImage(url: url) { image in
-                    image.resizable().aspectRatio(1, contentMode: .fill)
-                } placeholder: {
-                    Color.gray.opacity(0.2)
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().aspectRatio(1, contentMode: .fill)
+                    case .empty, .failure:
+                        Color.gray.opacity(0.2)
+                    @unknown default:
+                        Color.gray.opacity(0.2)
+                    }
                 }
             } else {
                 Color.gray.opacity(0.2)
                     .task {
-                        let fetched = await AlbumArtworkService.shared.getArtworkUrl(album: album, artist: artist)
-                        if !fetched.isEmpty { urlString = fetched }
+                        if let resolved = await ArtworkService.shared.resolveAlbumArtworkURL(albumName: album, artistName: artist, existingUrl: nil) {
+                            urlString = resolved.absoluteString
+                        }
                     }
             }
         }

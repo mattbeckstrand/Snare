@@ -7,7 +7,6 @@ import Kingfisher
 struct MusicReelsView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var viewModel: MusicReelsViewModel
-    @StateObject private var artworkLoader = ArtworkLoader()
     @State private var currentIndex = 0
     
     // Stable identifier to prevent SwiftUI recreation
@@ -341,11 +340,8 @@ struct MusicReelsView: View {
                     isTransitioning = true
                     currentIndex = idx
                     let targetSong = viewModel.recommendations[idx]
-                    artworkLoader.image = nil
-                    artworkLoader.currentSongId = targetSong.id
                     log("PageSettledCall", "toIndex=\(idx) title=\(targetSong.title)")
                     viewModel.onPageSettled(to: idx)
-                    Task { await artworkLoader.loadArtwork(for: targetSong) }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { isTransitioning = false }
                 }
             }
@@ -409,16 +405,7 @@ struct MusicReelsView: View {
         currentIndex = targetIndex
         let targetSong = viewModel.recommendations[targetIndex]
         // Set background image immediately from prepared map if available
-        if let prepared = viewModel.preparedArtwork[targetSong.id] {
-            // animate a light crossfade by toggling a transaction without changing layout
-            withAnimation(.easeInOut(duration: 0.16)) {
-                artworkLoader.image = prepared
-                artworkLoader.currentSongId = targetSong.id
-            }
-        } else {
-            artworkLoader.image = nil
-            artworkLoader.currentSongId = targetSong.id
-        }
+        // ArtworkView will load from Kingfisher cache; no explicit image swap needed
         // Start playback using prepared audio if available
         log("PreparedSwap", "toIndex=\(targetIndex) title=\(targetSong.title)")
         viewModel.playPrepared(songId: targetSong.id)
@@ -431,7 +418,7 @@ struct MusicReelsView: View {
     // MARK: - Album Artwork View
     @ViewBuilder
     private func albumArtworkView(for song: Song) -> some View {
-        MusicArtworkView(song: song)
+        ArtworkView(item: .song(song))
         .frame(width: 280, height: 280)
         .clipped()
         .cornerRadius(20)

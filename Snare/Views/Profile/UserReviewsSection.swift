@@ -228,7 +228,7 @@ struct CompactReviewCard: View {
             switch review.itemType {
             case "song":
                 if let song = review.toSong() {
-                    MusicArtworkView(song: song)
+                    ArtworkView(item: .song(song))
                 } else {
                     fallbackArtwork
                 }
@@ -251,13 +251,13 @@ struct CompactReviewCard: View {
                         playedAt: nil,
                         isrc: nil
                     )
-                    MusicArtworkView(song: albumSong)
+                    ArtworkView(item: .song(albumSong))
                 } else {
                     fallbackArtwork
                 }
             case "artist":
                 let artistName = review.artist ?? review.title ?? review.itemId
-                ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl.isEmpty ? extractArtistArtworkUrlFromMetadata(review.itemMetadata) : artistArtworkUrl)
+                ArtworkView(item: .artist(name: artistName, url: artistArtworkUrl.isEmpty ? extractArtistArtworkUrlFromMetadata(review.itemMetadata) : artistArtworkUrl))
                     .onAppear {
                         // First try metadata, then fall back to API if needed
                         let metadataUrl = extractArtistArtworkUrlFromMetadata(review.itemMetadata)

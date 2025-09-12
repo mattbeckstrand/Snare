@@ -1504,7 +1504,7 @@ struct ReviewGridCard: View {
                 switch review.itemType {
                 case "song":
                     if let song = review.toSong() {
-                        MusicArtworkView(song: song)
+                        ArtworkView(item: .song(song))
                             .aspectRatio(1, contentMode: .fill)
                             .clipped()
                     } else {
@@ -1529,7 +1529,7 @@ struct ReviewGridCard: View {
                             playedAt: nil,
                             isrc: nil
                         )
-                        MusicArtworkView(song: albumSong)
+                        ArtworkView(item: .song(albumSong))
                             .aspectRatio(1, contentMode: .fill)
                             .clipped()
                     } else {
@@ -1537,7 +1537,7 @@ struct ReviewGridCard: View {
                     }
                 case "artist":
                     let artistName = review.artist ?? review.title ?? review.itemId
-                    ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl.isEmpty ? extractArtistArtworkUrlFromMetadata(review.itemMetadata) : artistArtworkUrl)
+                    ArtworkView(item: .artist(name: artistName, url: artistArtworkUrl.isEmpty ? extractArtistArtworkUrlFromMetadata(review.itemMetadata) : artistArtworkUrl))
                         .onAppear {
                             // First try metadata, then fall back to API if needed
                             let metadataUrl = extractArtistArtworkUrlFromMetadata(review.itemMetadata)
@@ -2405,7 +2405,7 @@ struct RecentlyPlayedView: View {
     private func recentlyPlayedRow(song: Song, timestamp: Date) -> some View {
         HStack(spacing: 16) {
             // Song artwork
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
             

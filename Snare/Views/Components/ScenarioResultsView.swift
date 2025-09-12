@@ -397,7 +397,7 @@ struct PodiumPlace: View {
             // Song artwork with enhanced styling
             ZStack {
                 if let song = submission.submission.song {
-                    MusicArtworkView(song: song)
+                    ArtworkView(item: .song(song))
                         .frame(width: 64, height: 64)
                         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                         .overlay(
@@ -514,7 +514,7 @@ struct EnhancedResultCard: View {
             // Song artwork with enhanced styling
             Group {
                 if let song = submission.submission.song {
-                    MusicArtworkView(song: song)
+                    ArtworkView(item: .song(song))
                 } else {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .fill(Color.gray.opacity(0.3))

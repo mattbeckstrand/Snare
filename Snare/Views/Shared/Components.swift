@@ -22,7 +22,7 @@ struct SongCard: View {
         VStack(alignment: .leading, spacing: 12) {
             // Album artwork with improved styling - tap to go to detail
             ZStack {
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .frame(width: width, height: height)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
@@ -130,31 +130,19 @@ struct AlbumCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack {
-                KFImage(URL(string: album.artworkUrl))
-                    .placeholder {
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.15))
-                            .overlay(
-                                Image(systemName: "opticaldisc")
-                                    .font(.system(size: width * 0.25))
-                                    .foregroundColor(.gray.opacity(0.5))
-                            )
-                    }
-                    .fade(duration: 0.25)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.black.opacity(0.08), lineWidth: 1)
-                )
-                .shadow(
-                    color: Color.black.opacity(0.1),
-                    radius: 8,
-                    x: 0,
-                    y: 4
-                )
+                ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
+                    .frame(width: width, height: height)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                    )
+                    .shadow(
+                        color: Color.black.opacity(0.1),
+                        radius: 8,
+                        x: 0,
+                        y: 4
+                    )
             }
             .scaleEffect(isPressed ? 0.95 : 1.0)
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
@@ -287,31 +275,13 @@ struct AlbumCardWithReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack {
-                KFImage(URL(string: album.artworkUrl))
-                    .placeholder {
-                        Rectangle()
-                            .fill(Color.gray.opacity(0.15))
-                            .overlay(
-                                Image(systemName: "opticaldisc")
-                                    .font(.system(size: width * 0.25))
-                                    .foregroundColor(.gray.opacity(0.5))
-                            )
-                    }
-                    .fade(duration: 0.25)
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                .frame(width: width, height: height)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(Color.black.opacity(0.08), lineWidth: 1)
-                )
-                .shadow(
-                    color: Color.black.opacity(0.1),
-                    radius: 8,
-                    x: 0,
-                    y: 4
-                )
+                ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
+                    .frame(width: width, height: height)
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.black.opacity(0.08), lineWidth: 1)
+                    )
                 
                 // Review indicator badge
                 if let review = review, !review.isEmpty {
@@ -436,7 +406,7 @@ struct SongCardWithReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack {
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .frame(width: width, height: height)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(

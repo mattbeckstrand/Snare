@@ -14,7 +14,7 @@ struct TopSongRowView: View {
                 .frame(width: 22, alignment: .leading)
 
             // Album artwork
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
 

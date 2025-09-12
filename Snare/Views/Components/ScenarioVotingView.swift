@@ -262,7 +262,7 @@ struct SubmissionVoteRow: View {
         }) {
             HStack(spacing: 12) {
                 // Album artwork (match RecentPlays rendering)
-                MusicArtworkView(song: submission.song)
+                ArtworkView(item: .song(submission.song))
                     .frame(width: 50, height: 50)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                 

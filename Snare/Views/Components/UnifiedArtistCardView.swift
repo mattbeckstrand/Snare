@@ -7,7 +7,7 @@ struct UnifiedArtistCardView: View {
         VStack(alignment: .leading, spacing: 8) {
             // Artist artwork
             if case .artist(let artistName) = result {
-                ArtistArtworkView(artistName: artistName)
+                ArtworkView(item: .artist(name: artistName, url: nil))
                     .frame(width: 150, height: 150)
                     .clipShape(Circle())
                     .shadow(color: .black.opacity(0.1), radius: 6, x: 0, y: 3)

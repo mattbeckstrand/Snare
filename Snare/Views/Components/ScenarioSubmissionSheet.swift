@@ -305,7 +305,7 @@ struct SelectedSongCard: View {
     var body: some View {
         HStack(spacing: 12) {
             // Album artwork (consistent with app-wide rendering)
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 60, height: 60)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             

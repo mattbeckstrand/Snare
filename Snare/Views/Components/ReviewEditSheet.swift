@@ -178,7 +178,7 @@ struct ReviewEditSheet: View {
                     ForEach(Array(selectedSongIds.enumerated()), id: \.element) { index, songId in
                         if let song = tracklist.first(where: { $0.id == songId }) {
                             HStack(spacing: 12) {
-                                MusicArtworkView(song: song)
+                                ArtworkView(item: .song(song))
                                     .frame(width: 44, height: 44)
                                     .cornerRadius(8)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -271,7 +271,7 @@ struct ReviewEditSheet: View {
             List {
                 ForEach(tracklist, id: \.id) { song in
                     HStack(spacing: 12) {
-                        MusicArtworkView(song: song).frame(width: 44, height: 44).cornerRadius(8)
+                        ArtworkView(item: .song(song)).frame(width: 44, height: 44).cornerRadius(8)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(song.title).font(.system(size: 15, weight: .semibold))
                             Text(song.artist).appTextStyle(.secondary).foregroundColor(.secondary)

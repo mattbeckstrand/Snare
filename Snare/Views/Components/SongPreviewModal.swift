@@ -60,7 +60,7 @@ struct SongPreviewModal: View {
         VStack(spacing: 20) {
             ZStack {
                 // Album artwork only (no gradient frame)
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .frame(width: 180, height: 180)
                     .cornerRadius(8)
                     .shadow(color: .black.opacity(0.15), radius: 8, x: 0, y: 4)

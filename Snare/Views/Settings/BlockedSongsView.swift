@@ -154,7 +154,7 @@ struct BlockedSongRow: View {
     var body: some View {
         HStack(spacing: 12) {
             // Album Artwork
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 40, height: 40)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             

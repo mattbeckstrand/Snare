@@ -6,10 +6,10 @@ struct AlbumCoverCard: View {
 
     var body: some View {
         VStack(spacing: 6) {
-            AlbumArtworkView(albumName: album.title,
-                             artistName: album.artist,
-                             artworkUrl: album.artworkUrl,
-                             contentMode: .fill)
+            ArtworkView(item: .album(name: album.title,
+                             artist: album.artist,
+                             url: album.artworkUrl))
+                .aspectRatio(contentMode: .fill)
                 .frame(maxWidth: CGFloat.infinity)
                 .aspectRatio(1, contentMode: .fill)
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

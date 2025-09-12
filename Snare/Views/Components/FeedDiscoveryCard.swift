@@ -87,7 +87,7 @@ struct FeedDiscoveryCard: View {
             if let song = song {
                 Button(action: { onAlbumArtTapped?() }) {
                     ZStack(alignment: .topTrailing) {
-                        MusicArtworkView(song: song)
+                        ArtworkView(item: .song(song))
                             .frame(maxWidth: .infinity)
                             .aspectRatio(1, contentMode: .fit)
                             .clipped()

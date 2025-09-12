@@ -52,7 +52,7 @@ public struct SongRow: View {
     public var body: some View {
         HStack(spacing: 16) {
             // Album Artwork (with intelligent fallback)
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 50, height: 50)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)
