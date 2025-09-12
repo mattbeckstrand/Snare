@@ -11,7 +11,7 @@ struct PopularSongCard: View {
         VStack(alignment: .leading, spacing: 6) {
             // Album art with friend avatars overlay - tap to go to detail
             ZStack(alignment: .bottomTrailing) {
-                MusicArtworkView(song: popularSong.song)
+                ArtworkView(item: .song(popularSong.song))
                     .aspectRatio(1, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .onTapGesture {

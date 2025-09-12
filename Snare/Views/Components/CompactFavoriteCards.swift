@@ -13,7 +13,7 @@ struct CompactFavoriteSongCard: View {
         Button(action: onTap) {
             ZStack {
                 // Unified artwork loader with fallback (works even if URL is empty)
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .aspectRatio(contentMode: .fill)
                 
                 // Gradient overlay for text readability
@@ -191,7 +191,7 @@ struct CompactFavoriteArtistCard: View {
         Button(action: onTap) {
             ZStack {
                 // Artist artwork - Instagram style square
-                ArtistArtworkView(artistName: artistName)
+                ArtworkView(item: .artist(name: artistName, url: nil))
                     .aspectRatio(contentMode: .fill)
                 
                 // Gradient overlay for text readability

@@ -183,7 +183,7 @@ struct ShareDiscoverySheet: View {
     private var mediaArtworkView: some View {
         switch mediaType {
         case .song(let song):
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 80, height: 80)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .shadow(radius: 4)

@@ -512,7 +512,7 @@ struct PopularSongRow: View {
                 .foregroundColor(.secondary)
                 .frame(width: 20, alignment: .leading)
             
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 40, height: 40)
                 .clipShape(RoundedRectangle(cornerRadius: 6))
             

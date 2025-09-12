@@ -178,7 +178,7 @@ struct FeedDiscoveryCompactCard: View {
         HStack(alignment: .center, spacing: 12) {
             if let song = song {
                 Button { onAlbumArtTapped?() } label: {
-                    MusicArtworkView(song: song)
+                    ArtworkView(item: .song(song))
                         .frame(width: 60, height: 60)
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                 }

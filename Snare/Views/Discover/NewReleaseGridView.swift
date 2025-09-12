@@ -18,7 +18,8 @@ struct NewReleaseGridView: View {
             LazyVGrid(columns: columns, spacing: 20) {
                 ForEach(releases) { rel in
                     NavigationLink(destination: AlbumDetailView(album: rel.album)) {
-                        AlbumArtworkView(albumName: rel.album.title, artistName: rel.album.artist, artworkUrl: rel.album.artworkUrl, contentMode: .fill)
+                        ArtworkView(item: .album(name: rel.album.title, artist: rel.album.artist, url: rel.album.artworkUrl))
+                            .aspectRatio(contentMode: .fill)
                             .frame(maxWidth: CGFloat.infinity)
                             .aspectRatio(1, contentMode: .fill)
                             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))

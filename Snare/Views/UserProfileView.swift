@@ -1679,7 +1679,7 @@ struct UserReviewGridCard: View {
                 switch review.itemType {
                 case "song":
                     if let song = review.toSong() {
-                        MusicArtworkView(song: song)
+                        ArtworkView(item: .song(song))
                             .aspectRatio(1, contentMode: .fill)
                             .clipped()
                     } else {
@@ -1704,7 +1704,7 @@ struct UserReviewGridCard: View {
                             playedAt: nil,
                             isrc: nil
                         )
-                        MusicArtworkView(song: albumSong)
+                        ArtworkView(item: .song(albumSong))
                             .aspectRatio(1, contentMode: .fill)
                             .clipped()
                     } else {
@@ -1712,7 +1712,7 @@ struct UserReviewGridCard: View {
                     }
                 case "artist":
                     let artistName = review.artist ?? review.title ?? review.itemId
-                    ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl.isEmpty ? extractArtistArtworkUrlFromMetadata(review.itemMetadata) : artistArtworkUrl)
+                    ArtworkView(item: .artist(name: artistName, url: artistArtworkUrl.isEmpty ? extractArtistArtworkUrlFromMetadata(review.itemMetadata) : artistArtworkUrl))
                         .onAppear {
                             // First try metadata, then fall back to API if needed
                             let metadataUrl = extractArtistArtworkUrlFromMetadata(review.itemMetadata)
@@ -2028,30 +2028,9 @@ struct UserPlaylistGridCard: View {
     var body: some View {
         VStack(spacing: 8) {
             // Playlist artwork - smaller size - exact same as current user's PlaylistGridCard
-            ZStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.gray.opacity(0.1))
-                    .frame(width: 80, height: 80)
-                
-                if let artworkUrl = playlist.artworkUrl, let url = URL(string: artworkUrl) {
-                    AsyncImage(url: url) { phase in
-                        if let image = phase.image {
-                            image
-                                .resizable()
-                                .aspectRatio(contentMode: .fill)
-                        } else {
-                            Image(systemName: "music.note.list")
-                                .font(.system(size: 24))
-                                .foregroundColor(.gray)
-                        }
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
-                } else {
-                    Image(systemName: "music.note.list")
-                        .font(.system(size: 24))
-                        .foregroundColor(.gray)
-                }
-            }
+            ArtworkView(item: .playlist(name: playlist.name, url: playlist.artworkUrl))
+                .frame(width: 80, height: 80)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
 
             // Playlist details - exact same as current user's PlaylistGridCard
             VStack(spacing: 2) {
@@ -3098,7 +3077,7 @@ struct UserRecentlyPlayedRow: View {
     var body: some View {
         HStack(spacing: 16) {
             // Song artwork
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 56, height: 56)
                 .cornerRadius(12)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)

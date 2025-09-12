@@ -24,7 +24,7 @@ struct ReviewDetailView: View {
     @State private var showReportSheet = false
     @State private var showLikersSheet = false
     @State private var isEditing = false
-    @State private var artistArtworkUrl: String = ""
+    // Simplified: rely on centralized ArtworkView for artist images
     @State private var showDeleteConfirmation = false
     @State private var showSuccessAlert = false
     
@@ -822,7 +822,7 @@ struct ReviewDetailView: View {
     private var artworkView: some View {
         if favorite.itemType == "song", let song = favorite.toSong() {
             NavigationLink(destination: NewSongDetailView(song: song)) {
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .frame(maxWidth: .infinity)
                     .aspectRatio(1, contentMode: .fit)
                     .clipped()
@@ -837,11 +837,7 @@ struct ReviewDetailView: View {
             .buttonStyle(PlainButtonStyle())
         } else if favorite.itemType == "album", let album = favorite.toAlbum() {
             NavigationLink(destination: AlbumDetailView(album: album)) {
-                AlbumArtworkView(
-                    albumName: album.title,
-                    artistName: album.artist,
-                    artworkUrl: album.artworkUrl
-                )
+                ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
                 .frame(maxWidth: .infinity)
                 .aspectRatio(1, contentMode: .fit)
                 .clipped()
@@ -851,16 +847,7 @@ struct ReviewDetailView: View {
         } else if favorite.itemType == "artist" {
             let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
             NavigationLink(destination: ArtistDetailView(artistName: artistName)) {
-                let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
-                ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl)
-                    .onAppear {
-                        if artistArtworkUrl.isEmpty {
-                            Task {
-                                let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
-                                await MainActor.run { self.artistArtworkUrl = url }
-                            }
-                        }
-                    }
+                ArtworkView(item: .artist(name: artistName, url: nil))
                     .frame(maxWidth: .infinity)
                     .aspectRatio(1, contentMode: .fit)
                     .clipped()

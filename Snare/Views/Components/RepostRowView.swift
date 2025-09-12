@@ -670,7 +670,7 @@ struct RepostRowView: View {
                         Button(action: {
                             showReviewDetail = true
                         }) {
-                            MusicArtworkView(song: song)
+                            ArtworkView(item: .song(song))
                                 .frame(maxWidth: .infinity)
                                 .aspectRatio(1, contentMode: .fit)
                                 .clipped()
@@ -682,11 +682,7 @@ struct RepostRowView: View {
                         Button(action: {
                             showReviewDetail = true
                         }) {
-                            AlbumArtworkView(
-                                albumName: album.title,
-                                artistName: album.artist,
-                                artworkUrl: album.artworkUrl
-                            )
+                            ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
                             .frame(maxWidth: .infinity)
                             .aspectRatio(1, contentMode: .fit)
                             .clipped()
@@ -727,7 +723,7 @@ struct RepostRowView: View {
                         Button(action: {
                             showDiscoveryDetail = true
                         }) {
-                            MusicArtworkView(song: song)
+                            ArtworkView(item: .song(song))
                                 .frame(maxWidth: .infinity)
                                 .aspectRatio(1, contentMode: .fit)
                                 .clipped()

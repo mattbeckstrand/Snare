@@ -16,7 +16,7 @@ public struct SongCardView: View {
             Button(action: {
                 selectedSongForDetail = song
             }) {
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .frame(width: 150, height: 150)
                     .cornerRadius(12)
                     .shadow(color: .black.opacity(0.1), radius: 6, x: 0, y: 3)

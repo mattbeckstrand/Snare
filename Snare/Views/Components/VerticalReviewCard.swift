@@ -23,7 +23,7 @@ struct VerticalReviewCard: View {
     @State private var isReviewTruncated = false
     @State private var showMoreOptions = false
     @State private var showReportSheet = false
-    @State private var artistArtworkUrl: String = ""
+    // Simplified: rely on ArtworkView; no per-view artist URL state
 
     @StateObject private var supabaseService = SupabaseService.shared
     @StateObject private var reviewCommentService = ReviewCommentService.shared
@@ -129,29 +129,17 @@ struct VerticalReviewCard: View {
             }
             
             if review.itemType == "song", let song = review.toSong() {
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .onAppear { imageLoaded = true }
             } else if review.itemType == "album", let album = review.toAlbum() {
-                AlbumArtworkView(
-                    albumName: album.title,
-                    artistName: album.artist,
-                    artworkUrl: album.artworkUrl
-                )
+                ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
                 .onAppear { imageLoaded = true }
                 .aspectRatio(contentMode: .fill)
             } else if review.itemType == "artist" {
                 // Use simple artist name approach like working profile views
                 let artistName = review.artist ?? review.title ?? review.itemId
-                ArtistArtworkView(artistName: artistName, artworkUrl: artistArtworkUrl)
-                    .onAppear {
-                        imageLoaded = true
-                        if artistArtworkUrl.isEmpty {
-                            Task {
-                                let url = await ArtistArtworkService.shared.getArtworkUrl(for: artistName)
-                                await MainActor.run { self.artistArtworkUrl = url }
-                            }
-                        }
-                    }
+                ArtworkView(item: .artist(name: artistName, url: nil))
+                    .onAppear { imageLoaded = true }
             } else {
                 if isBackground {
                     Rectangle().fill(Color.gray)

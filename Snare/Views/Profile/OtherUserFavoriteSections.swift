@@ -181,18 +181,24 @@ struct OtherUserSongCard: View {
                         }
                         return nil
                     }()
-                    if let urlString = artUrl, let url = URL(string: urlString), !urlString.isEmpty {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                            } else {
-                                Image(systemName: "music.note")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(.gray)
-                            }
-                        }
+                    if let urlString = artUrl, !urlString.isEmpty {
+                        ArtworkView(item: .song(Song(
+                            id: UUID(),
+                            title: favorite.title ?? "",
+                            artist: favorite.artist ?? "",
+                            album: favorite.album ?? "",
+                            albumArtUrl: urlString,
+                            duration: 0,
+                            genre: nil,
+                            releaseDate: nil,
+                            createdAt: Date(),
+                            spotifyId: nil,
+                            appleMusicId: nil,
+                            previewUrl: nil,
+                            externalUrls: nil,
+                            playedAt: nil,
+                            isrc: nil
+                        )))
                         .clipShape(RoundedRectangle(cornerRadius: 12))
                     } else {
                         Image(systemName: "music.note")
@@ -262,19 +268,9 @@ struct OtherUserAlbumCard: View {
                         }
                         return nil
                     }()
-                    if let urlString = artUrl, let url = URL(string: urlString), !urlString.isEmpty {
-                        AsyncImage(url: url) { phase in
-                            if let image = phase.image {
-                                image
-                                    .resizable()
-                                    .aspectRatio(contentMode: .fill)
-                            } else {
-                                Image(systemName: "square.stack")
-                                    .font(.system(size: 24))
-                                    .foregroundColor(.gray)
-                            }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                    if let urlString = artUrl, !urlString.isEmpty {
+                        ArtworkView(item: .album(name: favorite.title ?? "", artist: favorite.artist ?? "", url: urlString))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
                     } else {
                         Image(systemName: "square.stack")
                             .font(.system(size: 24))
@@ -344,10 +340,7 @@ struct OtherUserArtistCard: View {
                         return nil
                     }()
                     
-                    ArtistArtworkView(
-                        artistName: favorite.title ?? favorite.artist ?? "Unknown Artist",
-                        artworkUrl: artUrl
-                    )
+                    ArtworkView(item: .artist(name: favorite.title ?? favorite.artist ?? "Unknown Artist", url: artUrl))
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     // Review indicator
                     if favorite.review != nil || favorite.rating != nil {

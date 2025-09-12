@@ -471,7 +471,7 @@ private struct SongInfoHeader: View {
         VStack(alignment: .center, spacing: 12) {
             // Artwork centered (match album page sizing)
             ZStack(alignment: .bottomTrailing) {
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .frame(width: 220, height: 220)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .shadow(radius: 6)
@@ -786,7 +786,7 @@ private struct InfoRow: View {
             }
             Spacer()
             ZStack(alignment: .bottomTrailing) {
-                MusicArtworkView(song: song)
+                ArtworkView(item: .song(song))
                     .frame(width: 150, height: 150)
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .shadow(radius: 6)

@@ -5,7 +5,7 @@ struct AlbumRowView: View {
     
     var body: some View {
         HStack(spacing: 12) {
-            AlbumArtworkView(albumName: album.title, artistName: album.artist, artworkUrl: album.artworkUrl)
+            ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
                 .frame(width: 50, height: 50)
                 .cornerRadius(6)
                 .shadow(color: .black.opacity(0.1), radius: 4, x: 0, y: 2)

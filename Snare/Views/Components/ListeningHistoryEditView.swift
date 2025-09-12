@@ -499,7 +499,7 @@ struct ListeningHistoryEditRow: View {
             }
             
             // Album artwork
-            MusicArtworkView(song: song)
+            ArtworkView(item: .song(song))
                 .frame(width: 50, height: 50)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
             

@@ -374,8 +374,7 @@ final class SpotifyService {
         let artist = artistNamesArr.first ?? ""
         let album = track.album.name
         
-        // Prioritize Spotify's native artwork (fast), fallback to MusicBrainz only if needed
-        let albumArtUrl = await getSpotifyArtworkUrl(from: track.album, artist: artist, album: album)
+        let albumArtUrl = track.album.images.first?.url ?? ""
         
         let duration = Double(track.durationMs) / 1000.0
         let genre = track.album.genres?.first ?? ""
@@ -437,8 +436,7 @@ final class SpotifyService {
         let artistNames = album.artists?.map { $0.name } ?? []
         let artistString = artistNames.joined(separator: ", ")
         
-        // Prioritize Spotify's native artwork (fast), fallback to MusicBrainz only if needed
-        let artworkUrl = await getSpotifyArtworkUrl(from: album, artist: artistString, album: album.name)
+        let artworkUrl = album.images.first?.url ?? ""
         
         return Album(
             id: UUID(),
@@ -454,45 +452,6 @@ final class SpotifyService {
             previewUrl: nil,
             externalUrls: ["spotify": "https://open.spotify.com/album/\(album.id)"]
         )
-    }
-    
-    /// Get artwork URL prioritizing Spotify native artwork with iTunes fallback
-    private func getSpotifyArtworkUrl(from album: SpotifyAlbumObject, artist: String, album albumName: String) async -> String {
-        // Try Spotify's native artwork first (fastest)
-        if !album.images.isEmpty {
-            // Get the best quality image available
-            let bestImage = album.images.max { $0.width ?? 0 < $1.width ?? 0 }
-            if let artworkUrl = bestImage?.url, !artworkUrl.isEmpty {
-                return artworkUrl
-            }
-        }
-        
-        // Fallback to iTunes search when Spotify doesn't have artwork
-        if !artist.isEmpty && !albumName.isEmpty {
-            let searchTerm = "\(artist) \(albumName)"
-            let itunesUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
-            if !itunesUrl.isEmpty {
-                return itunesUrl
-            }
-        }
-        
-        // Try with just artist name
-        if !artist.isEmpty {
-            let itunesUrl = await ItunesArtworkService.shared.lookup(term: artist, entity: "album")
-            if !itunesUrl.isEmpty {
-                return itunesUrl
-            }
-        }
-        
-        // Try with just album name
-        if !albumName.isEmpty {
-            let itunesUrl = await ItunesArtworkService.shared.lookup(term: albumName, entity: "album")
-            if !itunesUrl.isEmpty {
-                return itunesUrl
-            }
-        }
-        
-        return ""
     }
     
     private func date(from string: String) -> Date? {
@@ -516,40 +475,6 @@ final class SpotifyService {
         }
         
         return nil
-    }
-    
-    /// Get album art URL with multiple fallback sources
-    nonisolated private static func getAlbumArtUrl(primaryUrl: String?, artist: String, album: String, title: String) -> String {
-        // Return primary URL if available and valid
-        if let primaryUrl = primaryUrl, !primaryUrl.isEmpty {
-            return primaryUrl
-        }
-        
-        // Create a local SVG placeholder instead of relying on external services
-        let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
-        
-        // Generate a consistent color based on content
-        let colors = ["4f46e5", "7c3aed", "db2777", "dc2626", "ea580c", "059669", "0891b2", "1d4ed8"]
-        let content = "\(artist)\(album)\(title)"
-        let colorIndex = abs(content.hashValue) % colors.count
-        let bgColor = colors[colorIndex]
-        
-        // Create a simple SVG data URL (more reliable than external services)
-        let svgString = """
-        <svg width="300" height="300" xmlns="http://www.w3.org/2000/svg">
-            <rect width="300" height="300" fill="#\(bgColor)"/>
-            <text x="150" y="170" font-family="Arial, sans-serif" font-size="48" font-weight="bold" 
-                  text-anchor="middle" fill="white">\(displayText)</text>
-        </svg>
-        """
-        
-        if let svgData = svgString.data(using: .utf8) {
-            let base64 = svgData.base64EncodedString()
-            return "data:image/svg+xml;base64,\(base64)"
-        }
-        
-        // Ultimate fallback - empty string will show system placeholder
-        return ""
     }
     
     // MARK: - Response Types
