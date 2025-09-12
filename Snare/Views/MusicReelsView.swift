@@ -17,6 +17,8 @@ struct MusicReelsView: View {
     @State private var isTransitioning = false
     @State private var scrollId: UUID? = nil
     @State private var hasBoundInitialScroll: Bool = false
+    @State private var scrollSettleWorkItem: DispatchWorkItem? = nil
+    @State private var isSettingInitialScroll: Bool = false
     @State private var selectedSongForDetail: Song? = nil
     @State private var selectedArtistForDetail: String? = nil
     @State private var selectedAlbumForDetail: Album? = nil
@@ -270,6 +272,8 @@ struct MusicReelsView: View {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { isTransitioning = false }
                 }
             }
+            scrollSettleWorkItem = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
         }
     }
     

@@ -18,7 +18,8 @@ class MusicReelsViewModel: ObservableObject {
     @Published var previewProgress: Double = 0.0
     @Published var previewTimeRemaining: Int = 30
     @Published var currentIndex: Int = 0 // Persist reel position across view remounts
-    // Prepared assets for instant page swaps (audio only)
+    // Prepared assets for instant page swaps
+    @Published var preparedArtwork: [UUID: UIImage] = [:]
     private var preparedAudio: [UUID: AVURLAsset] = [:]
     
     // Flag to reduce unnecessary updates during transitions
@@ -670,6 +671,20 @@ class MusicReelsViewModel: ObservableObject {
             #if DEBUG
             print("[Reels][VM][Prepare] idx=\(idx) title=\(song.title)")
             #endif
+            // Artwork: warm up cache for visual readiness
+            if preparedArtwork[songId] == nil {
+                if let url = song.artworkURL ?? URL(string: song.albumArtUrl), url.absoluteString.hasPrefix("http") {
+                    let cache = KingfisherManager.shared.cache
+                    let result = await withCheckedContinuation { continuation in
+                        cache.retrieveImage(forKey: url.absoluteString) { res in
+                            continuation.resume(returning: res)
+                        }
+                    }
+                    if case .success(let cacheResult) = result, let image = cacheResult.image {
+                        await MainActor.run { self.preparedArtwork[songId] = image }
+                    }
+                }
+            }
             // Audio: prepare AVURLAsset playable
             if preparedAudio[songId] == nil {
                 if let urlString = await resolvePreviewURL(for: song), let url = URL(string: urlString) {
@@ -943,8 +958,7 @@ extension MusicReelsViewModel {
         let lower = max(0, index - window)
         let upper = min(recommendations.count - 1, index + window)
         let keepIds = Set(recommendations[lower...upper].map { $0.id })
-        preparedArtwork = preparedArtwork.filter { keepIds.contains($0.key) }
-        preparedAudio = preparedAudio.filter { keepIds.contains($0.key) }
-        preparedReady = preparedReady.filter { keepIds.contains($0) }
+        self.preparedArtwork = self.preparedArtwork.filter { keepIds.contains($0.key) }
+        self.preparedAudio = self.preparedAudio.filter { keepIds.contains($0.key) }
     }
 }
