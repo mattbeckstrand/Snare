@@ -38,6 +38,8 @@ class MusicReelsViewModel: ObservableObject {
     private let supabaseService = SupabaseService.shared
     private var previewTimer: Timer?
     private var previewStartTime: Date?
+    private var reelSessionId: UUID = UUID()
+    private var reelSessionPosition: Int = 0
     private var timeObserverToken: Any?
     private var timeObserverPlayer: AVPlayer?
     private var persistPositionWorkItem: DispatchWorkItem?
@@ -145,6 +147,21 @@ class MusicReelsViewModel: ObservableObject {
                 context: context
             )
             try await SupabaseService.shared.saveSongRating(ratingRecord)
+            // Log reel action event for rating
+            let eventType: String = (rating == .thumbsUp ? "thumbs_up" : (rating == .thumbsDown ? "thumbs_down" : "neutral"))
+            Task { [weak self] in
+                guard let self else { return }
+                await self.supabaseService.logReelImpressionEnd(
+                    songId: song.id,
+                    sessionId: self.reelSessionId,
+                    positionInSession: self.reelSessionPosition,
+                    startedAt: self.previewStartTime ?? Date(),
+                    endedAt: Date(),
+                    dwellSeconds: self.previewStartTime.map { Date().timeIntervalSince($0) },
+                    pctWatched: self.previewProgress,
+                    context: ["source": "reels", "ratingEvent": eventType]
+                )
+            }
             await updateRecommendations(based: rating, for: song)
         } catch {
             await MainActor.run { songRatings.removeValue(forKey: song.id.uuidString) }
@@ -233,6 +250,17 @@ class MusicReelsViewModel: ObservableObject {
         guard recommendations.indices.contains(index) else { return }
         currentIndex = index
         let song = recommendations[index]
+        // New session tracking for each impression
+        reelSessionPosition += 1
+        Task { [weak self] in
+            guard let self else { return }
+            await self.supabaseService.logReelImpressionStart(
+                songId: song.id,
+                sessionId: self.reelSessionId,
+                positionInSession: self.reelSessionPosition,
+                context: ["source": "reels"]
+            )
+        }
         // Persist current position for restoration next time (debounced)
         persistPositionWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -288,6 +316,16 @@ class MusicReelsViewModel: ObservableObject {
             addedSongIds.insert(song.id)
             let generator = UINotificationFeedbackGenerator()
             generator.notificationOccurred(.success)
+            // Log event
+            Task { [weak self] in
+                guard let self else { return }
+                await self.supabaseService.logReelAddedToLibrary(
+                    songId: song.id,
+                    sessionId: self.reelSessionId,
+                    positionInSession: self.reelSessionPosition,
+                    context: ["source": "reels"]
+                )
+            }
         } catch {
             print("Error adding song to library: \(error)")
             self.error = "Failed to add song to library"
@@ -731,6 +769,7 @@ class MusicReelsViewModel: ObservableObject {
         // Pause local preview player if active
         audioPlayer?.pause()
         isPlaying = false
+        if let song = currentPlayingSong { logImpressionEndIfNeeded(for: song) }
         // Stop the preview timer when pausing
         stopPreviewTimer()
         // Also pause any active platform playback
@@ -773,6 +812,7 @@ class MusicReelsViewModel: ObservableObject {
             timeObserverToken = nil
             timeObserverPlayer = nil
         }
+        if let song = currentPlayingSong { logImpressionEndIfNeeded(for: song) }
         audioPlayer?.pause()
         audioPlayer?.replaceCurrentItem(with: nil)
         isPlaying = false
@@ -853,6 +893,25 @@ class MusicReelsViewModel: ObservableObject {
         previewStartTime = nil
         previewProgress = 0.0
         previewTimeRemaining = 30
+    }
+    private func logImpressionEndIfNeeded(for song: Song) {
+        let end = Date()
+        let start = previewStartTime
+        let dwell = start.map { end.timeIntervalSince($0) } ?? nil
+        let pct = previewProgress
+        Task { [weak self] in
+            guard let self else { return }
+            await self.supabaseService.logReelImpressionEnd(
+                songId: song.id,
+                sessionId: self.reelSessionId,
+                positionInSession: self.reelSessionPosition,
+                startedAt: start ?? end,
+                endedAt: end,
+                dwellSeconds: dwell,
+                pctWatched: pct,
+                context: ["source": "reels"]
+            )
+        }
     }
     /// Ensure there are at least `minAhead` items available ahead of the given index.
     private func ensureAheadBuffer(minAhead: Int, fromIndex index: Int) async {
