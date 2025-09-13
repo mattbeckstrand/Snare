@@ -53,6 +53,13 @@ struct SnareApp: App {
                     }
                     ImageCacheTuner.shared.configure()
                     StartupPerformanceManager.shared.startOptimizedStartup()
+                    // One-time cache legacy cleanup and weekly index prune
+                    let didCleanupKey = "cache_did_cleanup_v1"
+                    if UserDefaults.standard.bool(forKey: didCleanupKey) == false {
+                        CacheService.shared.cleanupLegacyKeys()
+                        UserDefaults.standard.set(true, forKey: didCleanupKey)
+                    }
+                    CacheService.shared.pruneIndexIfNeeded()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     // Handle any pending deep link navigation
@@ -75,6 +82,10 @@ struct SnareApp: App {
                     Task {
                         await checkAndRefreshSessionIfNeeded()
                     }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+                    // Purge in-memory cache immediately on memory pressure
+                    CacheService.shared.clearMemory()
                 }
                 .task {
                     // Request notification permissions on app launch

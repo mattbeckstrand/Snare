@@ -802,10 +802,7 @@ final class ListeningHistoryService: ObservableObject {
     /// - Parameter limit: Maximum number of items to return
     /// - Returns: Array of recently played songs
     func getRecentHistory(limit: Int = 50) async throws -> [Song] {
-        guard let client = client else {
-            throw NSError(domain: "ListeningHistoryService", code: 1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
-        return try await musicService.getRecentSongs(limit: limit)
+        return try await UnifiedSongService.shared.getRecentlyPlayed(limit: limit)
     }
     
     /// Get listening history for a specific date range

@@ -196,8 +196,7 @@ struct PlaylistsView: View {
             
             // If no cached tracks or not Apple Music, try API
             do {
-                let musicServiceManager = MusicServiceManager.shared
-                let songs = try await musicServiceManager.getPlaylistTracks(playlist)
+                let songs = try await UnifiedSongService.shared.getPlaylistTracks(playlist: playlist)
                 
                 await MainActor.run {
                     self.playlistSongs = songs
@@ -789,8 +788,7 @@ struct PlaylistSelectorSheet: View {
         
         Task {
             do {
-                let musicServiceManager = MusicServiceManager.shared
-                let songs = try await musicServiceManager.getPlaylistTracks(playlist)
+                let songs = try await UnifiedSongService.shared.getPlaylistTracks(playlist: playlist)
                 
                 await MainActor.run {
                     self.playlistSongs = songs

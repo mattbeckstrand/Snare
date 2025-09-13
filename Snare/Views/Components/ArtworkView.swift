@@ -67,7 +67,7 @@ class ArtworkViewLoader: ObservableObject {
             return
         }
         
-        guard let url = await ArtworkService.shared.resolveArtworkURL(for: item) else {
+        guard let url = await ArtworkService.shared.resolveArtworkURL(for: item, size: CGSize(width: 300, height: 300)) else {
             self.image = ArtworkService.shared.generatePlaceholder(for: item.placeholderText)
             self.isLoading = false
             return
@@ -105,7 +105,8 @@ enum ArtworkItem: Hashable {
         case .album(let name, let artist, _):
             return "artwork:album:\(artist)-\(name)"
         case .artist(let name, _):
-            return "artwork:artist:\(name)"
+            // Bump cache version to invalidate older, incorrect artist images
+            return "artwork:artist:v2:\(name)"
         case .playlist(let name, _):
             return "artwork:playlist:\(name)"
         }
@@ -137,14 +138,14 @@ enum ArtworkItem: Hashable {
 }
 
 extension ArtworkService {
-    func resolveArtworkURL(for item: ArtworkItem) async -> URL? {
+    func resolveArtworkURL(for item: ArtworkItem, size: CGSize? = nil) async -> URL? {
         switch item {
         case .song(let song):
-            return await resolveSongArtworkURL(song)
+            return await resolveSongArtworkURL(song, size: size)
         case .album(let name, let artist, let url):
-            return await resolveAlbumArtworkURL(albumName: name, artistName: artist, existingUrl: url)
+            return await resolveAlbumArtworkURL(albumName: name, artistName: artist, existingUrl: url, size: size)
         case .artist(let name, let url):
-            return await resolveArtistArtworkURL(artistName: name, existingUrl: url)
+            return await resolveArtistArtworkURL(artistName: name, existingUrl: url, size: size)
         case .playlist(_, let url):
             // Playlists usually have a direct URL, no complex lookup needed
             if let urlString = url, let directUrl = URL(string: urlString) {

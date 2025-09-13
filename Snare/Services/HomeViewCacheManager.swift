@@ -431,7 +431,7 @@ class HomeViewCacheManager: ObservableObject {
         let start = Date()
         
         do {
-            let songs = try await MusicServiceManager.shared.getRecentlyPlayed(limit: 30)
+            let songs = try await UnifiedSongService.shared.getRecentlyPlayed(limit: 30)
             
             await MainActor.run {
                 self.cachedRecentlyPlayed = songs

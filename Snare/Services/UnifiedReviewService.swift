@@ -605,75 +605,7 @@ class UnifiedReviewService: ObservableObject {
             .execute()
     }
     
-    // MARK: - Artwork Finding Helper
-    private enum SearchType {
-        case song, album
-    }
-    
-    private func searchArtwork(searchTerm: String, searchType: SearchType) async -> String? {
-        let entity = searchType == .song ? "song" : "album"
-        let artworkUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: entity)
-        return artworkUrl.isEmpty ? nil : artworkUrl
-    }
-    
-    private func findArtworkForSong(_ song: Song) async -> String {
-        // If song already has artwork, return it
-        if !song.albumArtUrl.isEmpty {
-            return song.albumArtUrl
-        }
-        
-        // Try to find artwork using different strategies
-        let searchTerm = song.album.isEmpty ? song.title : song.album
-        
-        // Strategy 1: Search by album name
-        if let artworkUrl = await searchArtwork(searchTerm: searchTerm, searchType: .album) {
-            return artworkUrl
-        }
-        
-        // Strategy 2: Search by song title
-        if let artworkUrl = await searchArtwork(searchTerm: song.title, searchType: .song) {
-            return artworkUrl
-        }
-        
-        // Strategy 3: Search by song title with artist
-        if let artworkUrl = await searchArtwork(searchTerm: "\(song.title) \(song.artist)", searchType: .song) {
-            return artworkUrl
-        }
-        
-        // Strategy 4: Search by album with artist
-        if let artworkUrl = await searchArtwork(searchTerm: "\(song.album) \(song.artist)", searchType: .album) {
-            return artworkUrl
-        }
-        
-        return ""
-    }
-    
-    private func findArtworkForAlbum(_ album: Album) async -> String {
-        // If album already has artwork, return it
-        if !album.artworkUrl.isEmpty {
-            return album.artworkUrl
-        }
-        
-        // Try to find artwork using different strategies
-        let searchTerm = album.title
-        
-        // Strategy 1: Search by album name
-        if let artworkUrl = await searchArtwork(searchTerm: searchTerm, searchType: .album) {
-            return artworkUrl
-        }
-        
-        // Strategy 2: Search by album with artist
-        if let artworkUrl = await searchArtwork(searchTerm: "\(album.title) \(album.artist)", searchType: .album) {
-            return artworkUrl
-        }
-        
-        // Strategy 3: Search by artist
-        if let artworkUrl = await searchArtwork(searchTerm: album.artist, searchType: .album) {
-            return artworkUrl
-        }
-        
-        return ""
-    }
+    // MARK: - Artwork centralized in ArtworkService
     
     private func getSongReview(_ song: Song) async throws -> String? {
         guard let client = client else {
@@ -734,10 +666,15 @@ class UnifiedReviewService: ObservableObject {
         let userId = try await client.auth.session.user.id
         let albumId = album.id.uuidString
         
-        // Try to find artwork if the album doesn't have it
+        // Try to find artwork centrally if the album doesn't have it
         var artworkUrl = album.artworkUrl
         if artworkUrl.isEmpty {
-            artworkUrl = await findArtworkForAlbum(album)
+            let resolved = await ArtworkService.shared.resolveAlbumArtworkURL(
+                albumName: album.title,
+                artistName: album.artist,
+                existingUrl: album.artworkUrl
+            )
+            artworkUrl = resolved?.absoluteString ?? album.artworkUrl
         }
         
         var metadata: [String: Any] = [

@@ -385,7 +385,7 @@ struct MentionTextField: View {
             try? await Task.sleep(nanoseconds: 200_000_000)
             guard query == currentSongQuery else { return }
             do {
-                async let songsTask = musicSearch.search(query: query)
+                async let songsTask = UnifiedSongService.shared.searchSongs(query: query)
                 async let albumsTask = musicSearch.searchAlbums(query: query)
                 let results = try await songsTask
                 let albumResults = try await albumsTask

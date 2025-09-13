@@ -283,7 +283,7 @@ extension ScenarioSubmissionSheet {
         isSearching = true
         Task {
             do {
-                let songs = try await musicServiceManager.search(query: query)
+                let songs = try await UnifiedSongService.shared.searchSongs(query: query)
                 await MainActor.run {
                     self.searchResults = songs
                     self.isSearching = false
@@ -575,7 +575,7 @@ struct SongSearchSheet: View {
         
         Task {
             do {
-                async let songsTask = musicServiceManager.search(query: query)
+                async let songsTask = UnifiedSongService.shared.searchSongs(query: query)
                 async let albumsTask: [Album] = onAlbumSelected == nil ? [] : (try await musicServiceManager.searchAlbums(query: query))
                 let songs = try await songsTask
                 let albums = try await albumsTask

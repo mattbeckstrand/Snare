@@ -201,7 +201,7 @@ struct ReviewCreationModal: View {
 
                 switch selectedTab {
                 case .songs:
-                    let songs = try await MusicServiceManager.shared.search(query: searchText)
+                    let songs = try await UnifiedSongService.shared.searchSongs(query: searchText)
                     results = songs.map { SearchResult.song($0) }
                 case .albums:
                     let albums = try await unifiedAlbumSearch(query: searchText, limit: 20)
@@ -243,7 +243,7 @@ struct ReviewCreationModal: View {
 
     // Unified search for both songs and artists
     private func searchSongsAndArtists(query: String) async throws -> ([Song], [Artist]) {
-        async let songs = MusicServiceManager.shared.search(query: query)
+        async let songs = UnifiedSongService.shared.searchSongs(query: query)
         async let artists = MusicServiceManager.shared.searchArtists(query: query)
         let (songResults, artistResults) = try await (songs, artists)
         return (songResults, artistResults)

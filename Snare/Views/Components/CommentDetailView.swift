@@ -327,7 +327,7 @@ struct CommentDetailView: View {
             do {
                 let parts = display.split(separator: "—", maxSplits: 1, omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }
                 let query: String = parts.count == 2 ? "\(parts[0]) \(parts[1])" : display
-                let songs = try await MusicServiceManager.shared.search(query: query)
+                let songs = try await UnifiedSongService.shared.searchSongs(query: query)
                 if let first = songs.first { await MainActor.run { self.linkedSong = first } }
             } catch {
             }

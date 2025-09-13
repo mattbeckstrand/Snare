@@ -138,6 +138,11 @@ actor RelationshipService {
                 targetUserIsPrivate: targetUserIsPrivate,
                 status: status
             )
+            // Invalidate following users related caches
+            await MainActor.run {
+                let uid = currentUserId.uuidString
+                CacheService.shared.remove(for: "homeview_following_users_cache_\(uid)")
+            }
         }
     }
     
@@ -215,6 +220,8 @@ actor RelationshipService {
                 SharedDataManager.shared.invalidateFollowingCache()
                 SharedDataManager.shared.invalidatePopularCache()
                 HomeViewCacheManager.shared.invalidateAllCaches()
+                let uid = currentUserId.uuidString
+                CacheService.shared.remove(for: "homeview_following_users_cache_\(uid)")
             }
         }
     }
@@ -247,6 +254,8 @@ actor RelationshipService {
                 SharedDataManager.shared.invalidateFollowingCache()
                 SharedDataManager.shared.invalidatePopularCache()
                 HomeViewCacheManager.shared.invalidateAllCaches()
+                let uid = currentUserId.uuidString
+                CacheService.shared.remove(for: "homeview_following_users_cache_\(uid)")
             }
         }
     }

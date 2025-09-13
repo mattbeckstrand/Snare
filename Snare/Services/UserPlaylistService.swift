@@ -41,8 +41,8 @@ class UserPlaylistService: ObservableObject {
     func cacheTracks(for playlist: Playlist) async throws {
         guard let client = client else { return }
 
-        // Fetch tracks using the MusicServiceManager (uses owner tokens)
-        let tracks = try await MusicServiceManager.shared.getPlaylistTracks(playlist)
+        // Fetch tracks using the unified song service
+        let tracks = try await UnifiedSongService.shared.getPlaylistTracks(playlist: playlist)
 
         // Map to DB rows (positions are 0-based)
         let rows: [PlaylistTrackRow] = tracks.enumerated().map { (idx, song) in

@@ -49,7 +49,7 @@ class SearchViewModel: ObservableObject {
         
         Task {
             do {
-                async let songs = musicServiceManager.search(query: query)
+                async let songs = UnifiedSongService.shared.searchSongs(query: query)
                 async let artists = musicServiceManager.searchArtists(query: query)
                 async let albums = musicServiceManager.searchAlbums(query: query)
                 
