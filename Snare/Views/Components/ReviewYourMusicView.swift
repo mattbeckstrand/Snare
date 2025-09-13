@@ -141,7 +141,7 @@ struct ReviewYourMusicView: View {
             showSearchResults = true
             
             do {
-                async let songs = musicServiceManager.search(query: searchText)
+                async let songs = UnifiedSongService.shared.searchSongs(query: searchText)
                 async let artists = musicServiceManager.searchArtists(query: searchText)
                 async let albums = musicServiceManager.searchAlbums(query: searchText)
 

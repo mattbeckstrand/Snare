@@ -61,7 +61,7 @@ class MusicRecommendationService: ObservableObject {
         // If we have fewer than half the requested amount, augment using user's recently played (personalized)
         if unique.count < limit / 2 {
             do {
-                var recent = try await musicServiceManager.getRecentlyPlayed(limit: limit * 2)
+                var recent = try await UnifiedSongService.shared.getRecentlyPlayed(limit: limit * 2)
                 // Dedup and remove seen
                 var added: Set<UUID> = Set(unique.map { $0.id })
                 recent = recent.filter { s in

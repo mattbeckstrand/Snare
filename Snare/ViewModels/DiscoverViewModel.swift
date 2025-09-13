@@ -738,31 +738,18 @@ class DiscoverViewModel: ObservableObject {
     }
     
     private func cacheDiscoverData<T: Codable>(key: String, data: T) {
-        do {
-            let encoded = try JSONEncoder().encode(data)
-            UserDefaults.standard.set(encoded, forKey: "discover_\(key)")
-            UserDefaults.standard.set(Date(), forKey: "discover_\(key)_time")
-        } catch {
+        // Per-user namespaced key; if no user yet, skip caching to prevent cross-account leakage
+        if let uid = AuthService.shared.session?.user.id.uuidString ?? currentUserID?.uuidString {
+            let cacheKey = "discover:\(key):\(uid)"
+            CacheService.shared.save(object: data, for: cacheKey)
         }
     }
     
     private func loadCachedData<T: Codable>(key: String, type: T.Type) -> T? {
-        guard let data = UserDefaults.standard.data(forKey: "discover_\(key)"),
-              let cacheTime = UserDefaults.standard.object(forKey: "discover_\(key)_time") as? Date,
-              let duration = cacheDurations[key] else {
-            return nil
-        }
-        
-        // Check if cache is still valid
-        if Date().timeIntervalSince(cacheTime) > duration {
-            return nil
-        }
-        
-        do {
-            return try JSONDecoder().decode(type, from: data)
-        } catch {
-            return nil
-        }
+        guard let duration = cacheDurations[key] else { return nil }
+        guard let uid = AuthService.shared.session?.user.id.uuidString ?? currentUserID?.uuidString else { return nil }
+        let cacheKey = "discover:\(key):\(uid)"
+        return CacheService.shared.load(type: type, for: cacheKey, ttl: duration)
     }
     
     // MARK: - Search functionality (kept as is)
@@ -792,7 +779,7 @@ class DiscoverViewModel: ObservableObject {
     private func searchMusic(query: String) async {
         do {
             // Search for songs, albums, and artists in parallel using the centralized service
-            async let songs = MusicServiceManager.shared.search(query: query)
+            async let songs = UnifiedSongService.shared.searchSongs(query: query)
             async let albums = MusicServiceManager.shared.searchAlbums(query: query)
             async let artists = MusicServiceManager.shared.searchArtists(query: query)
             

@@ -67,8 +67,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private var isLoadingMoreForYouActivity = false
     // FOR YOU caching
     private var forYouTopTimestamp: Date?
-    private let forYouCacheKey = "cached_for_you_activity"
-    private let forYouCacheTimeKey = "cached_for_you_activity_time"
     private let forYouCacheDuration: TimeInterval = 60 // 1 minute (reduced to keep feed fresh)
     private var lastForYouFullFetch: Date? = nil
     private var forYouAutoRefreshTask: Task<Void, Never>? = nil
@@ -780,35 +778,22 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
     
     private func loadCachedRecentlyPlayed() -> [Song]? {
-        // Try to load from UserDefaults cache
-        guard let data = UserDefaults.standard.data(forKey: "cached_recently_played"),
-              let cached = try? JSONDecoder().decode([Song].self, from: data) else {
-            return nil
-        }
-        
-        // Check if cache is still valid
-        if let cacheTime = UserDefaults.standard.object(forKey: "cached_recently_played_time") as? Date,
-           Date().timeIntervalSince(cacheTime) < recentlyPlayedCacheDuration {
-            return cached
-        }
-        
-        return nil
+        guard let uid = authService.session?.user.id.uuidString else { return nil }
+        let key = "homeview_recently_played_cache_\(uid)"
+        return CacheService.shared.load(type: [Song].self, for: key, ttl: recentlyPlayedCacheDuration)
     }
     
     private func cacheRecentlyPlayed(_ songs: [Song]) {
-        do {
-            let data = try JSONEncoder().encode(songs)
-            UserDefaults.standard.set(data, forKey: "cached_recently_played")
-            UserDefaults.standard.set(Date(), forKey: "cached_recently_played_time")
-        } catch {
-        }
+        guard let uid = authService.session?.user.id.uuidString else { return }
+        let key = "homeview_recently_played_cache_\(uid)"
+        CacheService.shared.save(object: songs, for: key)
     }
     
     /// Optimized recently played fetching with caching
     private func fetchRecentlyPlayedOptimized() async {
         do {
             let startTime = Date()
-            let songs = try await musicServiceManager.getRecentlyPlayed(limit: 30)
+            let songs = try await UnifiedSongService.shared.getRecentlyPlayed(limit: 30)
             
             await MainActor.run {
                 self.recentlyPlayed = songs
@@ -1027,8 +1012,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             if force {
                 lastRecentlyPlayedFetch = nil
                 lastFollowingActivityFetch = nil
-                UserDefaults.standard.removeObject(forKey: "cached_recently_played")
-                UserDefaults.standard.removeObject(forKey: "cached_recently_played_time")
             } else {
                 // Check if refresh is needed
                 if canUseCachedData() {
@@ -1201,24 +1184,15 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
 
     // MARK: - For You delta refresh & caching
     private func cacheForYouActivity(_ items: [FeedItem]) {
-        do {
-            let data = try JSONEncoder().encode(items)
-            UserDefaults.standard.set(data, forKey: forYouCacheKey)
-            UserDefaults.standard.set(Date(), forKey: forYouCacheTimeKey)
-        } catch {
-        }
+        guard let uid = authService.session?.user.id.uuidString else { return }
+        let key = "for_you_activity:\(uid)"
+        CacheService.shared.save(object: items, for: key)
     }
 
     private func loadCachedForYouActivity() -> [FeedItem]? {
-        guard let data = UserDefaults.standard.data(forKey: forYouCacheKey),
-              let cached = try? JSONDecoder().decode([FeedItem].self, from: data) else {
-            return nil
-        }
-        if let cacheTime = UserDefaults.standard.object(forKey: forYouCacheTimeKey) as? Date,
-           Date().timeIntervalSince(cacheTime) < forYouCacheDuration {
-            return cached
-        }
-        return nil
+        guard let uid = authService.session?.user.id.uuidString else { return nil }
+        let key = "for_you_activity:\(uid)"
+        return CacheService.shared.load(type: [FeedItem].self, for: key, ttl: forYouCacheDuration)
     }
 
     /// Fetch only new items since the current top timestamp and merge at the top.
@@ -1530,8 +1504,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     // MARK: - For You cache control
     func invalidateForYouCache() {
         forYouTopTimestamp = nil
-        UserDefaults.standard.removeObject(forKey: forYouCacheKey)
-        UserDefaults.standard.removeObject(forKey: forYouCacheTimeKey)
+        if let uid = authService.session?.user.id.uuidString {
+            CacheService.shared.remove(for: "for_you_activity:\(uid)")
+        }
     }
 
     /// Remove items from the For You feed that no longer exist on the server (e.g., author deleted)

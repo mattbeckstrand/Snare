@@ -11,6 +11,13 @@ class MusicServiceManager: ObservableObject {
         case appleMusic = "Apple Music"
     }
     
+    /// Normalized playback errors for consistent handling and messaging
+    enum PlaybackError: Error {
+        case notConnected
+        case noMatchFound
+        case platformFailure(String)
+    }
+    
     @Published var isLoading: Bool = false
     @Published var error: String?
 
@@ -48,54 +55,7 @@ class MusicServiceManager: ObservableObject {
     }
     
     // MARK: - Unified Search
-    
-    func search(query: String, platforms: [MusicPlatform] = MusicPlatform.allCases) async throws -> [Song] {
-        guard !query.isEmpty else { return [] }
-        
-        loadingStateManager.startLoading("search", message: "Searching...")
-        defer { loadingStateManager.stopLoading("search") }
-        
-        // If user has no connected platforms, perform a public search using Spotify
-        if !hasAnyConnection {
-            do {
-                let songs = try await self.spotifyService.searchSongs(query: query, limit: 50)
-                return deduplicateSongs(songs)
-            } catch {
-                // If the public search fails, return an empty array or handle the error
-                return []
-            }
-        }
-        
-        // Run searches in parallel for connected platforms
-        let results = await withTaskGroup(of: [Song].self) { group in
-            var allSongs: [Song] = []
-            
-            for platform in platforms where self.isPlatformConnected(platform) {
-                group.addTask {
-                    do {
-                        switch platform {
-                        case .spotify:
-                            return try await self.spotifyService.searchSongs(query: query, limit: 25)
-                        case .appleMusic:
-                            return try await self.appleMusicService.searchSongs(query: query, limit: 25)
-                        }
-                    } catch {
-                        return []
-                    }
-                }
-            }
-            
-            for await songs in group {
-                allSongs.append(contentsOf: songs)
-            }
-            
-            return allSongs
-        }
-        
-        // Simple deduplication by title and artist
-        return deduplicateSongs(results)
-    }
-    
+
     func searchAlbums(query: String, platforms: [MusicPlatform] = MusicPlatform.allCases) async throws -> [Album] {
         guard !query.isEmpty else { return [] }
 
@@ -160,63 +120,7 @@ class MusicServiceManager: ObservableObject {
         return results
     }
     
-    // MARK: - Unified Recently Played
-    
-    func getRecentlyPlayed(limit: Int = 50) async throws -> [Song] {
-        loadingStateManager.startLoading("recent", message: "Loading recent music...")
-        defer { loadingStateManager.stopLoading("recent") }
-        
-        // Try database first (fastest)
-        do {
-            let dbSongs = try await musicService.getRecentSongs(limit: limit)
-            if !dbSongs.isEmpty {
-                return dbSongs
-            }
-        } catch {
-        }
-        
-        // Fallback to platform APIs
-        let results = await withTaskGroup(of: [Song].self) { group in
-            var allSongs: [Song] = []
-            
-            if isPlatformConnected(.spotify) {
-                group.addTask {
-                    do {
-                        return try await self.spotifyService.getRecentlyPlayed(limit: limit/2)
-                    } catch {
-                        return []
-                    }
-                }
-            }
-            
-            if isPlatformConnected(.appleMusic) {
-                group.addTask {
-                    do {
-                        return try await self.appleMusicService.getRecentlyPlayed(limit: limit/2)
-                    } catch {
-                        return []
-                    }
-                }
-            }
-            
-            for await songs in group {
-                allSongs.append(contentsOf: songs)
-            }
-            
-            return allSongs
-        }
-        
-        // Sort by play date and return requested limit
-        let sortedSongs = results
-            .sorted { (song1, song2) in
-                let date1 = song1.playedAt ?? Date.distantPast
-                let date2 = song2.playedAt ?? Date.distantPast
-                return date1 > date2
-            }
-            .prefix(limit)
-        
-        return Array(sortedSongs)
-    }
+    // MARK: - Unified Recently Played (removed; use UnifiedSongService)
     
     // MARK: - Unified Sync
     
@@ -324,52 +228,13 @@ class MusicServiceManager: ObservableObject {
     
     // MARK: - Private Helpers
     
-    private func deduplicateSongs(_ songs: [Song]) -> [Song] {
-        var seen = Set<String>()
-        var result: [Song] = []
-        
-        for song in songs {
-            // Create a simple key from title and artist (normalized)
-            let key = "\(song.title.lowercased())|\(song.artist.lowercased())"
-            
-            if !seen.contains(key) {
-                seen.insert(key)
-                result.append(song)
-            }
-        }
-        
-        return result
-    }
+    // Dedup removed; use UnifiedSongService’s implementation
     
     // MARK: - Convenience Methods
     
-    // Get songs for a specific platform
-    func getRecentlyPlayed(from platform: MusicPlatform, limit: Int = 50) async throws -> [Song] {
-        guard self.isPlatformConnected(platform) else {
-            throw NSError(domain: "MusicServiceManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(platform.rawValue) is not connected"])
-        }
-        
-        switch platform {
-        case .spotify:
-            return try await spotifyService.getRecentlyPlayed(limit: limit)
-        case .appleMusic:
-            return try await appleMusicService.getRecentlyPlayed(limit: limit)
-        }
-    }
+    // Recently played helpers removed; use UnifiedSongService
     
-    // Search on a specific platform
-    func search(query: String, on platform: MusicPlatform, limit: Int = 25) async throws -> [Song] {
-        guard self.isPlatformConnected(platform) else {
-            throw NSError(domain: "MusicServiceManager", code: 1, userInfo: [NSLocalizedDescriptionKey: "\(platform.rawValue) is not connected"])
-        }
-        
-        switch platform {
-        case .spotify:
-            return try await spotifyService.searchSongs(query: query, limit: limit)
-        case .appleMusic:
-            return try await appleMusicService.searchSongs(query: query, limit: limit)
-        }
-    }
+    // Search helpers removed; use UnifiedSongService for cross-platform search
     
     // Store a song (unified interface)
     func storeSong(_ song: Song) async throws {
@@ -377,97 +242,28 @@ class MusicServiceManager: ObservableObject {
     }
     
     /// Play a song on any connected platform. Enhanced with ISRC lookup via Spotify for better cross-platform matching.
-    func playSong(_ song: Song) async throws {
+    /// - Parameters:
+    ///   - song: The requested song to play
+    ///   - debugTag: Optional tag to identify the caller (e.g., "reels", "profile") for debugging
+    func playSong(_ song: Song, debugTag: String? = nil) async throws {
+        let requestId = UUID().uuidString
+        print("[Playback][start] id=\(requestId) tag=\(debugTag ?? "-") title=\(song.title) artist=\(song.artist) platforms=\(platformStatus())")
         // If the requested song is already playing, toggle pause
         if let current = currentSong, current.id == song.id, isPlaying {
             try await pausePlayback()
+            print("[Playback][toggle-pause] id=\(requestId) tag=\(debugTag ?? "-") title=\(song.title)")
             return
         }
-        
-        // 1. Try native playback first
-        if let _ = song.spotifyId, isPlatformConnected(.spotify) {
-            do {
-                try await spotifyService.playSong(song)
-                await seenSongsService.markSongAsSeen(songId: song.id, context: "reels")
-                currentSong = song
-                isPlaying = true
-                return
-            } catch {
-    
-            }
+        if let played = try await attemptPlaybackWithFallbacks(originalSong: song, requestId: requestId, debugTag: debugTag) {
+            print("[Playback][success] id=\(requestId) tag=\(debugTag ?? "-") title=\(played.title) artist=\(played.artist)")
+            return
         }
-        if let _ = song.appleMusicId, isPlatformConnected(.appleMusic) {
-            do {
-                try await appleMusicService.playSong(song)
-                await seenSongsService.markSongAsSeen(songId: song.id, context: "reels")
-                currentSong = song
-                isPlaying = true
-                return
-            } catch {
-    
-            }
-        }
-
-        // 2. Enhanced fallback: try to get ISRC first, then use title+artist
-        let isrcQuery = await findISRCViaSpotify(for: song)
-        let titleArtistQuery = "\(song.title) \(song.artist)"
-        
-        // 3. Try Apple Music with both search strategies
-        if isPlatformConnected(.appleMusic) {
-            // Try ISRC first if we found one
-            if let isrc = isrcQuery {
-                do {
-                    let matches = try await appleMusicService.searchSongs(query: isrc, limit: 1)
-                    if let match = matches.first {
-                        try await appleMusicService.playSong(match)
-                        await seenSongsService.markSongAsSeen(songId: match.id, context: "reels")
-                        currentSong = match
-                        isPlaying = true
-            
-                        return
-                    }
-                } catch {
-        
-                }
-            }
-            
-            // Fallback to title+artist search
-            do {
-                let matches = try await appleMusicService.searchSongs(query: titleArtistQuery, limit: 1)
-                if let match = matches.first {
-                    try await appleMusicService.playSong(match)
-                    await seenSongsService.markSongAsSeen(songId: match.id, context: "reels")
-                    currentSong = match
-                    isPlaying = true
-        
-                    return
-                }
-            } catch {
-    
-            }
-        }
-
-        // 4. Try Spotify (avoid searching again if we already did)
-        if isPlatformConnected(.spotify) && song.spotifyId == nil {
-            do {
-                let matches = try await spotifyService.searchSongs(query: titleArtistQuery, limit: 1)
-                if let match = matches.first {
-                    try await spotifyService.playSong(match)
-                    await seenSongsService.markSongAsSeen(songId: match.id, context: "reels")
-                    currentSong = match
-                    isPlaying = true
-        
-                    return
-                }
-            } catch {
-    
-            }
-        }
-
+        print("[Playback][fail] id=\(requestId) tag=\(debugTag ?? "-") title=\(song.title) artist=\(song.artist)")
         throw NSError(domain: "MusicServiceManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "Unable to play this track on connected platforms."])
     }
 
     func pausePlayback() async throws {
+        let requestId = UUID().uuidString
         if let current = currentSong {
             if let _ = current.spotifyId, isPlatformConnected(.spotify) {
                 try? await spotifyService.pause()
@@ -477,9 +273,15 @@ class MusicServiceManager: ObservableObject {
             }
         }
         isPlaying = false
+        if let current = currentSong {
+            print("[Playback][paused] id=\(requestId) title=\(current.title) artist=\(current.artist)")
+        } else {
+            print("[Playback][paused] id=\(requestId) title=- artist=-")
+        }
     }
 
     func resumePlayback() async throws {
+        let requestId = UUID().uuidString
         if let current = currentSong {
             if let _ = current.spotifyId, isPlatformConnected(.spotify) {
                 try? await spotifyService.resume()
@@ -489,6 +291,100 @@ class MusicServiceManager: ObservableObject {
             }
         }
         isPlaying = true
+        if let current = currentSong {
+            print("[Playback][resumed] id=\(requestId) title=\(current.title) artist=\(current.artist)")
+        } else {
+            print("[Playback][resumed] id=\(requestId) title=- artist=-")
+        }
+    }
+
+    // MARK: - Private playback coordinator
+    private func attemptPlaybackWithFallbacks(originalSong song: Song, requestId: String, debugTag: String?) async throws -> Song? {
+        // 1. Try native playback first
+        if let _ = song.spotifyId, isPlatformConnected(.spotify) {
+            do {
+                print("[Playback][try-native] id=\(requestId) tag=\(debugTag ?? "-") platform=Spotify title=\(song.title)")
+                try await spotifyService.playSong(song)
+                await seenSongsService.markSongAsSeen(songId: song.id, context: "reels")
+                currentSong = song
+                isPlaying = true
+                return song
+            } catch {
+                print("[Playback][native-failed] id=\(requestId) platform=Spotify error=\(error.localizedDescription)")
+            }
+        }
+        if let _ = song.appleMusicId, isPlatformConnected(.appleMusic) {
+            do {
+                print("[Playback][try-native] id=\(requestId) tag=\(debugTag ?? "-") platform=AppleMusic title=\(song.title)")
+                try await appleMusicService.playSong(song)
+                await seenSongsService.markSongAsSeen(songId: song.id, context: "reels")
+                currentSong = song
+                isPlaying = true
+                return song
+            } catch {
+                print("[Playback][native-failed] id=\(requestId) platform=AppleMusic error=\(error.localizedDescription)")
+            }
+        }
+
+        // 2. Enhanced fallback: try to get ISRC first, then use title+artist
+        let isrcQuery = await findISRCViaSpotify(for: song)
+        if let isrc = isrcQuery {
+            print("[Playback][isrc] id=\(requestId) tag=\(debugTag ?? "-") found=\(isrc)")
+        } else {
+            print("[Playback][isrc] id=\(requestId) tag=\(debugTag ?? "-") missing")
+        }
+        let titleArtistQuery = "\(song.title) \(song.artist)"
+        
+        // 3. Try Apple Music with both search strategies
+        if isPlatformConnected(.appleMusic) {
+            if let isrc = isrcQuery {
+                do {
+                    print("[Playback][try-am-isrc] id=\(requestId) q=\(isrc)")
+                    let matches = try await appleMusicService.searchSongs(query: isrc, limit: 1)
+                    if let match = matches.first {
+                        try await appleMusicService.playSong(match)
+                        await seenSongsService.markSongAsSeen(songId: match.id, context: "reels")
+                        currentSong = match
+                        isPlaying = true
+                        return match
+                    }
+                } catch {
+                    print("[Playback][am-isrc-failed] id=\(requestId) error=\(error.localizedDescription)")
+                }
+            }
+            do {
+                print("[Playback][try-am-title] id=\(requestId) q=\(titleArtistQuery)")
+                let matches = try await appleMusicService.searchSongs(query: titleArtistQuery, limit: 1)
+                if let match = matches.first {
+                    try await appleMusicService.playSong(match)
+                    await seenSongsService.markSongAsSeen(songId: match.id, context: "reels")
+                    currentSong = match
+                    isPlaying = true
+                    return match
+                }
+            } catch {
+                print("[Playback][am-title-failed] id=\(requestId) error=\(error.localizedDescription)")
+            }
+        }
+
+        // 4. Try Spotify (avoid searching again if we already did)
+        if isPlatformConnected(.spotify) && song.spotifyId == nil {
+            do {
+                print("[Playback][try-spotify-title] id=\(requestId) q=\(titleArtistQuery)")
+                let matches = try await spotifyService.searchSongs(query: titleArtistQuery, limit: 1)
+                if let match = matches.first {
+                    try await spotifyService.playSong(match)
+                    await seenSongsService.markSongAsSeen(songId: match.id, context: "reels")
+                    currentSong = match
+                    isPlaying = true
+                    return match
+                }
+            } catch {
+                print("[Playback][spotify-title-failed] id=\(requestId) error=\(error.localizedDescription)")
+            }
+        }
+
+        return nil
     }
     
     // MARK: - Playlists
@@ -552,33 +448,7 @@ class MusicServiceManager: ObservableObject {
         }
     }
     
-    /// Get tracks from a specific playlist
-    /// - Parameter playlist: The playlist to get tracks from
-    /// - Returns: Array of songs in the playlist
-    func getPlaylistTracks(_ playlist: Playlist) async throws -> [Song] {
-        do {
-            switch playlist.platform {
-            case "spotify":
-                return try await spotifyService.getPlaylistTracks(playlistId: playlist.platformId)
-            case "apple_music":
-                return try await appleMusicService.getPlaylistTracks(playlistId: playlist.platformId)
-            default:
-                throw NSError(domain: "MusicServiceManager", code: 3, userInfo: [NSLocalizedDescriptionKey: "Unsupported platform: \(playlist.platform)"])
-            }
-        } catch {
-            // Provide more specific error messages
-            let errorMessage: String
-            switch playlist.platform {
-            case "apple_music":
-                errorMessage = "Unable to load Apple Music playlist. It may be private or no longer available."
-            case "spotify":
-                errorMessage = "Unable to load Spotify playlist. It may be private or no longer available."
-            default:
-                errorMessage = "Unable to load playlist from \(playlist.platform)."
-            }
-            throw NSError(domain: "MusicServiceManager", code: 4, userInfo: [NSLocalizedDescriptionKey: errorMessage])
-        }
-    }
+    /// Get tracks from a specific playlist — use UnifiedSongService instead
     
     /// Get tracks from a public playlist without requiring user authentication
     /// - Parameter playlist: The playlist to get tracks from
@@ -611,7 +481,7 @@ class MusicServiceManager: ObservableObject {
             // If public access fails and this is the current user's playlist, try authenticated access
             if isCurrentUserPlaylist {
                 do {
-                    return try await getPlaylistTracks(playlist)
+                    return try await UnifiedSongService.shared.getPlaylistTracks(playlist: playlist)
                 } catch {
                     // If both methods fail, throw the original error
                     throw error

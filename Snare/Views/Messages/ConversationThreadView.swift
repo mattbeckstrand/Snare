@@ -214,7 +214,7 @@ private struct AsyncArtworkView: View {
             } else {
                 Color.gray.opacity(0.2)
                     .task {
-                        if let resolved = await ArtworkService.shared.resolveAlbumArtworkURL(albumName: album, artistName: artist, existingUrl: nil) {
+                        if let resolved = await ArtworkService.shared.resolveAlbumArtworkURL(albumName: album, artistName: artist, existingUrl: nil, size: CGSize(width: 300, height: 300)) {
                             urlString = resolved.absoluteString
                         }
                     }

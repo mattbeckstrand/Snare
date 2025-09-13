@@ -115,12 +115,21 @@ class AuthService {
             throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         
+        // Capture user id before clearing session
+        let signedOutUserId = self.session?.user.id.uuidString
         try await client.auth.signOut()
         print("[AuthService] signOut")
         self.session = nil
         
         // Clear all user-specific caches on logout
         HomeViewCacheManager.shared.invalidateAllCaches()
+        CacheService.shared.remove(byPrefix: "homeview_")
+        // Remove per-user caches for the user who just signed out, if known
+        if let signedOutUserId = signedOutUserId {
+            CacheService.shared.removeAll(containing: ":\(signedOutUserId)")
+        }
+        CacheService.shared.cleanupLegacyKeys()
+        CacheService.shared.clearMemory()
         // Also clear image caches so avatars/artwork refresh after app reset
         ImageReloadManager.shared.bump()
         

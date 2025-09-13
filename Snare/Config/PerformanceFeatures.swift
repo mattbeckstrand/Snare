@@ -2,7 +2,6 @@ import Foundation
 
 /// Centralized feature flags for performance experiments.
 /// Toggle at runtime by editing defaults, or flip the defaults here.
-@MainActor
 enum PerformanceFeatures {
     // Avatar pipeline
     static var enableAvatarPrefetch: Bool {
@@ -46,6 +45,12 @@ enum PerformanceFeatures {
     static var enableItunesLookupThrottle: Bool {
         get { UserDefaults.standard.object(forKey: "perf_enableItunesLookupThrottle") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "perf_enableItunesLookupThrottle") }
+    }
+
+    // Cache logging (sampled). Disable in production if noisy.
+    static var enableCacheLogging: Bool {
+        get { UserDefaults.standard.object(forKey: "perf_enableCacheLogging") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "perf_enableCacheLogging") }
     }
 }
 

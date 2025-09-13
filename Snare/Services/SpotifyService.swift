@@ -364,19 +364,22 @@ final class SpotifyService {
     // MARK: - Helpers
     
     private func convertToAppSong(_ track: SpotifyTrackObject, playedAt: Date? = nil) async -> Song {
-        // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
-        let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
-        let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "spotify:\(track.id)")
-        
+        // Prepare core fields
         let title = track.name
         let artistNamesArr = track.artists.map { $0.name }
         let artistIDsArr = track.artists.map { $0.id }
         let artist = artistNamesArr.first ?? ""
         let album = track.album.name
-        
         let albumArtUrl = track.album.images.first?.url ?? ""
-        
-        let duration = Double(track.durationMs) / 1000.0
+        let durationSeconds = Double(track.durationMs) / 1000.0
+
+        // Use content-based canonical ID instead of platform-specific ID
+        let stableId = CanonicalIDService.songID(
+            title: title,
+            artist: artist,
+            album: album,
+            duration: durationSeconds
+        )
         let genre = track.album.genres?.first ?? ""
         let releaseDate: Date? = {
             let formatter = ISO8601DateFormatter()
@@ -402,7 +405,7 @@ final class SpotifyService {
             artist: artist,
             album: album,
             albumArtUrl: albumArtUrl,
-            duration: duration,
+            duration: durationSeconds,
             genre: genre,
             releaseDate: releaseDate,
             createdAt: createdAt,
@@ -438,8 +441,11 @@ final class SpotifyService {
         
         let artworkUrl = album.images.first?.url ?? ""
         
+        // Use content-based canonical ID instead of random UUID
+        let canonicalId = CanonicalIDService.albumID(title: album.name, artist: artistString)
+        
         return Album(
-            id: UUID(),
+            id: canonicalId,
             title: album.name,
             artist: artistString,
             artworkUrl: artworkUrl,

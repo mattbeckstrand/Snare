@@ -738,20 +738,22 @@ final class AppleMusicService {
     /// - Parameter track: The Apple Music track
     /// - Returns: Our app's Song model
     private func convertTrackToAppSong(_ track: MusicKit.Track) async -> Song {
-        // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
-        let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
-        let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(track.id.rawValue)")
-        
         // Defensive required field mapping
         let title = track.title.isEmpty ? "" : track.title
         let rawArtist = track.artistName.isEmpty ? "" : track.artistName
         let artistNamesArr: [String] = ArtistParser.split(rawArtist)
         let artist = artistNamesArr.first ?? rawArtist
         let album = track.albumTitle ?? ""
-        
         let albumArtUrl = track.artwork?.url(width: 300, height: 300)?.absoluteString ?? ""
-        
         let duration = track.duration ?? 0
+
+        // Use content-based canonical ID instead of platform-specific ID
+        let stableId = CanonicalIDService.songID(
+            title: title,
+            artist: artist,
+            album: album,
+            duration: duration
+        )
         let genre = track.genreNames.first ?? ""
         let releaseDate = track.releaseDate ?? Date()
         let createdAt = Date()
@@ -781,9 +783,14 @@ final class AppleMusicService {
     /// - Parameter appleSong: The Apple Music song
     /// - Returns: Our app's Song model
     private func convertToAppSong(_ appleSong: MusicKit.Song, playedAt: Date? = nil) async -> Song {
-        // UUIDv5 URL namespace: 6ba7b811-9dad-11d1-80b4-00c04fd430c8
-        let urlNamespace = UUID(uuidString: "6ba7b811-9dad-11d1-80b4-00c04fd430c8")!
-        let stableId = UUIDv5.namespaceUUID(namespace: urlNamespace, name: "applemusic:\(appleSong.id.rawValue)")
+        // Use content-based canonical ID instead of platform-specific ID
+        let duration = appleSong.duration ?? 0
+        let stableId = CanonicalIDService.songID(
+            title: appleSong.title,
+            artist: appleSong.artistName,
+            album: appleSong.albumTitle ?? "",
+            duration: duration
+        )
         // Defensive required field mapping
         let title = appleSong.title.isEmpty ? "" : appleSong.title
         let rawArtist = appleSong.artistName.isEmpty ? "" : appleSong.artistName
@@ -793,7 +800,6 @@ final class AppleMusicService {
         
         let albumArtUrl = appleSong.artwork?.url(width: 300, height: 300)?.absoluteString ?? ""
         
-        let duration = appleSong.duration ?? 0
         let genre = appleSong.genreNames.first ?? ""
         let releaseDate = appleSong.releaseDate ?? Date()
         let createdAt = Date()
@@ -822,8 +828,11 @@ final class AppleMusicService {
     private func convertToAppAlbum(_ album: MusicKit.Album) async -> Album {
         let artworkUrl = album.artwork?.url(width: 300, height: 300)?.absoluteString ?? ""
         
+        // Use content-based canonical ID instead of random UUID
+        let canonicalId = CanonicalIDService.albumID(title: album.title, artist: album.artistName)
+        
         return Album(
-            id: UUID(),
+            id: canonicalId,
             title: album.title,
             artist: album.artistName,
             artworkUrl: artworkUrl,
@@ -945,118 +954,7 @@ final class AppleMusicService {
         task.resume()
     }
     
-    /// Get artwork URL prioritizing Apple Music native artwork with MusicBrainz fallback
-    private func getAppleMusicArtworkUrl(from song: MusicKit.Song, artist: String, album: String) async -> String {
-        // Try Apple Music's native artwork first (fastest)
-        if let artwork = song.artwork {
-            let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
-            if !artworkUrl.isEmpty {
-                return artworkUrl
-            }
-        }
-        
-        // Fallback to iTunes search when Apple Music doesn't have artwork
-        if !artist.isEmpty && !album.isEmpty {
-            let searchTerm = "\(artist) \(album)"
-            let itunesUrl = await ItunesArtworkService.shared.lookup(term: searchTerm, entity: "album")
-            if !itunesUrl.isEmpty {
-                return itunesUrl
-            }
-        }
-        
-        // Try with just artist name
-        if !artist.isEmpty {
-            let itunesUrl = await ItunesArtworkService.shared.lookup(term: artist, entity: "album")
-            if !itunesUrl.isEmpty {
-                return itunesUrl
-            }
-        }
-        
-        // Try with just song title
-        if !song.title.isEmpty {
-            let itunesUrl = await ItunesArtworkService.shared.lookup(term: song.title, entity: "song")
-            if !itunesUrl.isEmpty {
-                return itunesUrl
-            }
-        }
-        
-        return ""
-    }
-    
-    /// Get artwork URL for Apple Music albums with MusicBrainz fallback
-    private func getAppleMusicAlbumArtworkUrl(from album: MusicKit.Album, artist: String, album albumName: String) async -> String {
-        // Try Apple Music's native artwork first (fastest)
-        if let artwork = album.artwork {
-            let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
-            if !artworkUrl.isEmpty {
-                return artworkUrl
-            }
-        }
-        
-        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
-        return ""
-    }
-    
-    /// Get artwork URL for backend Apple Music data with MusicBrainz fallback
-    private func getAppleMusicBackendArtworkUrl(artwork: Artwork?, artist: String, album: String) async -> String {
-        // Try Apple Music's backend artwork first (fastest)
-        if let artwork = artwork, !artwork.url.isEmpty {
-            // Apple Music backend typically provides template URLs like {w}x{h}bb.jpg
-            let artworkUrl = artwork.url.replacingOccurrences(of: "{w}", with: "300").replacingOccurrences(of: "{h}", with: "300")
-            return artworkUrl
-        }
-        
-        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
-        return ""
-    }
-    
-    /// Get artwork URL for Apple Music tracks with MusicBrainz fallback
-    private func getAppleMusicTrackArtworkUrl(from track: MusicKit.Track, artist: String, album: String) async -> String {
-        // Try Apple Music's native artwork first (fastest)
-        if let artwork = track.artwork {
-            let artworkUrl = artwork.url(width: 300, height: 300)?.absoluteString ?? ""
-            if !artworkUrl.isEmpty {
-                return artworkUrl
-            }
-        }
-        
-        // Fallback to MusicBrainz only when Apple Music doesn't have artwork
-        return ""
-    }
-    
-    /// Get album art URL with multiple fallback sources
-    nonisolated private static func getAlbumArtUrl(primaryUrl: String?, artist: String, album: String, title: String) -> String {
-        // Return primary URL if available and valid
-        if let primaryUrl = primaryUrl, !primaryUrl.isEmpty {
-            return primaryUrl
-        }
-        
-        // Create a local SVG placeholder instead of relying on external services
-        let displayText = album.isEmpty ? (title.isEmpty ? "♪" : String(title.prefix(2)).uppercased()) : String(album.prefix(2)).uppercased()
-        
-        // Generate a consistent color based on content
-        let colors = ["4f46e5", "7c3aed", "db2777", "dc2626", "ea580c", "059669", "0891b2", "1d4ed8"]
-        let content = "\(artist)\(album)\(title)"
-        let colorIndex = abs(content.hashValue) % colors.count
-        let bgColor = colors[colorIndex]
-        
-        // Create a simple SVG data URL (more reliable than external services)
-        let svgString = """
-        <svg width="300" height="300" xmlns="http://www.w3.org/2000/svg">
-            <rect width="300" height="300" fill="#\(bgColor)"/>
-            <text x="150" y="170" font-family="Arial, sans-serif" font-size="48" font-weight="bold" 
-                  text-anchor="middle" fill="white">\(displayText)</text>
-        </svg>
-        """
-        
-        if let svgData = svgString.data(using: .utf8) {
-            let base64 = svgData.base64EncodedString()
-            return "data:image/svg+xml;base64,\(base64)"
-        }
-        
-        // Ultimate fallback - empty string will show system placeholder
-        return ""
-    }
+    // Removed legacy Apple Music artwork helpers; use ArtworkService instead
     
     // MARK: - Artist-specific methods
     

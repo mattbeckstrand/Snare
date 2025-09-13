@@ -381,7 +381,7 @@ struct ReviewSearchResultsView: View {
         isLoading = true
         Task {
             do {
-                let songs = try await MusicServiceManager.shared.search(query: searchText)
+                let songs = try await UnifiedSongService.shared.searchSongs(query: searchText)
                 async let spotifyAlbums = SpotifyService.shared.searchAlbums(query: searchText, limit: 10)
                 async let appleMusicAlbums = AppleMusicService.shared.searchAlbums(query: searchText, limit: 10)
                 let albums = try await (spotifyAlbums + appleMusicAlbums)
