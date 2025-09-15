@@ -54,7 +54,7 @@ struct ProfileHeaderView: View {
             .padding(.top, 12)
             
             // Bio and website links - below profile pic, left aligned
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 // Bio
                 if let bio = viewModel.user?.bio, !bio.isEmpty {
                     Text(bio)
@@ -102,6 +102,16 @@ struct ProfileHeaderView: View {
                     }
                 }
                 
+                // Ratings histogram (between bio and followers/following)
+                if ratingsSummary.totalRatings > 0 {
+                    RatingHistogramView(
+                        averageRating: ratingsSummary.average,
+                        totalRatings: ratingsSummary.totalRatings,
+                        ratingDistribution: ratingsSummary.distribution
+                    )
+                    .padding(.top, 8)
+                }
+
 
             }
             .padding(.horizontal, 16)
@@ -121,6 +131,26 @@ struct ProfileHeaderView: View {
         }
     }
     
+    // MARK: - Ratings Summary
+    private var ratingsSummary: (average: Double, totalRatings: Int, distribution: [Double: Int]) {
+        let ratings: [Double] = viewModel.userFavorites.compactMap { $0.rating }.filter { $0 > 0 }
+        let total = ratings.count
+        guard total > 0 else { return (0, 0, [:]) }
+
+        let average = ratings.reduce(0, +) / Double(total)
+        var distribution: [Double: Int] = [:]
+        for value in ratings {
+            var bucket = (value * 2.0).rounded() / 2.0
+            if bucket < 0.5 { bucket = 0.5 }
+            if bucket > 5.0 { bucket = 5.0 }
+            distribution[bucket, default: 0] += 1
+        }
+        for step in stride(from: 0.5, through: 5.0, by: 0.5) {
+            if distribution[step] == nil { distribution[step] = 0 }
+        }
+        return (average, total, distribution)
+    }
+
 
     
     // MARK: - Helper Methods

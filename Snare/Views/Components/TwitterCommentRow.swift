@@ -50,6 +50,11 @@ struct TwitterCommentRow: View {
     @State private var linkedSong: Song? = nil
     @State private var linkedAlbum: Album? = nil
     @State private var suppressParentTap: Bool = false
+    @State private var isEditingComment: Bool = false
+    @State private var editText: String = ""
+    @State private var isSavingEdit: Bool = false
+    @State private var overrideContent: String? = nil
+    @State private var overrideEditedAt: Date? = nil
 
     @EnvironmentObject private var authViewModel: AuthViewModel
     @StateObject private var reviewCommentService = ReviewCommentService.shared
@@ -82,6 +87,7 @@ struct TwitterCommentRow: View {
     }
 
     private var content: String {
+        if let text = overrideContent { return text }
         if let reviewComment = comment as? ReviewComment { return reviewComment.content }
         if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.content }
         return ""
@@ -96,6 +102,13 @@ struct TwitterCommentRow: View {
     private var authorId: UUID? {
         if let reviewComment = comment as? ReviewComment { return reviewComment.authorId }
         if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.authorId }
+        return nil
+    }
+
+    private var editedAt: Date? {
+        if let local = overrideEditedAt { return local }
+        if let reviewComment = comment as? ReviewComment { return reviewComment.editedAt }
+        if let discoveryComment = comment as? DiscoveryComment { return discoveryComment.editedAt }
         return nil
     }
     
@@ -182,11 +195,38 @@ struct TwitterCommentRow: View {
             }
             .confirmationDialog("Options", isPresented: $showActionSheet, titleVisibility: .hidden) {
                 if isCurrentUserComment {
+                    Button("Edit", action: beginEdit)
                     Button("Delete", role: .destructive, action: deleteComment)
                 } else {
                     Button("Report", action: { showReportSheet = true })
                 }
                 Button("Cancel", role: .cancel) {}
+            }
+            .sheet(isPresented: $isEditingComment) {
+                NavigationView {
+                    VStack(alignment: .leading) {
+                        TextEditor(text: $editText)
+                            .padding(12)
+                            .frame(maxHeight: 200)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8)
+                                    .stroke(Color.secondary.opacity(0.2), lineWidth: 1)
+                            )
+                        Spacer()
+                    }
+                    .padding()
+                    .navigationTitle("Edit comment")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { isEditingComment = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(isSavingEdit ? "Saving…" : "Save") { Task { await saveEdit() } }
+                                .disabled(isSavingEdit || editText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                }
             }
             .sheet(isPresented: $showReportSheet) {
                 ReportCommentSheet(
@@ -397,6 +437,11 @@ struct TwitterCommentRow: View {
             Text(timeAgoString(from: createdAt))
                 .appTextStyle(.secondary)
                 .foregroundColor(.secondary)
+            if editedAt != nil {
+                Text("Edited")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.secondary)
+            }
         }
     }
     
@@ -500,6 +545,55 @@ struct TwitterCommentRow: View {
                     // Remove from deleting set on error
                     Self.deletingComments.remove(commentId)
                 }
+            }
+        }
+    }
+
+    private func beginEdit() {
+        editText = content
+        isEditingComment = true
+    }
+
+    private func saveEdit() async {
+        guard let commentId = commentId else { return }
+        let newText = editText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !newText.isEmpty else { return }
+        isSavingEdit = true
+        // Optimistic update
+        await MainActor.run {
+            overrideContent = newText
+            overrideEditedAt = Date()
+        }
+        do {
+            switch parent {
+            case .review:
+                let updated = try await reviewCommentService.updateComment(commentId: commentId, content: newText)
+                print("[EditComment][Review] Updated content to: \(updated.content)")
+                await MainActor.run {
+                    overrideContent = updated.content
+                    overrideEditedAt = updated.editedAt ?? Date()
+                    if let updatedMentions = updated.mentionedUsers { self.mentionedUsers = updatedMentions }
+                }
+            case .discovery:
+                let updated = try await discoveryCommentService.updateComment(commentId: commentId, content: newText)
+                print("[EditComment][Discovery] Updated content to: \(updated.content)")
+                await MainActor.run {
+                    overrideContent = updated.content
+                    overrideEditedAt = updated.editedAt ?? Date()
+                    if let updatedMentions = updated.mentionedUsers { self.mentionedUsers = updatedMentions }
+                }
+            }
+            await MainActor.run {
+                isSavingEdit = false
+                isEditingComment = false
+            }
+        } catch {
+            print("[EditComment][Error] Failed to save edit: \(error.localizedDescription)")
+            // Revert optimistic update on failure
+            await MainActor.run {
+                overrideContent = nil
+                overrideEditedAt = nil
+                isSavingEdit = false
             }
         }
     }

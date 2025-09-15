@@ -93,6 +93,7 @@ struct ReviewCreationModal: View {
                 .foregroundColor(.gray)
                 .appTextStyle(.body)
             TextField("Search for \(selectedTab.rawValue.lowercased())...", text: $searchText)
+                .tint(.blue)
                 .autocapitalization(.none)
                 .disableAutocorrection(true)
                 .appTextStyle(.body)

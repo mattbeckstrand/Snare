@@ -1,4 +1,5 @@
 import UIKit
+import PostHog
 import SwiftUI
 import UserNotifications
 
@@ -21,6 +22,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
                 PushNotificationService.shared.checkAuthorizationStatus()
             }
         }
+        
+        // Initialize PostHog Analytics
+        let POSTHOG_API_KEY = "phc_2aGWvdjVbms44HR9FVVSZZuGrqAbsVRu97vXIGyXmeJ"
+        let POSTHOG_HOST = "https://us.i.posthog.com"
+        let config = PostHogConfig(apiKey: POSTHOG_API_KEY, host: POSTHOG_HOST)
+        PostHogSDK.shared.setup(config)
+        
+        // Optional: basic launch event
+        PostHogSDK.shared.capture("app_open")
         
         return true
     }

@@ -293,6 +293,63 @@ class DiscoveryCommentService: ObservableObject {
     private func notifyCommentDeleted() {
         NotificationCenter.default.post(name: NSNotification.Name("DiscoveryCommentDeleted"), object: nil)
     }
+
+    func updateComment(commentId: UUID, content: String) async throws -> DiscoveryComment {
+        let user = try await client.auth.session.user
+
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            throw NSError(domain: "DiscoveryCommentService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Content cannot be empty"])
+        }
+
+        // Content filtering
+        let filterResult = ContentFilterService.shared.filterContent(trimmed)
+        if !filterResult.isAppropriate {
+            throw NSError(domain: "DiscoveryCommentService", code: 400, userInfo: [NSLocalizedDescriptionKey: filterResult.errorMessage ?? "Content contains inappropriate material"])
+        }
+
+        // Mentions
+        let mentionedUsernames = MentionService.shared.extractMentions(from: trimmed)
+        let validatedUsers = try await MentionService.shared.validateMentions(mentionedUsernames)
+
+        // Update content and edited_at; return updated row with author
+        let updatedRows: [DiscoveryComment] = try await client.database
+            .from("discovery_comments")
+            .update(["content": trimmed, "edited_at": Date().iso8601String])
+            .eq("id", value: commentId.uuidString)
+            .eq("author_id", value: user.id.uuidString)
+            .select("*, author:profiles(*)")
+            .execute()
+            .value
+
+        guard let updated = updatedRows.first else {
+            throw NSError(domain: "DiscoveryCommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to update comment"])
+        }
+
+        // Reconcile mentions
+        do {
+            try await MentionService.shared.deleteMentions(for: .discoveryComment, contentId: commentId)
+            if !validatedUsers.isEmpty {
+                try await MentionService.shared.saveMentions(
+                    mentionedUsers: validatedUsers,
+                    mentioningUserId: user.id,
+                    contentType: .discoveryComment,
+                    contentId: commentId
+                )
+            }
+        } catch {
+        }
+
+        // Update cache
+        // We need discoveryId to update cache bucket; fetch it from updated row
+        if var cached = commentCache[updated.discoveryId], let idx = cached.firstIndex(where: { $0.id == updated.id }) {
+            cached[idx] = updated
+            commentCache[updated.discoveryId] = cached
+        }
+
+        NotificationCenter.default.post(name: NSNotification.Name("DiscoveryCommentUpdated"), object: nil)
+        return updated
+    }
     
     // MARK: - Notification Helpers (Deprecated - Now handled by database triggers)
     

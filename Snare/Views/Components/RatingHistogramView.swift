@@ -18,7 +18,10 @@ struct RatingHistogramView: View {
     }
     
     var body: some View {
-        let barMaxHeight: CGFloat = 50
+        let maxPercentage = percentages.max() ?? 0
+        let heightPerPercentage: CGFloat = 120 // Height for 100% bar
+        let dynamicMaxHeight = max(20, maxPercentage * heightPerPercentage) // Minimum 20pt
+        
         HStack(alignment: .bottom, spacing: 8) {
             // 1-star marker (left)
             Image(systemName: "star.fill")
@@ -33,7 +36,7 @@ struct RatingHistogramView: View {
                     ForEach(0..<10) { idx in
                         Rectangle()
                             .fill(Color(.systemGray))
-                            .frame(width: barWidth, height: percentages[idx] * barMaxHeight)
+                            .frame(width: barWidth, height: percentages[idx] * heightPerPercentage)
                             .cornerRadius(2)
                     }
                 }
@@ -45,7 +48,7 @@ struct RatingHistogramView: View {
                     alignment: .bottomLeading
                 )
             }
-            .frame(height: barMaxHeight)
+            .frame(height: dynamicMaxHeight)
 
             // 5-star marker (right) — no numeric average
             HStack(spacing: 2) {

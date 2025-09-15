@@ -35,6 +35,8 @@ struct AdminDashboardView: View {
     @State private var showingDiscoveryDetail = false
     @State private var selectedReview: UserFavorite?
     @State private var selectedDiscovery: Discovery?
+    @State private var isBackfilling = false
+    @State private var backfillMessage: String?
     
     var body: some View {
         NavigationView {
@@ -65,6 +67,21 @@ struct AdminDashboardView: View {
             }
             .navigationTitle("Admin Dashboard")
             .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        backfillExplicitFlags()
+                    } label: {
+                        if isBackfilling {
+                            ProgressView()
+                        } else {
+                            Text("Backfill Explicit")
+                        }
+                    }
+                    .disabled(isBackfilling)
+                    .help("Backfill explicit flags via Apple Music then Spotify")
+                }
+            }
             .onAppear {
                 loadData()
             }
@@ -323,6 +340,26 @@ struct AdminDashboardView: View {
                 await MainActor.run {
                     self.error = error.localizedDescription
                     self.isLoading = false
+                }
+            }
+        }
+    }
+
+    private func backfillExplicitFlags() {
+        guard !isBackfilling else { return }
+        isBackfilling = true
+        backfillMessage = "Starting backfill..."
+        Task {
+            do {
+                try await ExplicitContentBackfillService.shared.backfillExplicitFlags(storefront: "us", treatUnknownAsExplicit: false)
+                await MainActor.run {
+                    backfillMessage = "Backfill complete"
+                    isBackfilling = false
+                }
+            } catch {
+                await MainActor.run {
+                    backfillMessage = "Backfill failed: \(error.localizedDescription)"
+                    isBackfilling = false
                 }
             }
         }

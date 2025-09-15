@@ -58,19 +58,6 @@ struct MentionTextField: View {
             // Text field with song-tag button
             HStack(spacing: 8) {
                 ZStack(alignment: .topLeading) {
-                    // Invisible editor layer for input
-                    TextField(placeholder, text: $text, axis: axis)
-                        .focused($isTextFieldFocused)
-                        .opacity(0.05) // Slightly more visible for cursor, but still mostly hidden
-                        .onChange(of: text) { newValue in
-                            handleTextChange(newValue)
-                        }
-                        .onSubmit {
-                            hideSuggestions()
-                            onSubmit?()
-                        }
-                        .frame(minHeight: 20) // Ensure minimum height for cursor visibility
-                    
                     // Visible formatted overlay (mentions + song tags as blue text)
                     Group {
                         if text.isEmpty {
@@ -88,6 +75,21 @@ struct MentionTextField: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
+
+                    // Editor layer for actual input (keep fully visible so caret shows)
+                    TextField(placeholder, text: $text, axis: axis)
+                        .focused($isTextFieldFocused)
+                        .tint(.blue)
+                        .opacity(1.0)
+                        .onChange(of: text) { newValue in
+                            handleTextChange(newValue)
+                        }
+                        .onSubmit {
+                            hideSuggestions()
+                            onSubmit?()
+                        }
+                        .frame(minHeight: 20)
+                        .background(Color.clear)
                 }
                 .contentShape(Rectangle())
                 .onTapGesture {

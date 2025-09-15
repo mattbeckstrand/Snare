@@ -545,10 +545,21 @@ private struct SongInfoHeader: View {
 
             // Artist
             NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
-                Text(song.artist)
-                    .font(.title3)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
+                HStack(spacing: 6) {
+                    Text(song.artist)
+                        .font(.title3)
+                        .foregroundColor(.secondary)
+                        .multilineTextAlignment(.center)
+                    if song.isExplicit == true {
+                        Text("E")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .background(Color.gray.opacity(0.7))
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                    }
+                }
             }
 
             // Release date (if available)

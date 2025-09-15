@@ -75,6 +75,12 @@ class UnifiedReviewService: ObservableObject {
             // Post success notification immediately - we'll fetch the full review in the background
             await MainActor.run {
                 NotificationCenter.default.post(name: .reviewCreated, object: nil)
+                // Analytics: review created event
+                Analytics.shared.capture(.reviewCreated, properties: [
+                    "item_type": (item is Song) ? "song" : (item is Album) ? "album" : (item is String) ? "artist" : "unknown",
+                    "has_review_text": (review?.isEmpty == false),
+                    "has_rating": (rating != nil)
+                ])
             }
             
             // Fetch the newly updated/created review in background and post detailed notification
@@ -787,8 +793,23 @@ class UnifiedReviewService: ObservableObject {
         }
         let userId = try await client.auth.session.user.id
         
+        // Reuse existing review ID if present to avoid breaking relations (likes, comments, reposts)
+        struct ReviewIdRow: Decodable { let id: String }
+        let existingReviews: [ReviewIdRow] = try await client.database
+            .from("reviews")
+            .select("id,user_id")
+            .eq("user_id", value: userId.uuidString)
+            .eq("item_type", value: "artist")
+            .eq("item_id", value: artist)
+            .limit(1)
+            .execute()
+            .value
+
+        let reviewIdToUse = existingReviews.first?.id ?? UUID().uuidString
+        print("[UnifiedReviewService] Updating artist review for \(artist) using id=\(reviewIdToUse)")
+
         let favorite = UserFavoriteInsert(
-            id: UUID().uuidString,
+            id: reviewIdToUse,
             user_id: userId.uuidString,
             item_type: "artist",
             item_id: artist,
@@ -802,10 +823,15 @@ class UnifiedReviewService: ObservableObject {
             rating: rating
         )
         
-        try await client.database
-            .from("reviews")
-            .upsert(favorite, onConflict: "user_id,item_type,item_id")
-            .execute()
+        do {
+            try await client.database
+                .from("reviews")
+                .upsert(favorite, onConflict: "user_id,item_type,item_id")
+                .execute()
+        } catch {
+            print("[UnifiedReviewService] Failed to upsert artist review for \(artist): \(error.localizedDescription)")
+            throw error
+        }
     }
     
     private func getArtistReview(_ artist: String) async throws -> String? {

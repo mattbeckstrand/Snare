@@ -102,6 +102,7 @@ class MusicService {
         let isrc: String?
         let artistIDs: [String]?
         let artistNames: [String]?
+        let isExplicit: Bool?
         
         enum CodingKeys: String, CodingKey {
             case id
@@ -120,6 +121,7 @@ class MusicService {
             case isrc
             case artistIDs = "artist_ids"
             case artistNames = "artist_names"
+            case isExplicit = "is_explicit"
         }
     }
 
@@ -181,7 +183,8 @@ class MusicService {
             externalUrls: song.externalUrls,
             isrc: song.isrc,
             artistIDs: song.artistIDs,
-            artistNames: song.artistNames
+            artistNames: song.artistNames,
+            isExplicit: song.isExplicit
         )
         
         try await client.database

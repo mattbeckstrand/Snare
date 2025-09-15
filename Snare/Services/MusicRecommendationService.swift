@@ -68,6 +68,11 @@ class MusicRecommendationService: ObservableObject {
                 unique.append(song)
             }
         }
+        // Respect explicit content preference
+        let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+        if showExplicit == false {
+            unique.removeAll { ($0.isExplicit ?? false) }
+        }
         
         // Filter out songs the user has already seen or listened to
         let seenIds = await seenSongs.fetchSeenSongIds()
@@ -85,6 +90,7 @@ class MusicRecommendationService: ObservableObject {
                     guard !excludedIds.contains(s.id) else { return false }
                     if added.contains(s.id) { return false }
                     added.insert(s.id)
+                    if showExplicit == false, (s.isExplicit ?? false) { return false }
                     return true
                 }
                 unique.append(contentsOf: recent)

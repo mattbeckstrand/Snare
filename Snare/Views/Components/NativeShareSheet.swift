@@ -47,6 +47,13 @@ struct NativeShareSheet: View {
                                         RecentContactView(
                                             profile: person,
                                             onTap: {
+                                                // Analytics: Song shared via DM
+                                                Analytics.shared.capture(.songShared, properties: [
+                                                    "share_method": "dm",
+                                                    "song_id": favorite.itemId,
+                                                    "item_type": favorite.itemType,
+                                                    "recipient_id": person.id
+                                                ])
                                                 onShareToDMs(person)
                                                 onDismiss()
                                             }
@@ -86,6 +93,12 @@ struct NativeShareSheet: View {
                                 color: .blue,
                                 plain: true,
                                 action: {
+                                    // Analytics: Song shared via system share
+                                    Analytics.shared.capture(.songShared, properties: [
+                                        "share_method": "system",
+                                        "song_id": favorite.itemId,
+                                        "item_type": favorite.itemType
+                                    ])
                                     showSystemShare = true
                                 }
                             )
@@ -232,6 +245,9 @@ struct NativeShareSheet: View {
         let bundleId = Bundle.main.bundleIdentifier ?? ""
         let jpeg = image.jpegData(compressionQuality: 0.9)
         let link = URL(string: "https://snaremusic.app/review/\(favorite.id.uuidString)")
+        let jpegBytes = jpeg?.count ?? 0
+        let hasAppId = ((Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String).map { !$0.isEmpty } ?? false)
+        print("[NativeShareSheet] IG payload bytes=\(jpegBytes) link=\(link?.absoluteString ?? "nil") appIdPresent=\(hasAppId)")
         
         var item: [String: Any] = [
             "com.instagram.sharedSticker.backgroundTopColor": "#111111",
@@ -248,33 +264,55 @@ struct NativeShareSheet: View {
             item["com.instagram.sharedSticker.appID"] = appId
         }
         
+        print("[NativeShareSheet] Setting pasteboard with expiration 60s")
         UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(60)])
         
         // Try multiple URL schemes for better reliability (with canOpenURL checks)
         // 1) instagram-stories://share (preferred for stickers)
         if var comps = URLComponents(string: "instagram-stories://share") {
             if !bundleId.isEmpty { comps.queryItems = [URLQueryItem(name: "source_application", value: bundleId)] }
-            if let url = comps.url, UIApplication.shared.canOpenURL(url) {
-                let opened = await UIApplication.shared.open(url, options: [:])
-                if opened { return }
+            if let url = comps.url {
+                let canOpen = UIApplication.shared.canOpenURL(url)
+                print("[NativeShareSheet] canOpen instagram-stories://share -> \(canOpen)")
+                if canOpen {
+                    let opened = await UIApplication.shared.open(url, options: [:])
+                    print("[NativeShareSheet] open instagram-stories://share opened=\(opened)")
+                    if opened { return }
+                }
             }
         }
         // 2) instagram://story-camera (fallback)
-        if let url = URL(string: "instagram://story-camera"), UIApplication.shared.canOpenURL(url) {
-            let opened = await UIApplication.shared.open(url, options: [:])
-            if opened { return }
+        if let url = URL(string: "instagram://story-camera") {
+            let canOpen = UIApplication.shared.canOpenURL(url)
+            print("[NativeShareSheet] canOpen instagram://story-camera -> \(canOpen)")
+            if canOpen {
+                let opened = await UIApplication.shared.open(url, options: [:])
+                print("[NativeShareSheet] open instagram://story-camera opened=\(opened)")
+                if opened { return }
+            }
         }
         // 3) instagram://app (last resort)
-        if let url = URL(string: "instagram://app"), UIApplication.shared.canOpenURL(url) {
-            let opened = await UIApplication.shared.open(url, options: [:])
-            if opened { return }
+        if let url = URL(string: "instagram://app") {
+            let canOpen = UIApplication.shared.canOpenURL(url)
+            print("[NativeShareSheet] canOpen instagram://app -> \(canOpen)")
+            if canOpen {
+                let opened = await UIApplication.shared.open(url, options: [:])
+                print("[NativeShareSheet] open instagram://app opened=\(opened)")
+                if opened { return }
+            }
         }
         // 4) Offer to install Instagram via App Store if unavailable
-        if let storeUrl = URL(string: "itms-apps://itunes.apple.com/app/instagram/id389801252"), UIApplication.shared.canOpenURL(storeUrl) {
-            _ = await UIApplication.shared.open(storeUrl, options: [:])
-            return
+        if let storeUrl = URL(string: "itms-apps://itunes.apple.com/app/instagram/id389801252") {
+            let canOpen = UIApplication.shared.canOpenURL(storeUrl)
+            print("[NativeShareSheet] canOpen App Store -> \(canOpen)")
+            if canOpen {
+                print("[NativeShareSheet] Opening App Store fallback for Instagram")
+                _ = await UIApplication.shared.open(storeUrl, options: [:])
+                return
+            }
         }
         // If all else fails, show the system share sheet
+        print("[NativeShareSheet] All IG schemes failed, showing system share sheet")
         await MainActor.run { showSystemShare = true }
     }
 

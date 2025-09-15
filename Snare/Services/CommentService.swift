@@ -410,18 +410,59 @@ class ReviewCommentService: ObservableObject {
         return reviewCommentCount + discoveryCommentCount
     }
 
-    func updateComment(commentId: UUID, content: String) async throws {
-        let userId = try await client.auth.session.user.id
-        
-        try await client.database
+    func updateComment(commentId: UUID, content: String) async throws -> ReviewComment {
+        let user = try await client.auth.session.user
+
+        // Content filtering
+        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            throw NSError(domain: "CommentService", code: 400, userInfo: [NSLocalizedDescriptionKey: "Content cannot be empty"])
+        }
+        let filterResult = ContentFilterService.shared.filterContent(trimmed)
+        if !filterResult.isAppropriate {
+            throw NSError(domain: "CommentService", code: 400, userInfo: [NSLocalizedDescriptionKey: filterResult.errorMessage ?? "Content contains inappropriate material"])
+        }
+
+        // Extract and validate mentions
+        let mentionedUsernames = MentionService.shared.extractMentions(from: trimmed)
+        let validatedUsers = try await MentionService.shared.validateMentions(mentionedUsernames)
+
+        // Update comment content and edited_at; return full row with author
+        let updatedRows: [ReviewComment] = try await client.database
             .from("review_comments")
-            .update(["content": content, "updated_at": Date().iso8601String])
+            .update(["content": trimmed, "edited_at": Date().iso8601String])
             .eq("id", value: commentId.uuidString)
-            .eq("author_id", value: userId.uuidString) // Ensure user can only update their own comments
+            .eq("author_id", value: user.id.uuidString)
+            .select("*, author:profiles(*)")
             .execute()
-        
-        // Notify UI to update comment count (in case the update affects the count)
+            .value
+
+        guard let updated = updatedRows.first else {
+            throw NSError(domain: "CommentService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to update comment"])
+        }
+
+        // Reconcile mentions (no notifications on edit)
+        do {
+            try await MentionService.shared.deleteMentions(for: .reviewComment, contentId: commentId)
+            if !validatedUsers.isEmpty {
+                try await MentionService.shared.saveMentions(
+                    mentionedUsers: validatedUsers,
+                    mentioningUserId: user.id,
+                    contentType: .reviewComment,
+                    contentId: commentId
+                )
+            }
+        } catch {
+        }
+
+        // Update cache entry if present
+        if var cached = commentCache[updated.reviewId], let idx = cached.firstIndex(where: { $0.id == updated.id }) {
+            cached[idx] = updated
+            commentCache[updated.reviewId] = cached
+        }
+
         notifyCommentUpdated()
+        return updated
     }
     
     func deleteComment(commentId: UUID) async throws {

@@ -1,6 +1,8 @@
 import SwiftUI
 import Combine
 import Supabase
+import PostHog
+import UIKit
 
 @MainActor
 class AuthViewModel: ObservableObject {
@@ -69,10 +71,28 @@ class AuthViewModel: ObservableObject {
                         if let session = session {
                             self.authService.session = session
                             self.checkOnboardingState()
+                            // Identify user in PostHog once we have a session
+                            let distinctId = session.user.id.uuidString
+                            var properties: [String: Any] = [:]
+                            if let profile = self.user {
+                                properties["username"] = profile.username ?? ""
+                                properties["display_name"] = profile.displayName ?? ""
+                                properties["primary_music_platform"] = profile.primary_music_platform ?? ""
+                                properties["created_at"] = profile.created_at ?? ""
+                                properties["is_admin"] = profile.is_admin ?? false
+                                properties["tastemaker"] = profile.tastemaker ?? false
+                            }
+                            properties["app_version"] = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+                            properties["device_model"] = UIDevice.current.model
+                            properties["system_version"] = UIDevice.current.systemVersion
+                            // Identify with properties (unlabeled first param in v3)
+                            PostHogSDK.shared.identify(distinctId, userProperties: properties)
                         }
                     case .signedOut:
                         self.authService.session = nil
                         self.authState = .signedOut
+                        // Reset PostHog identity
+                        PostHogSDK.shared.reset()
                     case .userUpdated:
                         if let session = session {
                             self.authService.session = session
@@ -157,6 +177,20 @@ class AuthViewModel: ObservableObject {
             let profile = try await profileService.fetchCurrentUserProfileAsync()
             await MainActor.run {
                 self.user = profile
+                // Analytics: ensure identify after profile is available so person properties populate
+                if let uid = self.authService.session?.user.id {
+                    var properties: [String: Any] = [:]
+                    properties["username"] = profile.username ?? ""
+                    properties["display_name"] = profile.displayName ?? ""
+                    properties["primary_music_platform"] = profile.primary_music_platform ?? ""
+                    properties["created_at"] = profile.created_at ?? ""
+                    properties["is_admin"] = profile.is_admin ?? false
+                    properties["tastemaker"] = profile.tastemaker ?? false
+                    properties["app_version"] = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+                    properties["device_model"] = UIDevice.current.model
+                    properties["system_version"] = UIDevice.current.systemVersion
+                    PostHogSDK.shared.identify(uid.uuidString, userProperties: properties)
+                }
             }
             
             // If onboarding is already completed on the server, finish immediately and cache the result locally.
@@ -442,6 +476,10 @@ class AuthViewModel: ObservableObject {
                             self.platformConnections.append(connection)
                             self.isConnectingPlatform = false
                             self.authState = .complete
+                            // Analytics: platform connection succeeded
+                            Analytics.shared.capture(.connectPlatform, properties: [
+                                "platform": platform.apiIdentifier
+                            ])
                         }
                         await self.syncAllPlatforms()
                     } catch {
@@ -581,6 +619,8 @@ class AuthViewModel: ObservableObject {
             await MainActor.run {
                 self.authState = .complete
                 self.cachedAuthState = .complete
+                // Analytics: onboarding completed
+                Analytics.shared.capture(.onboardingCompleted)
             }
         }
     }

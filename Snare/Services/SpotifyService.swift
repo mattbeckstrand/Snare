@@ -416,7 +416,9 @@ final class SpotifyService {
             playedAt: playedAt,
             isrc: isrc,
             artistIDs: artistIDsArr,
-            artistNames: artistNamesArr
+            artistNames: artistNamesArr,
+            about: nil,
+            isExplicit: track.explicit
         )
     }
 
@@ -985,6 +987,7 @@ struct SpotifyTrackObject: Codable {
     let previewUrl: String?
     let externalUrls: [String: String]?
     let external_ids: [String: String]?
+    let explicit: Bool?
     
     enum CodingKeys: String, CodingKey {
         case id
@@ -995,6 +998,7 @@ struct SpotifyTrackObject: Codable {
         case previewUrl = "preview_url"
         case externalUrls = "external_urls"
         case external_ids
+        case explicit
     }
 }
 
