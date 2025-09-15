@@ -76,11 +76,14 @@ struct FeedReviewCard: View {
         ]
         if let jpeg = jpeg { item["com.instagram.sharedSticker.backgroundImage"] = jpeg }
         if let link = link { item["com.instagram.sharedSticker.contentURL"] = link.absoluteString }
-        if let appId = Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String, !appId.isEmpty {
-            item["com.instagram.sharedSticker.appID"] = appId
+        let infoPlistAppId = Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String
+        let resolvedAppId = (infoPlistAppId?.isEmpty == false) ? infoPlistAppId! : "4085067598477084"
+        if !resolvedAppId.isEmpty {
+            print("[FeedReviewCard] Using FacebookAppID=\(resolvedAppId == infoPlistAppId ? resolvedAppId : "<fallback>")")
+            item["com.instagram.sharedSticker.appID"] = resolvedAppId
         }
-        print("[FeedReviewCard] Setting pasteboard with expiration 60s")
-        UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(60)])
+        print("[FeedReviewCard] Setting pasteboard with expiration 300s")
+        UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(300)])
         // Try multiple URL schemes for better reliability
         if var comps = URLComponents(string: "instagram-stories://share") {
             if !bundleId.isEmpty { comps.queryItems = [URLQueryItem(name: "source_application", value: bundleId)] }

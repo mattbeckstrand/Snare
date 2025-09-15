@@ -112,7 +112,7 @@ class DeepLinkService: ObservableObject {
     
     func handleURL(_ url: URL) {
         // Support app scheme and universal links
-        if url.scheme == "https", let host = url.host, host == "snaremusic.app" {
+        if url.scheme == "https", let host = url.host, ["snaremusic.app", "www.snaremusic.app"].contains(host) {
             // Parse paths like /review/<id>, /discovery/<id>, /profile/<id>
             let pathComponents = url.pathComponents.filter { $0 != "/" }
             guard pathComponents.count >= 2 else { return }

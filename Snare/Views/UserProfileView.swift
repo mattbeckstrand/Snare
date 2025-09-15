@@ -949,11 +949,10 @@ struct UserProfileView: View {
     
     // MARK: - Share Profile Function
     private func shareProfile() {
-        guard let user = viewModel.user,
-              let username = user.username else { return }
+        guard let user = viewModel.user else { return }
         
-        let profileUrl = "https://snare.app/profile/\(username)"
-        let shareText = "Check out @\(username)'s music profile on Snare!"
+        let profileUrl = "https://snaremusic.app/user/\(user.id)"
+        let shareText = "Check out @\(user.username ?? "this user")'s music profile on Snare!"
         
         let activityVC = UIActivityViewController(
             activityItems: [shareText, profileUrl],
@@ -1383,10 +1382,8 @@ struct UserProfileHeaderView: View {
     }
     
     private func shareProfile() {
-        guard let username = user.username else { return }
-        
-        let profileUrl = "https://snare.app/profile/\(username)"
-        let shareText = "Check out @\(username)'s music profile on Snare!"
+        let profileUrl = "https://snaremusic.app/user/\(user.id)"
+        let shareText = "Check out @\(user.username ?? "this user")'s music profile on Snare!"
         
         let activityVC = UIActivityViewController(
             activityItems: [shareText, profileUrl],

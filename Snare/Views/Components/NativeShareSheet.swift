@@ -260,12 +260,15 @@ struct NativeShareSheet: View {
         if let link = link { 
             item["com.instagram.sharedSticker.contentURL"] = link.absoluteString 
         }
-        if let appId = Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String, !appId.isEmpty {
-            item["com.instagram.sharedSticker.appID"] = appId
+        let infoPlistAppId = Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String
+        let resolvedAppId = (infoPlistAppId?.isEmpty == false) ? infoPlistAppId! : "4085067598477084"
+        if !resolvedAppId.isEmpty {
+            print("[NativeShareSheet] Using FacebookAppID=\(resolvedAppId == infoPlistAppId ? resolvedAppId : "<fallback>")")
+            item["com.instagram.sharedSticker.appID"] = resolvedAppId
         }
         
-        print("[NativeShareSheet] Setting pasteboard with expiration 60s")
-        UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(60)])
+        print("[NativeShareSheet] Setting pasteboard with expiration 300s")
+        UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(300)])
         
         // Try multiple URL schemes for better reliability (with canOpenURL checks)
         // 1) instagram-stories://share (preferred for stickers)
