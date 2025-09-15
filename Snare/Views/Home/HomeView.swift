@@ -549,51 +549,10 @@ struct HomeView: View {
     private var headerSection: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Menu {
-                    Button(action: { 
-                        let vm = viewModel
-                        print("[Tutorial] Following button tapped. Current phase: \(vm.tutorialPhase)")
-                        if vm.tutorialPhase == .switchToForYouIntro {
-                            print("[Tutorial] User tapped Following in Snare menu during final step. Completing tutorial.")
-                            vm.dismissFirstReviewPrompt()
-                        }
-                        selectedFeedSegment = 0
-                    }) {
-                        Label("Following", systemImage: selectedFeedSegment == 0 ? "checkmark" : "person.2")
-                    }
-                    
-                    
-                    Button(action: { 
-                        let vm = viewModel
-                        print("[Tutorial] For You button tapped. Current phase: \(vm.tutorialPhase)")
-                        if vm.tutorialPhase == .switchToForYouIntro {
-                            print("[Tutorial] User tapped For You in Snare menu during final step. Completing tutorial.")
-                            vm.dismissFirstReviewPrompt()
-                        }
-                        selectedFeedSegment = 1
-                    }) {
-                        Label("For You", systemImage: selectedFeedSegment == 1 ? "checkmark" : "star")
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Text("Snare")
-                            .font(.system(size: 32, weight: .bold, design: .serif))
-                            .foregroundColor(.primary)
-                            .accessibilityLabel("Anthology")
-                        Image(systemName: "chevron.down")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.primary)
-                            .offset(y: 2)
-                    }
-                    .contentShape(Rectangle())
-                    .simultaneousGesture(TapGesture().onEnded({
-                        let vm = viewModel
-                        if vm.tutorialPhase == .switchToForYouIntro {
-                            print("[Tutorial] Snare label tapped (menu opening). Completing tutorial.")
-                            vm.dismissFirstReviewPrompt()
-                        }
-                    }))
-                }
+                Text("Snare")
+                    .font(.system(size: 32, weight: .bold, design: .serif))
+                    .foregroundColor(.primary)
+                    .accessibilityLabel("Anthology")
 
                 Spacer()
                 
@@ -623,39 +582,7 @@ struct HomeView: View {
             .padding(.top, 0)
             .background(AppColors.background)
             
-            // Tutorial hint positioned relative to the Snare logo with dismiss X
-            if (viewModel.tutorialPhase == .switchToForYouIntro || tutorialPhaseObserver == .switchToForYouIntro) && selectedFeedSegment == 0 {
-                HStack(alignment: .center) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(.blue)
-                        Text("Tap on 'Snare' to change between For You and Following")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.white)
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 12)
-                            .background(Color.blue)
-                            .cornerRadius(10)
-                    }
-                    .padding(.leading, 20)
-                    
-                    Button(action: {
-                        print("[Tutorial] Final hint X tapped. Completing tutorial.")
-                        viewModel.dismissFirstReviewPrompt()
-                    }) {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 18, weight: .bold))
-                            .foregroundColor(.blue)
-                    }
-                    .padding(.leading, 8)
-                    
-                    Spacer()
-                }
-                .padding(.top, 8)
-                .transition(.opacity)
-                .zIndex(10)
-            }
+            
         }
     }
     
@@ -674,7 +601,7 @@ struct HomeView: View {
                         }
                     } else {
                 // Recently Played Section
-                VStack {
+                VStack(spacing: 0) {
                     // Header removed per design request
                     
                     // PHASE 3 OPTIMIZATION: Use cached data for instant display
@@ -770,6 +697,77 @@ struct HomeView: View {
                         // Cancel any remaining avatar prefetches when leaving
                         AvatarPrefetcher.shared.cancelAll()
                     }
+                
+                // Feed selector: For You / Following (below avatars)
+                HStack(spacing: 6) {
+                    Button(action: {
+                        let vm = viewModel
+                        print("[Tutorial] For You text tapped. Current phase: \(vm.tutorialPhase)")
+                        if vm.tutorialPhase == .switchToForYouIntro {
+                            print("[Tutorial] Completing tutorial after For You tap.")
+                            vm.dismissFirstReviewPrompt()
+                        }
+                        selectedFeedSegment = 1
+                    }) {
+                        Text("For You")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(selectedFeedSegment == 1 ? .blue : .secondary)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    
+                    Text("/")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundColor(.secondary)
+                    
+                    Button(action: {
+                        let vm = viewModel
+                        print("[Tutorial] Following text tapped. Current phase: \(vm.tutorialPhase)")
+                        if vm.tutorialPhase == .switchToForYouIntro {
+                            print("[Tutorial] Completing tutorial after Following tap.")
+                            vm.dismissFirstReviewPrompt()
+                        }
+                        selectedFeedSegment = 0
+                    }) {
+                        Text("Following")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(selectedFeedSegment == 0 ? .blue : .secondary)
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, -4)
+                .padding(.top, -4)
+                
+                // Tutorial hint below selector
+                if (viewModel.tutorialPhase == .switchToForYouIntro || tutorialPhaseObserver == .switchToForYouIntro) && selectedFeedSegment == 0 {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundColor(.blue)
+                        Text("Tap For You or Following to switch the feed")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundColor(.white)
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 12)
+                            .background(Color.blue)
+                            .cornerRadius(10)
+                        Button(action: {
+                            print("[Tutorial] Final hint X tapped. Completing tutorial.")
+                            viewModel.dismissFirstReviewPrompt()
+                        }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 18, weight: .bold))
+                                .foregroundColor(.blue)
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 6)
+                    .transition(.opacity)
+                    .zIndex(10)
+                }
                 
                 // Posting indicator (like Instagram)
                 if viewModel.isPostingContent {
