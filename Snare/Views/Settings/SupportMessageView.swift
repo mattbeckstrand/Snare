@@ -12,6 +12,7 @@ struct SupportMessageView: View {
     var body: some View {
         VStack {
             TextEditor(text: $message)
+                .tint(.blue)
                 .padding()
                 .frame(maxHeight: 300)
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.3)))

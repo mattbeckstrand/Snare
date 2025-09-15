@@ -7,6 +7,7 @@ struct DiscoveryComment: Codable, Identifiable {
     let content: String
     let createdAt: Date
     let parentId: UUID?
+    let editedAt: Date? = nil
     // Optional relationship data
     var author: Profile?
     var mentionedUsers: [Profile]?
@@ -18,6 +19,7 @@ struct DiscoveryComment: Codable, Identifiable {
         case createdAt = "created_at"
         case parentId = "parent_id"
         case mentionedUsers = "mentioned_users"
+        case editedAt = "edited_at"
     }
 }
 

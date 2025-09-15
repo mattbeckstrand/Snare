@@ -1,5 +1,6 @@
 import SwiftUI
 import Kingfisher
+import Combine
 
 struct UserReviewsSection: View {
     @ObservedObject var viewModel: ProfileViewModel
@@ -87,6 +88,23 @@ struct UserReviewsSection: View {
             }
         }
         .onAppear {
+            loadReviews()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .reviewUpdated)) { notification in
+            if let updated = notification.object as? UserFavorite {
+                // Update the changed review in place for instant UI refresh
+                if let idx = self.reviews.firstIndex(where: { $0.id == updated.id }) {
+                    self.reviews[idx] = updated
+                    if let profile = updated.user { self.profiles[updated.userId] = profile }
+                } else {
+                    // If not found (e.g., not currently in page), fallback to reload
+                    loadReviews()
+                }
+            } else {
+                loadReviews()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .reviewCreated)) { _ in
             loadReviews()
         }
     }

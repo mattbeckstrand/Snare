@@ -19,6 +19,8 @@ public struct Song: Identifiable, Codable, Hashable {
     // NEW: richer artist metadata
     public let artistIDs: [String]?
     public let artistNames: [String]?
+    // Explicit content flag if known (from platforms or DB)
+    public let isExplicit: Bool?
     
     public var about: String?
     
@@ -48,9 +50,10 @@ public struct Song: Identifiable, Codable, Hashable {
         case artistIDs = "artist_ids"
         case artistNames = "artist_names"
         case about
+        case isExplicit = "is_explicit"
     }
 
-    public init(id: UUID, title: String, artist: String, album: String, albumArtUrl: String, duration: Double, genre: String?, releaseDate: Date?, createdAt: Date, spotifyId: String?, appleMusicId: String?, previewUrl: String?, externalUrls: [String : String]?, playedAt: Date?, isrc: String?, artistIDs: [String]? = nil, artistNames: [String]? = nil, about: String? = nil) {
+    public init(id: UUID, title: String, artist: String, album: String, albumArtUrl: String, duration: Double, genre: String?, releaseDate: Date?, createdAt: Date, spotifyId: String?, appleMusicId: String?, previewUrl: String?, externalUrls: [String : String]?, playedAt: Date?, isrc: String?, artistIDs: [String]? = nil, artistNames: [String]? = nil, about: String? = nil, isExplicit: Bool? = nil) {
         self.id = id
         self.title = title
         self.artist = artist
@@ -69,5 +72,6 @@ public struct Song: Identifiable, Codable, Hashable {
         self.artistIDs = artistIDs
         self.artistNames = artistNames
         self.about = about
+        self.isExplicit = isExplicit
     }
 } 

@@ -42,7 +42,7 @@ struct UnifiedProfileHeaderView: View {
             .padding(.top, 12)
             
             // Bio and website links - below profile pic, left aligned
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 // Bio
                 if let bio = user.bio, !bio.isEmpty {
                     Text(bio)
@@ -74,10 +74,44 @@ struct UnifiedProfileHeaderView: View {
                         }
                     }
                 }
+
+                // Ratings histogram (between bio and followers/following)
+                if ratingsSummary.totalRatings > 0 {
+                    RatingHistogramView(
+                        averageRating: ratingsSummary.average,
+                        totalRatings: ratingsSummary.totalRatings,
+                        ratingDistribution: ratingsSummary.distribution
+                    )
+                    .padding(.top, 8)
+                }
             }
             .padding(.horizontal, 16)
             .padding(.top, 8)
         }
+    }
+
+    // MARK: - Ratings Summary
+    private var ratingsSummary: (average: Double, totalRatings: Int, distribution: [Double: Int]) {
+        let favorites: [UserFavorite] = isCurrentUser ? viewModel.userFavorites : userProfileViewModel.userFavorites
+        let ratings: [Double] = favorites.compactMap { $0.rating }.filter { $0 > 0 }
+        let total = ratings.count
+        guard total > 0 else { return (0, 0, [:]) }
+
+        let average = ratings.reduce(0, +) / Double(total)
+
+        var distribution: [Double: Int] = [:]
+        for value in ratings {
+            var bucket = (value * 2.0).rounded() / 2.0
+            if bucket < 0.5 { bucket = 0.5 }
+            if bucket > 5.0 { bucket = 5.0 }
+            distribution[bucket, default: 0] += 1
+        }
+
+        for step in stride(from: 0.5, through: 5.0, by: 0.5) {
+            if distribution[step] == nil { distribution[step] = 0 }
+        }
+
+        return (average, total, distribution)
     }
     
     // MARK: - Profile Image

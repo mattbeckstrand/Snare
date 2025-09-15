@@ -68,10 +68,21 @@ public struct SongRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                 
-                Text(song.artist)
-                    .appTextStyle(.secondary)
-                    .appForeground(AppColors.secondary)
-                    .lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(song.artist)
+                        .appTextStyle(.secondary)
+                        .appForeground(AppColors.secondary)
+                        .lineLimit(1)
+                    if song.isExplicit == true {
+                        Text("E")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
+                            .background(Color.gray.opacity(0.7))
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                    }
+                }
             }
             .padding(.trailing, trailingContentPadding)
             

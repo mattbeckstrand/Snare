@@ -51,6 +51,7 @@ struct ReviewComment: Codable, Identifiable {
     let content: String
     let createdAt: Date
     let parentId: UUID? // <-- Add this for threading
+    let editedAt: Date? = nil
     // Optional relationship data
     var author: Profile?
     var mentionedUsers: [Profile]?
@@ -63,6 +64,7 @@ struct ReviewComment: Codable, Identifiable {
         case parentId = "parent_id"
         case author
         case mentionedUsers = "mentioned_users"
+        case editedAt = "edited_at"
     }
 }
 

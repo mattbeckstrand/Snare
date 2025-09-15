@@ -7,10 +7,15 @@ final class ConversationThreadViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var messages: [DirectMessage] = []
     @Published var draft: String = ""
+    @Published var isLoadingMore: Bool = false
+    @Published var hasMore: Bool = true
 
     let conversationId: String
     private let supabase = SupabaseService.shared
     private var cancellables: Set<AnyCancellable> = []
+    private let pageSize: Int = 50
+    private var oldestMessageDate: Date? = nil
+    private var didStartRealtime: Bool = false
 
     init(conversationId: String) {
         self.conversationId = conversationId
@@ -19,20 +24,47 @@ final class ConversationThreadViewModel: ObservableObject {
     func load() {
         isLoading = true
         errorMessage = nil
-        supabase.fetchDirectMessages(conversationID: conversationId)
+        supabase.fetchDirectMessages(conversationID: conversationId, limit: pageSize, before: nil)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] completion in
                 guard let self = self else { return }
                 self.isLoading = false
                 if case .failure = completion { self.errorMessage = "Failed to load messages." }
             } receiveValue: { [weak self] msgs in
-                self?.messages = msgs
-                Task { try? await self?.markRead() }
+                guard let self = self else { return }
+                self.messages = msgs
+                self.oldestMessageDate = msgs.first?.timestamp
+                self.hasMore = msgs.count >= self.pageSize
+                Task { try? await self.markRead() }
+                // Defer realtime to allow first paint
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.startRealtimeIfNeeded() }
             }
             .store(in: &cancellables)
     }
 
-    func startRealtime() {
+    func loadMore() {
+        guard !isLoadingMore, hasMore else { return }
+        isLoadingMore = true
+        let cursor = oldestMessageDate
+        supabase.fetchDirectMessages(conversationID: conversationId, limit: pageSize, before: cursor)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] completion in
+                guard let self = self else { return }
+                self.isLoadingMore = false
+                if case .failure = completion { self.errorMessage = "Failed to load older messages." }
+            } receiveValue: { [weak self] older in
+                guard let self = self else { return }
+                if older.isEmpty { self.hasMore = false; return }
+                self.messages.insert(contentsOf: older, at: 0)
+                self.oldestMessageDate = older.first?.timestamp
+                self.hasMore = older.count >= self.pageSize
+            }
+            .store(in: &cancellables)
+    }
+
+    private func startRealtimeIfNeeded() {
+        guard !didStartRealtime else { return }
+        didStartRealtime = true
         Task { [conversationId] in
             await supabase.subscribeToMessages(conversationId: conversationId) { [weak self] newMessage in
                 guard let self = self else { return }
@@ -54,6 +86,14 @@ final class ConversationThreadViewModel: ObservableObject {
             do {
                 let sent = try await supabase.sendDirectMessageAsync(conversationId: conversationId, content: pending)
                 messages.append(sent)
+                
+                // Analytics: DM sent
+                await MainActor.run {
+                    Analytics.shared.capture(.dmSent, properties: [
+                        "message_length": pending.count,
+                        "conversation_id": conversationId
+                    ])
+                }
             } catch {
                 errorMessage = "Failed to send message."
             }

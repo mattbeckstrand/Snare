@@ -333,6 +333,43 @@ class SupabaseService: ObservableObject {
         }
         .eraseToAnyPublisher()
     }
+
+    /// Fetch direct messages with pagination support. Returns messages in ascending (oldest->newest) order.
+    func fetchDirectMessages(conversationID: String, limit: Int, before: Date? = nil) -> AnyPublisher<[DirectMessage], Error> {
+        print("[SupabaseService][DM] fetchDirectMessages paged convo=\(conversationID.prefix(8)) limit=\(limit) before=\(before?.iso8601String ?? "nil")")
+        return Future { promise in
+            Task {
+                do {
+                    let base = self.client.database
+                        .from("direct_messages")
+                        .select("id, conversationId:conversation_id, senderId:sender_id, content, timestamp, isRead:is_read, messageType:message_type, attachment")
+                        .eq("conversation_id", value: conversationID)
+
+                    let filtered = {
+                        if let before = before {
+                            return base.lt("timestamp", value: before.iso8601String)
+                        } else {
+                            return base
+                        }
+                    }()
+
+                    let rowsQuery = filtered
+                        .order("timestamp", ascending: false)
+                        .limit(limit)
+
+                    var messages: [DirectMessage] = try await rowsQuery.execute().value
+                    // Reverse to chronological ascending for UI
+                    messages.reverse()
+                    print("[SupabaseService][DM] fetchDirectMessages paged count=\(messages.count)")
+                    promise(.success(messages))
+                } catch {
+                    print("[SupabaseService][Error][DM] fetchDirectMessages paged failed: \(error)")
+                    promise(.failure(error))
+                }
+            }
+        }
+        .eraseToAnyPublisher()
+    }
     
     
     

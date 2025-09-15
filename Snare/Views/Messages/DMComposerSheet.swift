@@ -50,6 +50,7 @@ struct DMComposerSheet: View {
                         ZStack(alignment: .topLeading) {
                             TextEditor(text: $draft)
                                 .focused($isEditingMessage)
+                                .tint(.blue)
                                 .frame(minHeight: 44)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 10)

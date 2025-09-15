@@ -553,6 +553,13 @@ struct FriendsView: View {
             await MainActor.run {
                 self.searchResults = profiles
                 self.isSearching = false
+                
+                // Analytics: Search performed
+                Analytics.shared.capture(.searchPerformed, properties: [
+                    "query_length": query.count,
+                    "results_count": profiles.count,
+                    "search_type": "users"
+                ])
             }
         } catch {
             await MainActor.run {

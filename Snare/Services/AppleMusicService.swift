@@ -758,6 +758,9 @@ final class AppleMusicService {
         let releaseDate = track.releaseDate ?? Date()
         let createdAt = Date()
         
+        // Check for explicit content flag
+        let isExplicit = track.contentRating == .explicit
+        
         return Song(
             id: stableId,
             title: title,
@@ -775,7 +778,9 @@ final class AppleMusicService {
             playedAt: nil,
             isrc: nil, // Apple Music doesn't provide ISRC through MusicKit
             artistIDs: nil,
-            artistNames: artistNamesArr
+            artistNames: artistNamesArr,
+            about: nil,
+            isExplicit: isExplicit
         )
     }
 
@@ -804,6 +809,9 @@ final class AppleMusicService {
         let releaseDate = appleSong.releaseDate ?? Date()
         let createdAt = Date()
         
+        // Check for explicit content flag
+        let isExplicit = appleSong.contentRating == .explicit
+        
         return Song(
             id: stableId,
             title: title,
@@ -821,7 +829,9 @@ final class AppleMusicService {
             playedAt: playedAt,
             isrc: nil, // Apple Music doesn't provide ISRC through MusicKit
             artistIDs: nil,
-            artistNames: artistNamesArr
+            artistNames: artistNamesArr,
+            about: nil,
+            isExplicit: isExplicit
         )
     }
     

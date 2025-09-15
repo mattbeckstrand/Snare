@@ -246,6 +246,11 @@ class MusicServiceManager: ObservableObject {
     ///   - song: The requested song to play
     ///   - debugTag: Optional tag to identify the caller (e.g., "reels", "profile") for debugging
     func playSong(_ song: Song, debugTag: String? = nil) async throws {
+        // Respect explicit content preference for playback
+        let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+        if showExplicit == false, (song.isExplicit ?? false) {
+            throw PlaybackError.platformFailure("Explicit content disabled in preferences")
+        }
         let requestId = UUID().uuidString
         print("[Playback][start] id=\(requestId) tag=\(debugTag ?? "-") title=\(song.title) artist=\(song.artist) platforms=\(platformStatus())")
         // If the requested song is already playing, toggle pause

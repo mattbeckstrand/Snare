@@ -2,46 +2,109 @@ import SwiftUI
 
 struct ConversationThreadView: View {
     @StateObject var viewModel: ConversationThreadViewModel
+    @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedReviewForDetail: UserFavorite? = nil
 
     var body: some View {
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 10) {
+                        if viewModel.hasMore {
+                            HStack {
+                                if viewModel.isLoadingMore {
+                                    ProgressView().scaleEffect(0.8)
+                                }
+                                Button(action: { viewModel.loadMore() }) {
+                                    Text(viewModel.isLoadingMore ? "Loading…" : "Load earlier messages")
+                                        .font(.footnote)
+                                }
+                                .disabled(viewModel.isLoadingMore)
+                                Spacer()
+                            }
+                            .padding(.vertical, 4)
+                        }
                         ForEach(viewModel.messages) { msg in
-                            MessageBubble(message: msg)
-                                .id(msg.id)
+                            MessageBubble(
+                                message: msg,
+                                selectedSong: $selectedSongForDetail,
+                                selectedReview: $selectedReviewForDetail
+                            )
+                            .id(msg.id)
                         }
                     }
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
                 }
                 .onChange(of: viewModel.messages.count) { _ in
-                    if let last = viewModel.messages.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
+                    if let last = viewModel.messages.last {
+                        // Avoid heavy animation on initial large loads
+                        if viewModel.messages.count < 60 {
+                            withAnimation {
+                                proxy.scrollTo(last.id, anchor: .bottom)
+                            }
+                        } else {
+                            proxy.scrollTo(last.id, anchor: .bottom)
+                        }
+                    }
                 }
             }
 
             composer
         }
         .navigationTitle("Conversation")
-        .onAppear { viewModel.load(); viewModel.startRealtime() }
+        .onAppear { viewModel.load() }
         .onDisappear { viewModel.stopRealtime() }
         .background(
-            LinearGradient(
-                colors: [
-                    Color(UIColor.systemBackground),
-                    Color(UIColor.secondarySystemBackground)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(UIColor.systemBackground),
+                        Color(UIColor.secondarySystemBackground)
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .ignoresSafeArea()
+
+                // Hidden navigation links for DM attachment taps
+                NavigationLink(
+                    destination: Group {
+                        if let song = selectedSongForDetail {
+                            NewSongDetailView(song: song)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedSongForDetail != nil },
+                        set: { if !$0 { selectedSongForDetail = nil } }
+                    )
+                ) { EmptyView() }
+                .hidden()
+
+                NavigationLink(
+                    destination: Group {
+                        if let review = selectedReviewForDetail {
+                            ReviewDetailView(favorite: review, profile: review.user)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: Binding(
+                        get: { selectedReviewForDetail != nil },
+                        set: { if !$0 { selectedReviewForDetail = nil } }
+                    )
+                ) { EmptyView() }
+                .hidden()
+            }
         )
     }
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
             TextField("Message", text: $viewModel.draft, axis: .vertical)
+                .tint(.blue)
                 .textFieldStyle(.roundedBorder)
                 .lineLimit(1...5)
             Button(action: viewModel.send) {
@@ -67,6 +130,8 @@ struct ConversationThreadView: View {
 
 private struct MessageBubble: View {
     let message: DirectMessage
+    @Binding var selectedSong: Song?
+    @Binding var selectedReview: UserFavorite?
     var isMine: Bool {
         guard let myId = AuthService.shared.session?.user.id.uuidString else { return false }
         return myId.lowercased() == message.senderId.lowercased()
@@ -89,8 +154,14 @@ private struct MessageBubble: View {
         VStack(alignment: isMine ? .trailing : .leading, spacing: 6) {
             // Attachment (song) if present
             if message.messageType == "song", let song = message.attachment?.song?.toSong() {
-                SongRow(song: song, timestamp: nil, source: nil)
-                    .padding(.bottom, 2)
+                SongRow(
+                    song: song,
+                    timestamp: nil,
+                    source: nil,
+                    onAlbumArtTapped: { selectedSong = song },
+                    onRowTapped: { selectedSong = song }
+                )
+                .padding(.bottom, 2)
             }
             // Attachment (review) if present
             if message.messageType == "review", let review = message.attachment?.review {
@@ -146,6 +217,16 @@ private struct MessageBubble: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
                 )
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if let reviewId = UUID(uuidString: review.id) {
+                        Task {
+                            if let full = try? await UnifiedReviewService.shared.fetchReviewById(reviewId) {
+                                await MainActor.run { selectedReview = full }
+                            }
+                        }
+                    }
+                }
                 .padding(.bottom, 2)
             }
             // Message text

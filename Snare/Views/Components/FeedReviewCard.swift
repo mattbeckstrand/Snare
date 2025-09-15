@@ -67,6 +67,9 @@ struct FeedReviewCard: View {
         let png = image.pngData()
         let jpeg = image.jpegData(compressionQuality: 0.9)
         let link = URL(string: "https://snaremusic.app/review/\(favorite.id.uuidString)")
+        let jpegBytes = jpeg?.count ?? 0
+        let hasAppId = ((Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String).map { !$0.isEmpty } ?? false)
+        print("[FeedReviewCard] IG payload bytes=\(jpegBytes) link=\(link?.absoluteString ?? "nil") appIdPresent=\(hasAppId)")
         var item: [String: Any] = [
             "com.instagram.sharedSticker.backgroundTopColor": "#111111",
             "com.instagram.sharedSticker.backgroundBottomColor": "#000000"
@@ -76,26 +79,47 @@ struct FeedReviewCard: View {
         if let appId = Bundle.main.object(forInfoDictionaryKey: "FacebookAppID") as? String, !appId.isEmpty {
             item["com.instagram.sharedSticker.appID"] = appId
         }
+        print("[FeedReviewCard] Setting pasteboard with expiration 60s")
         UIPasteboard.general.setItems([item], options: [.expirationDate: Date().addingTimeInterval(60)])
         // Try multiple URL schemes for better reliability
         if var comps = URLComponents(string: "instagram-stories://share") {
             if !bundleId.isEmpty { comps.queryItems = [URLQueryItem(name: "source_application", value: bundleId)] }
-            if let url = comps.url, UIApplication.shared.canOpenURL(url) {
+            if let url = comps.url {
+                let canOpen = UIApplication.shared.canOpenURL(url)
+                print("[FeedReviewCard] canOpen instagram-stories://share -> \(canOpen)")
+                if canOpen {
+                    let opened = await UIApplication.shared.open(url, options: [:])
+                    print("[FeedReviewCard] open instagram-stories://share opened=\(opened)")
+                    if opened { return }
+                }
+            }
+        }
+        if let url = URL(string: "instagram://story-camera") {
+            let canOpen = UIApplication.shared.canOpenURL(url)
+            print("[FeedReviewCard] canOpen instagram://story-camera -> \(canOpen)")
+            if canOpen {
                 let opened = await UIApplication.shared.open(url, options: [:])
+                print("[FeedReviewCard] open instagram://story-camera opened=\(opened)")
                 if opened { return }
             }
         }
-        if let url = URL(string: "instagram://story-camera"), UIApplication.shared.canOpenURL(url) {
-            let opened = await UIApplication.shared.open(url, options: [:])
-            if opened { return }
+        if let url = URL(string: "instagram://app") {
+            let canOpen = UIApplication.shared.canOpenURL(url)
+            print("[FeedReviewCard] canOpen instagram://app -> \(canOpen)")
+            if canOpen {
+                let opened = await UIApplication.shared.open(url, options: [:])
+                print("[FeedReviewCard] open instagram://app opened=\(opened)")
+                if opened { return }
+            }
         }
-        if let url = URL(string: "instagram://app"), UIApplication.shared.canOpenURL(url) {
-            let opened = await UIApplication.shared.open(url, options: [:])
-            if opened { return }
-        }
-        if let storeUrl = URL(string: "itms-apps://itunes.apple.com/app/instagram/id389801252"), UIApplication.shared.canOpenURL(storeUrl) {
-            _ = await UIApplication.shared.open(storeUrl, options: [:])
-            return
+        if let storeUrl = URL(string: "itms-apps://itunes.apple.com/app/instagram/id389801252") {
+            let canOpen = UIApplication.shared.canOpenURL(storeUrl)
+            print("[FeedReviewCard] canOpen App Store -> \(canOpen)")
+            if canOpen {
+                print("[FeedReviewCard] Opening App Store fallback for Instagram")
+                _ = await UIApplication.shared.open(storeUrl, options: [:])
+                return
+            }
         }
         presentSystemShare()
     }

@@ -128,6 +128,13 @@ actor RelationshipService {
         // PERF OPTIMIZATION: Post notification immediately for UI updates
         await MainActor.run {
             NotificationCenter.default.post(name: .friendsDataChanged, object: nil)
+            
+            // Analytics: User followed
+            Analytics.shared.capture(.userFollowed, properties: [
+                "target_user_id": userId.uuidString,
+                "relationship_status": status.rawValue,
+                "is_private_account": targetUserIsPrivate
+            ])
         }
 
         // PERF OPTIMIZATION: Defer non-critical operations to background
