@@ -332,18 +332,15 @@ struct MusicReelsView: View {
 
     
 
-    // Apply prepared artwork/audio atomically with light crossfade
+    // Apply prepared swap but route through ViewModel's onPageSettled to ensure logging
     private func applyPreparedSwap(targetIndex: Int) {
         isTransitioning = true
         currentIndex = targetIndex
         let targetSong = viewModel.recommendations[targetIndex]
-        // Set background image immediately from prepared map if available
-        // ArtworkView will load from Kingfisher cache; no explicit image swap needed
-        // Start playback using prepared audio if available
         log("PreparedSwap", "toIndex=\(targetIndex) title=\(targetSong.title)")
-        viewModel.playPrepared(songId: targetSong.id)
-        // Removed haptic feedback to avoid vibrations during scroll transitions
-        // Ensure neighbors remain prepared
+        // Use unified path that logs previous impression_end and sets start for new reel
+        viewModel.onPageSettled(to: targetIndex)
+        // Keep prefetch warm in background
         Task { await viewModel.prepareAssets(for: [targetIndex - 1, targetIndex, targetIndex + 1].filter { viewModel.recommendations.indices.contains($0) }) }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) { isTransitioning = false }
     }

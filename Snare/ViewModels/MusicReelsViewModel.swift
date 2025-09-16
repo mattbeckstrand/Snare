@@ -44,8 +44,14 @@ class MusicReelsViewModel: ObservableObject {
     private var persistPositionWorkItem: DispatchWorkItem?
     private var isLoadingMore: Bool = false
     private var hasCleanedUp: Bool = false
+    // Track impression start timestamps even when playback never begins
+    private var impressionStartAtBySongId: [UUID: Date] = [:]
+    // Track add-to-library intent to record at impression_end
+    private var pendingAddedToLibrary: Set<UUID> = []
     // Audio prefetch cache for next/previous items
     private var audioPrefetchAssets: [UUID: AVURLAsset] = [:]
+    // Pending per-song rating to flush on impression_end (values: 'thumbs_up'|'thumbs_down'|'neutral')
+    private var pendingRatingBySongId: [UUID: String] = [:]
     // Persistence keys for restoring last viewed reel position
     private let lastReelsSongIdKey = "lastReelsSongId"
     private let lastReelsIndexKey = "lastReelsIndex"
@@ -133,34 +139,13 @@ class MusicReelsViewModel: ObservableObject {
         await MainActor.run { songRatings[song.id.uuidString] = rating }
         
         do {
-            let context = createRatingContext(for: song, rating: rating)
             // Ensure song exists in DB and use canonical ID to avoid FK errors
             try await musicService.storeSong(song)
             let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
-            let ratingRecord = SongRating(
-                id: UUID(),
-                userId: AuthService.shared.session?.user.id.uuidString ?? "",
-                songId: canonicalSongId,
-                rating: rating,
-                timestamp: Date(),
-                context: context
-            )
-            try await SupabaseService.shared.saveSongRating(ratingRecord)
-            // Log reel action event for rating
+            
+            // Store rating intent to be written on next impression_end event
             let eventType: String = (rating == .thumbsUp ? "thumbs_up" : (rating == .thumbsDown ? "thumbs_down" : "neutral"))
-            Task { [weak self] in
-                guard let self else { return }
-                await self.supabaseService.logReelImpressionEnd(
-                    songId: song.id,
-                    sessionId: self.reelSessionId,
-                    positionInSession: self.reelSessionPosition,
-                    startedAt: self.previewStartTime ?? Date(),
-                    endedAt: Date(),
-                    dwellSeconds: self.previewStartTime.map { Date().timeIntervalSince($0) },
-                    pctWatched: self.previewProgress,
-                    context: ["source": "reels", "ratingEvent": eventType]
-                )
-            }
+            pendingRatingBySongId[song.id] = eventType
             await updateRecommendations(based: rating, for: song)
         } catch {
             await MainActor.run { songRatings.removeValue(forKey: song.id.uuidString) }
@@ -247,19 +232,54 @@ class MusicReelsViewModel: ObservableObject {
     /// Called when paging has settled on a specific index. Starts playback immediately and prefetches neighbors.
     func onPageSettled(to index: Int) {
         guard recommendations.indices.contains(index) else { return }
+        // Capture previous song before switching index
+        let previousSong: Song? = recommendations.indices.contains(currentIndex) ? recommendations[currentIndex] : nil
         currentIndex = index
         let song = recommendations[index]
+        // Log impression_end for the previous song when moving to a new one
+        if let prev = previousSong, prev.id != song.id, let startTs = impressionStartAtBySongId[prev.id] {
+            let endTs = Date()
+            let dwell = endTs.timeIntervalSince(startTs)
+            let prevPosition = reelSessionPosition // Use current position for the song we're leaving
+            
+            Task { [weak self] in
+                guard let self else { return }
+                let rating = self.pendingRatingBySongId[prev.id]
+                let added = self.pendingAddedToLibrary.contains(prev.id)
+                let pctWatched = self.previewProgress // Capture current preview progress
+                // Ensure song exists and use canonical ID for FK safety
+                var eventSongId: UUID = prev.id
+                do {
+                    try await self.musicService.storeSong(prev)
+                    let canonical = try await self.musicService.getCanonicalSongId(for: prev)
+                    eventSongId = canonical
+                } catch {
+                    // Best effort: fall back to provided ID if canonical fetch fails
+                }
+
+                await self.supabaseService.logReelImpressionEnd(
+                    songId: eventSongId,
+                    sessionId: self.reelSessionId,
+                    positionInSession: prevPosition,
+                    startedAt: startTs,
+                    endedAt: endTs,
+                    dwellSeconds: dwell,
+                    pctWatched: pctWatched,
+                    rating: rating,
+                    addedToLibrary: added,
+                    context: ["source": "reels"]
+                )
+                
+                // Clean up pending data for this song
+                self.pendingRatingBySongId.removeValue(forKey: prev.id)
+                self.pendingAddedToLibrary.remove(prev.id)
+            }
+            impressionStartAtBySongId.removeValue(forKey: prev.id)
+        }
         // New session tracking for each impression
         reelSessionPosition += 1
-        Task { [weak self] in
-            guard let self else { return }
-            await self.supabaseService.logReelImpressionStart(
-                songId: song.id,
-                sessionId: self.reelSessionId,
-                positionInSession: self.reelSessionPosition,
-                context: ["source": "reels"]
-            )
-        }
+        // Remember the time we started this impression (no longer logging impression_start)
+        impressionStartAtBySongId[song.id] = Date()
         // Persist current position for restoration next time (debounced)
         persistPositionWorkItem?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -301,6 +321,9 @@ class MusicReelsViewModel: ObservableObject {
         do {
             // Store the song in our database first
             try await musicService.storeSong(song)
+            // Resolve canonical ID to satisfy FK constraints when logging
+            let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+            // No separate added_to_library event; we'll record a thumbs_up with added_to_library=true below
             
             // Try to add to connected music platforms
             if musicServiceManager.isConnected(to: .spotify) {
@@ -311,20 +334,15 @@ class MusicReelsViewModel: ObservableObject {
                 try await addToAppleMusicLibrary(song)
             }
             
+            // Defer logging; mark intent to be flushed on impression_end
+            pendingAddedToLibrary.insert(song.id)
+            pendingRatingBySongId[song.id] = SongRating.RatingType.thumbsUp.rawValue
+
             // Mark success for UI and haptic feedback
             addedSongIds.insert(song.id)
             let generator = UINotificationFeedbackGenerator()
             generator.notificationOccurred(.success)
-            // Log event
-            Task { [weak self] in
-                guard let self else { return }
-                await self.supabaseService.logReelAddedToLibrary(
-                    songId: song.id,
-                    sessionId: self.reelSessionId,
-                    positionInSession: self.reelSessionPosition,
-                    context: ["source": "reels"]
-                )
-            }
+            // Event will be logged at the next impression_end
         } catch {
             print("Error adding song to library: \(error)")
             self.error = "Failed to add song to library"
@@ -343,6 +361,9 @@ class MusicReelsViewModel: ObservableObject {
         
         hasCleanedUp = true
         print("[MusicReels] 🧹 Starting cleanup...")
+        
+        // Log impression_end for current song if we have one
+        logFinalImpressionIfNeeded()
         
         // Stop preview timer first to prevent any crashes
         stopPreviewTimer()
@@ -365,6 +386,50 @@ class MusicReelsViewModel: ObservableObject {
         }
         
         print("[MusicReels] Cleanup completed")
+    }
+    
+    private func logFinalImpressionIfNeeded() {
+        guard let currentSong = currentPlayingSong ?? (recommendations.indices.contains(currentIndex) ? recommendations[currentIndex] : nil),
+              let startTs = impressionStartAtBySongId[currentSong.id] else {
+            return
+        }
+        
+        let endTs = Date()
+        let dwell = endTs.timeIntervalSince(startTs)
+        
+        Task { [weak self] in
+            guard let self else { return }
+            let rating = self.pendingRatingBySongId[currentSong.id]
+            let added = self.pendingAddedToLibrary.contains(currentSong.id)
+            let pctWatched = self.previewProgress
+            // Ensure song exists and use canonical ID for FK safety
+            var eventSongId: UUID = currentSong.id
+            do {
+                try await self.musicService.storeSong(currentSong)
+                let canonical = try await self.musicService.getCanonicalSongId(for: currentSong)
+                eventSongId = canonical
+            } catch {
+            }
+
+            await self.supabaseService.logReelImpressionEnd(
+                songId: eventSongId,
+                sessionId: self.reelSessionId,
+                positionInSession: self.reelSessionPosition,
+                startedAt: startTs,
+                endedAt: endTs,
+                dwellSeconds: dwell,
+                pctWatched: pctWatched,
+                rating: rating,
+                addedToLibrary: added,
+                context: ["source": "reels", "reason": "cleanup"]
+            )
+            
+            // Clean up pending data
+            self.pendingRatingBySongId.removeValue(forKey: currentSong.id)
+            self.pendingAddedToLibrary.remove(currentSong.id)
+        }
+        
+        impressionStartAtBySongId.removeValue(forKey: currentSong.id)
     }
     
     // Reset the ViewModel state for fresh presentation
@@ -734,7 +799,7 @@ class MusicReelsViewModel: ObservableObject {
         // Pause local preview player if active
         audioPlayer?.pause()
         isPlaying = false
-        if let song = currentPlayingSong { logImpressionEndIfNeeded(for: song) }
+        // Do not log impression_end here; we consolidate logging on page transitions
         // Stop the preview timer when pausing
         stopPreviewTimer()
         // Also pause any active platform playback
@@ -777,7 +842,7 @@ class MusicReelsViewModel: ObservableObject {
             timeObserverToken = nil
             timeObserverPlayer = nil
         }
-        if let song = currentPlayingSong { logImpressionEndIfNeeded(for: song) }
+        // Do not log impression_end here; we consolidate logging on page transitions
         audioPlayer?.pause()
         audioPlayer?.replaceCurrentItem(with: nil)
         isPlaying = false
@@ -860,23 +925,9 @@ class MusicReelsViewModel: ObservableObject {
         previewTimeRemaining = 30
     }
     private func logImpressionEndIfNeeded(for song: Song) {
-        let end = Date()
-        let start = previewStartTime
-        let dwell = start.map { end.timeIntervalSince($0) } ?? nil
-        let pct = previewProgress
-        Task { [weak self] in
-            guard let self else { return }
-            await self.supabaseService.logReelImpressionEnd(
-                songId: song.id,
-                sessionId: self.reelSessionId,
-                positionInSession: self.reelSessionPosition,
-                startedAt: start ?? end,
-                endedAt: end,
-                dwellSeconds: dwell,
-                pctWatched: pct,
-                context: ["source": "reels"]
-            )
-        }
+        // Deprecated: impression_end is now logged only on page transitions in onPageSettled
+        // Keeping function to avoid refactors; no-op intentionally.
+        impressionStartAtBySongId.removeValue(forKey: song.id)
     }
     /// Ensure there are at least `minAhead` items available ahead of the given index.
     private func ensureAheadBuffer(minAhead: Int, fromIndex index: Int) async {

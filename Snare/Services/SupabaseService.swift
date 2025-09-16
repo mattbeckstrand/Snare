@@ -577,7 +577,7 @@ class SupabaseService: ObservableObject {
 
     /// Mark all messages in a conversation as read for the current user
     func markMessagesRead(conversationId: String) async throws {
-        guard let userId = authService.session?.user.id.uuidString else { return }
+        guard let userId = authService.session?.user.id.uuidString else { throw DataExportError.notAuthenticated }
         _ = try await client.database
             .from("direct_messages")
             .update(["is_read": true])
@@ -2462,25 +2462,38 @@ class SupabaseService: ObservableObject {
 // MARK: - Song Ratings
 extension SupabaseService {
     /// Upsert a song rating for the current user and song.
-    func saveSongRating(_ rating: SongRating) async throws {
+    /// - Parameters:
+    ///   - rating: The rating payload
+    ///   - addedToLibrary: When true, mark this rating event as resulting from an Add-to-Library action
+    func saveSongRating(_ rating: SongRating, addedToLibrary: Bool = false) async throws {
         guard let user = authService.session?.user else {
             throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
         }
-        // Prepare payload matching DB schema
-        struct SongRatingInsert: Encodable {
-            let id: String
+        // Prepare unified reel_events payload (rating as an event)
+        struct RatingEventInsert: Encodable {
             let user_id: String
             let song_id: String
-            let rating: String
-            let timestamp: Date
+            let event_type: String
+            let started_at: Date?
+            let ended_at: Date?
+            let dwell_seconds: Double?
+            let pct_watched: Double?
+            let session_id: String?
+            let position_in_session: Int?
             let context: [String: AnyEncodable]
+            let rating: String?
+            let added_to_library: Bool
         }
-        let payload = SongRatingInsert(
-            id: rating.id.uuidString,
+        let payload = RatingEventInsert(
             user_id: user.id.uuidString,
             song_id: rating.songId.uuidString,
-            rating: rating.rating.rawValue,
-            timestamp: rating.timestamp,
+            event_type: rating.rating.rawValue, // 'thumbs_up' | 'thumbs_down' | 'neutral'
+            started_at: rating.timestamp,
+            ended_at: rating.timestamp,
+            dwell_seconds: rating.context.listenDuration,
+            pct_watched: nil,
+            session_id: rating.context.sessionId,
+            position_in_session: nil,
             context: [
                 "timeOfDay": AnyEncodable(rating.context.timeOfDay),
                 "dayOfWeek": AnyEncodable(rating.context.dayOfWeek),
@@ -2488,16 +2501,18 @@ extension SupabaseService {
                 "previousRating": AnyEncodable(rating.context.previousRating?.rawValue ?? "null"),
                 "listenDuration": AnyEncodable(rating.context.listenDuration ?? 0),
                 "source": AnyEncodable(rating.context.source)
-            ]
+            ],
+            rating: rating.rating.rawValue,
+            added_to_library: addedToLibrary
         )
-        // Upsert with basic retry for transient failures
+        // Insert with basic retry for transient failures
         var attempt = 0
         var lastError: Error?
         while attempt < 2 {
             do {
                 try await client.database
-                    .from("reels_ratings")
-                    .upsert(payload, onConflict: "user_id,song_id")
+                    .from("reel_events")
+                    .insert(payload)
                     .execute()
                 lastError = nil
                 break
@@ -3112,6 +3127,8 @@ extension SupabaseService {
         let session_id: String?
         let position_in_session: Int?
         let context: [String: AnyEncodable]
+        let rating: String?
+        let added_to_library: Bool
     }
     
     /// Fetch ranked song recommendations for the current user from user_recommendations, preserving order by score.
@@ -3146,7 +3163,9 @@ extension SupabaseService {
             pct_watched: nil,
             session_id: sessionId.uuidString,
             position_in_session: positionInSession,
-            context: extra.mapValues(AnyEncodable.init)
+            context: extra.mapValues(AnyEncodable.init),
+            rating: nil,
+            added_to_library: false
         )
         do {
             try await client.database
@@ -3154,7 +3173,9 @@ extension SupabaseService {
                 .insert(payload)
                 .execute()
         } catch {
-            // Best-effort logging; ignore failures
+            #if DEBUG
+            print("[SupabaseService] logReelImpressionStart insert failed: \(error)")
+            #endif
         }
     }
     
@@ -3166,6 +3187,8 @@ extension SupabaseService {
                               endedAt: Date = Date(),
                               dwellSeconds: Double?,
                               pctWatched: Double?,
+                              rating: String?,
+                              addedToLibrary: Bool,
                               context extra: [String: Encodable] = [:]) async {
         guard let userId = authService.session?.user.id.uuidString else { return }
         let payload = ReelEventInsert(
@@ -3178,7 +3201,9 @@ extension SupabaseService {
             pct_watched: pctWatched,
             session_id: sessionId.uuidString,
             position_in_session: positionInSession,
-            context: extra.mapValues(AnyEncodable.init)
+            context: extra.mapValues(AnyEncodable.init),
+            rating: rating,
+            added_to_library: addedToLibrary
         )
         do {
             try await client.database
@@ -3186,35 +3211,17 @@ extension SupabaseService {
                 .insert(payload)
                 .execute()
         } catch {
-            // Best-effort logging; ignore failures
+            #if DEBUG
+            print("[SupabaseService] logReelImpressionEnd insert failed: \(error)")
+            #endif
         }
     }
     
-    /// Log that the user added the song to their library from reels.
+    /// Deprecated: We now record add-to-library as a thumbs_up rating with added_to_library=true
     func logReelAddedToLibrary(songId: UUID,
                                sessionId: UUID,
                                positionInSession: Int,
-                               context extra: [String: Encodable] = [:]) async {
-        guard let userId = authService.session?.user.id.uuidString else { return }
-        let payload = ReelEventInsert(
-            user_id: userId,
-            song_id: songId.uuidString,
-            event_type: "added_to_library",
-            started_at: nil,
-            ended_at: Date(),
-            dwell_seconds: nil,
-            pct_watched: nil,
-            session_id: sessionId.uuidString,
-            position_in_session: positionInSession,
-            context: extra.mapValues(AnyEncodable.init)
-        )
-        do {
-            try await client.database
-                .from("reel_events")
-                .insert(payload)
-                .execute()
-        } catch {
-            // Best-effort logging; ignore failures
-        }
+                               context extra: [String: Encodable] = [:]) async throws {
+        // Intentionally no-op to avoid duplicate rows
     }
 }
