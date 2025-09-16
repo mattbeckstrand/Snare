@@ -5,7 +5,7 @@ struct DiscoverySettingsView: View {
     @State private var enableRecommendations = true
     @State private var basedOnListening = true
     @State private var basedOnFriends = true
-    @State private var explicitContent = false
+    @AppStorage("showExplicitContent") private var showExplicitContent = true
     
     var body: some View {
         List {
@@ -15,7 +15,7 @@ struct DiscoverySettingsView: View {
                 if enableRecommendations {
                     Toggle("Based on Listening History", isOn: $basedOnListening)
                     Toggle("Based on Friends", isOn: $basedOnFriends)
-                    Toggle("Include Explicit Content", isOn: $explicitContent)
+                    Toggle("Include Explicit Content", isOn: $showExplicitContent)
                 }
             }
             

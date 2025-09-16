@@ -140,9 +140,13 @@ class MusicRecommendationService: ObservableObject {
             } catch {
                 // ignore
             }
-            // Final offline fallback: bundled sample songs filtered by excludedIds only
+            // Final offline fallback: bundled sample songs filtered by explicit pref and excludedIds
+            let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
             let samples = SampleContent.sampleSongs
-            let filtered = samples.filter { !excludedIds.contains($0.id) }
+            let filtered = samples.filter { song in
+                if !showExplicit, (song.isExplicit ?? false) { return false }
+                return !excludedIds.contains(song.id)
+            }
             return Array(filtered.shuffled().prefix(limit))
         }
         // Shuffle for variety and cap to limit

@@ -38,7 +38,11 @@ struct SampleContent {
             previewUrl: nil,
             externalUrls: nil,
             playedAt: nil,
-            isrc: nil
+            isrc: nil,
+            artistIDs: nil,
+            artistNames: nil,
+            about: nil,
+            isExplicit: false
         )
     }()
     
@@ -60,7 +64,11 @@ struct SampleContent {
                 previewUrl: nil,
                 externalUrls: nil,
                 playedAt: nil,
-                isrc: nil
+                isrc: nil,
+                artistIDs: nil,
+                artistNames: nil,
+                about: nil,
+                isExplicit: false
             ),
             Song(
                 id: UUID(uuidString: "33333333-3333-3333-3333-333333333333")!,
@@ -77,7 +85,11 @@ struct SampleContent {
                 previewUrl: nil,
                 externalUrls: nil,
                 playedAt: nil,
-                isrc: nil
+                isrc: nil,
+                artistIDs: nil,
+                artistNames: nil,
+                about: nil,
+                isExplicit: false
             ),
             Song(
                 id: UUID(uuidString: "44444444-4444-4444-4444-444444444444")!,
@@ -94,7 +106,11 @@ struct SampleContent {
                 previewUrl: nil,
                 externalUrls: nil,
                 playedAt: nil,
-                isrc: nil
+                isrc: nil,
+                artistIDs: nil,
+                artistNames: nil,
+                about: nil,
+                isExplicit: false
             )
         ]
     }()

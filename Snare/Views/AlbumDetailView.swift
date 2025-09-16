@@ -24,11 +24,15 @@ struct AlbumDetailView: View {
     @State private var isLoadingTracklist = false
     @State private var reviews: [UserFavorite] = []
 
+    private var albumIsExplicit: Bool {
+        return tracklist.contains { ($0.isExplicit ?? false) }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 // Album info (title + artwork)
-                AlbumInfoRow(album: album)
+                AlbumInfoRow(album: album, isExplicit: albumIsExplicit)
                     .padding(.vertical, 10)
 
                 // Primary action row
@@ -433,6 +437,7 @@ struct AlbumHeroHeaderView: View {
 // MARK: - Album Info Row
 private struct AlbumInfoRow: View {
     let album: Album
+    let isExplicit: Bool
     
     var body: some View {
         VStack(alignment: .center, spacing: 12) {
@@ -442,12 +447,23 @@ private struct AlbumInfoRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 16))
                 .shadow(radius: 6)
 
-            // Title
-            Text(album.title)
-                .font(.largeTitle).bold()
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
+            // Title + explicit badge if album marked explicit in title metadata
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(album.title)
+                    .font(.largeTitle).bold()
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                if isExplicit || isAlbumExplicit(album: album) {
+                    Text("E")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(Color.gray.opacity(0.7))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                }
+            }
 
             // Artist
             NavigationLink(destination: ArtistDetailView(artistName: album.artist)) {
@@ -487,6 +503,15 @@ struct TracklistView: View {
     }
 }
 
+// Heuristic: treat album as explicit if any track in loaded tracklist is explicit once available.
+// If tracklist is not loaded yet, fall back to simple keyword detection in title.
+private func isAlbumExplicit(album: Album) -> Bool {
+    // Keyword heuristic: common providers embed [Explicit] occasionally
+    let lowerTitle = album.title.lowercased()
+    if lowerTitle.contains("[explicit]") || lowerTitle.contains("(explicit)") { return true }
+    return false
+}
+
 // MARK: - Track Row
 struct TrackRow: View {
     let track: Song
@@ -511,13 +536,21 @@ struct TrackRow: View {
                 .foregroundColor(.secondary)
                 .frame(width: 24, alignment: .leading)
             
-            // Title & optional duration
-            VStack(alignment: .leading, spacing: 2) {
+            // Title + explicit badge
+            HStack(spacing: 6) {
                 Text(track.title)
                     .font(.body.weight(.medium))
                     .foregroundColor(isReleased ? .primary : .secondary)
                     .lineLimit(1)
-                // No unreleased tag per latest requirement
+                if track.isExplicit == true {
+                    Text("E")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 2)
+                        .background(Color.gray.opacity(0.7))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
+                }
             }
             
             Spacer()
