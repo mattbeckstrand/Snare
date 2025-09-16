@@ -84,6 +84,7 @@ class MusicRecommendationService: ObservableObject {
         
         // If everything was filtered out, try trending/new music as a secondary source (still unseen)
         if unique.isEmpty {
+            let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
             // Try trending RPC first
             do {
                 var trending = try await supabaseService.fetchTrendingSongsAsync(genre: nil, limit: limit * 4)
@@ -92,6 +93,7 @@ class MusicRecommendationService: ObservableObject {
                     guard !excludedIds.contains(song.id) else { return false }
                     if added.contains(song.id) { return false }
                     added.insert(song.id)
+                    if showExplicit == false, (song.isExplicit ?? false) { return false }
                     return true
                 }
                 if !trending.isEmpty {
@@ -115,6 +117,7 @@ class MusicRecommendationService: ObservableObject {
                     guard !excludedIds.contains(song.id) else { return false }
                     if addedNewest.contains(song.id) { return false }
                     addedNewest.insert(song.id)
+                    if showExplicit == false, (song.isExplicit ?? false) { return false }
                     return true
                 }
                 if !unseenNewest.isEmpty {
@@ -132,6 +135,7 @@ class MusicRecommendationService: ObservableObject {
                     guard !excludedIds.contains(song.id) else { return false }
                     if addedBroader.contains(song.id) { return false }
                     addedBroader.insert(song.id)
+                    if showExplicit == false, (song.isExplicit ?? false) { return false }
                     return true
                 }
                 if !unseenBroader.isEmpty {
@@ -141,7 +145,6 @@ class MusicRecommendationService: ObservableObject {
                 // ignore
             }
             // Final offline fallback: bundled sample songs filtered by explicit pref and excludedIds
-            let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
             let samples = SampleContent.sampleSongs
             let filtered = samples.filter { song in
                 if !showExplicit, (song.isExplicit ?? false) { return false }

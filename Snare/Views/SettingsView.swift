@@ -5,6 +5,7 @@ struct SettingsView: View {
     @EnvironmentObject var profileViewModel: ProfileViewModel
     @EnvironmentObject var authViewModel: AuthViewModel
     @AppStorage("colorSchemePreference") private var colorSchemePreference = "dark"
+    @AppStorage("showExplicitContent") private var showExplicitContent = true
     @State private var showingDeleteAccountAlert = false
     @State private var showingSignOutAlert = false
     
@@ -102,6 +103,18 @@ struct SettingsView: View {
                         }
                         .pickerStyle(SegmentedPickerStyle())
                         .frame(maxWidth: 180)
+                    }
+                    
+                    // Explicit content toggle (inline)
+                    HStack {
+                        SettingsRow(
+                            icon: "e.square",
+                            title: "Show Explicit Songs",
+                            subtitle: showExplicitContent ? "On" : "Off",
+                            hasDisclosure: false
+                        )
+                        Toggle("Show Explicit Songs", isOn: $showExplicitContent)
+                            .labelsHidden()
                     }
                     
                     // Discovery & Social settings removed
