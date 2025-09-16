@@ -7,8 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		EB57938B2E78C07C0051DDB1 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = EB57938A2E78C07C0051DDB1 /* PostHog */; };
 		F122B0DE2E143FF100BA2D36 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = F122B0DD2E143FF100BA2D36 /* Supabase */; };
-		F18687CA2E78B65D00B46991 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = F18687C92E78B65D00B46991 /* PostHog */; };
 		F1B5765E2E427D13009BCA58 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = F1B5765D2E427D13009BCA58 /* Kingfisher */; };
 /* End PBXBuildFile section */
 
@@ -74,7 +74,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				F18687CA2E78B65D00B46991 /* PostHog in Frameworks */,
+				EB57938B2E78C07C0051DDB1 /* PostHog in Frameworks */,
 				F1B5765E2E427D13009BCA58 /* Kingfisher in Frameworks */,
 				F122B0DE2E143FF100BA2D36 /* Supabase in Frameworks */,
 			);
@@ -150,7 +150,7 @@
 			packageProductDependencies = (
 				F122B0DD2E143FF100BA2D36 /* Supabase */,
 				F1B5765D2E427D13009BCA58 /* Kingfisher */,
-				F18687C92E78B65D00B46991 /* PostHog */,
+				EB57938A2E78C07C0051DDB1 /* PostHog */,
 			);
 			productName = Snare;
 			productReference = F122AFAF2E143E0F00BA2D36 /* Snare.app */;
@@ -647,15 +647,15 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		EB57938A2E78C07C0051DDB1 /* PostHog */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F1A4FEC32E74D2BF00DC69AC /* XCRemoteSwiftPackageReference "posthog-ios" */;
+			productName = PostHog;
+		};
 		F122B0DD2E143FF100BA2D36 /* Supabase */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = EBE325892DC72A3100784985 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
-		};
-		F18687C92E78B65D00B46991 /* PostHog */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = F1A4FEC32E74D2BF00DC69AC /* XCRemoteSwiftPackageReference "posthog-ios" */;
-			productName = PostHog;
 		};
 		F1B5765D2E427D13009BCA58 /* Kingfisher */ = {
 			isa = XCSwiftPackageProductDependency;
