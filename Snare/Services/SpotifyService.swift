@@ -112,18 +112,36 @@ final class SpotifyService {
         let topTracksUrl = URL(string: "https://api.spotify.com/v1/me/top/tracks?limit=5&time_range=short_term")!
         var topTracksRequest = URLRequest(url: topTracksUrl)
         topTracksRequest.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        
-        let (topTracksData, _) = try await URLSession.shared.data(for: topTracksRequest)
-        let topTracksResponse = try JSONDecoder().decode(SpotifyPagingObject<SpotifyTrackObject>.self, from: topTracksData)
-        
-        let seedTracks = topTracksResponse.items.prefix(5).map { $0.id }.joined(separator: ",")
+        let (topTracksData, topTracksResp) = try await URLSession.shared.data(for: topTracksRequest)
+        if let http = topTracksResp as? HTTPURLResponse {
+            if http.statusCode == 204 { // No Content
+                print("[SpotifyService] Top tracks returned 204 No Content; using genre seeds for recommendations")
+            } else if !(200...299).contains(http.statusCode) {
+                print("[SpotifyService] Top tracks HTTP \(http.statusCode); using genre seeds for recommendations")
+            }
+        }
+        var seedTracks = ""
+        if !topTracksData.isEmpty {
+            if let top = try? JSONDecoder().decode(SpotifyPagingObject<SpotifyTrackObject>.self, from: topTracksData) {
+                seedTracks = top.items.prefix(5).map { $0.id }.joined(separator: ",")
+            } else {
+                print("[SpotifyService] Failed to decode top tracks JSON; falling back to genre seeds")
+            }
+        }
         
         // Get recommendations based on top tracks
         var components = URLComponents(string: "https://api.spotify.com/v1/recommendations")!
-        components.queryItems = [
-            URLQueryItem(name: "seed_tracks", value: seedTracks),
-            URLQueryItem(name: "limit", value: "20")
-        ]
+        var query: [URLQueryItem] = [URLQueryItem(name: "limit", value: "20")]
+        if seedTracks.isEmpty {
+            // Fallback to popular genre seeds when user has no top tracks
+            query.append(URLQueryItem(name: "seed_genres", value: "pop,hip-hop,rock"))
+        } else {
+            query.append(URLQueryItem(name: "seed_tracks", value: seedTracks))
+        }
+        // Prefer user's country market for relevance
+        let country = Locale.current.region?.identifier.uppercased() ?? "US"
+        query.append(URLQueryItem(name: "market", value: country))
+        components.queryItems = query
         
         guard let url = components.url else {
             throw SpotifyError.apiError("Invalid URL")
@@ -131,10 +149,19 @@ final class SpotifyService {
         
         var request = URLRequest(url: url)
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        
-        let (data, _) = try await URLSession.shared.data(for: request)
-        let response = try JSONDecoder().decode(SpotifyRecommendationsResponse.self, from: data)
-        
+        let (data, resp) = try await URLSession.shared.data(for: request)
+        if let http = resp as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            print("[SpotifyService] Recommendations HTTP \(http.statusCode)")
+            return []
+        }
+        guard !data.isEmpty else {
+            print("[SpotifyService] Recommendations returned empty body")
+            return []
+        }
+        guard let response = try? JSONDecoder().decode(SpotifyRecommendationsResponse.self, from: data) else {
+            print("[SpotifyService] Failed to decode recommendations JSON")
+            return []
+        }
         var songs: [Song] = []
         for track in response.tracks {
             let song = await convertToAppSong(track)
@@ -363,6 +390,18 @@ final class SpotifyService {
     
     // MARK: - Helpers
     
+    private func parseSpotifyReleaseDateString(_ s: String) -> Date? {
+        // Spotify can return yyyy-MM-dd, yyyy-MM, or yyyy
+        let fmts = ["yyyy-MM-dd", "yyyy-MM", "yyyy"]
+        let df = DateFormatter()
+        df.locale = Locale(identifier: "en_US_POSIX")
+        for f in fmts {
+            df.dateFormat = f
+            if let d = df.date(from: s) { return d }
+        }
+        return nil
+    }
+
     private func convertToAppSong(_ track: SpotifyTrackObject, playedAt: Date? = nil) async -> Song {
         // Prepare core fields
         let title = track.name
@@ -382,15 +421,8 @@ final class SpotifyService {
         )
         let genre = track.album.genres?.first ?? ""
         let releaseDate: Date? = {
-            let formatter = ISO8601DateFormatter()
             if let dateString = track.album.releaseDate {
-                // Handle both yyyy-MM-dd and yyyy formats
-                if dateString.count == 10 {
-                    formatter.formatOptions = [.withFullDate]
-                } else if dateString.count == 4 {
-                    return formatter.date(from: "\(dateString)-01-01T00:00:00Z")
-                }
-                return formatter.date(from: dateString)
+                return parseSpotifyReleaseDateString(dateString)
             }
             return nil
         }()
@@ -424,15 +456,8 @@ final class SpotifyService {
 
     private func convertToAppAlbum(_ album: SpotifyAlbumObject) async -> Album {
         let releaseDate: Date? = {
-            let formatter = ISO8601DateFormatter()
             if let dateString = album.releaseDate {
-                // Handle both yyyy-MM-dd and yyyy formats
-                if dateString.count == 10 {
-                    formatter.formatOptions = [.withFullDate]
-                } else if dateString.count == 4 {
-                    return formatter.date(from: "\(dateString)-01-01T00:00:00Z")
-                }
-                return formatter.date(from: dateString)
+                return parseSpotifyReleaseDateString(dateString)
             }
             return nil
         }()
@@ -539,25 +564,22 @@ final class SpotifyService {
         } catch {
             return []
         }
-        
-        // Try to get more recent releases by using a larger limit and filtering by date
-        let fetchLimit = min(50, limit * 3) // Fetch more to filter for recent ones
-        let url = "https://api.spotify.com/v1/browse/new-releases?limit=\(fetchLimit)&offset=\(offset)"
-        
+
+        // Prefer user's country for better relevance
+        let country = Locale.current.region?.identifier.uppercased() ?? "US"
+
+        // Fetch a larger page so we can rank/filter by popularity and recency
+        let fetchLimit = min(50, max(limit * 3, 20))
+        let url = "https://api.spotify.com/v1/browse/new-releases?limit=\(fetchLimit)&offset=\(offset)&country=\(country)"
+
         var request = URLRequest(url: URL(string: url)!)
         request.httpMethod = "GET"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        
+
         let (data, _) = try await URLSession.shared.data(for: request)
-        
-        struct NewReleasesResponse: Codable {
-            let albums: AlbumsContainer
-        }
-        
-        struct AlbumsContainer: Codable {
-            let items: [SpotifyAlbum]
-        }
-        
+
+        struct NewReleasesResponse: Codable { let albums: AlbumsContainer }
+        struct AlbumsContainer: Codable { let items: [SpotifyAlbum] }
         struct SpotifyAlbum: Codable {
             let id: String
             let name: String
@@ -566,28 +588,49 @@ final class SpotifyService {
             let release_date: String
             let total_tracks: Int
         }
-        
-        struct SpotifyArtist: Codable {
-            let name: String
-        }
-        
-        struct SpotifyImage: Codable {
-            let url: String
-            let height: Int?
-            let width: Int?
-        }
-        
+        struct SpotifyArtist: Codable { let id: String?; let name: String }
+        struct SpotifyImage: Codable { let url: String; let height: Int?; let width: Int? }
+
         let response = try JSONDecoder().decode(NewReleasesResponse.self, from: data)
-        
-        // Filter and prioritize recent releases
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "yyyy-MM-dd"
-        
-        let albums = response.albums.items.compactMap { album -> (Album, Int)? in
-            let releaseDate = dateFormatter.date(from: album.release_date)
-            let daysSinceRelease = releaseDate.map { Calendar.current.dateComponents([.day], from: $0, to: Date()).day ?? 0 } ?? 999
-            
-            // Skip albums older than 6 months (180 days) unless we don't have enough recent ones
+
+        // Gather up to 50 artist IDs to rank by artist popularity
+        let artistIds: [String] = response.albums.items.compactMap { $0.artists.first?.id }.prefix(50).map { $0 }
+        var popularityByArtistId: [String: Int] = [:]
+        if !artistIds.isEmpty {
+            do {
+                // Batch fetch artist popularity
+                let idsParam = artistIds.joined(separator: ",")
+                var artistsReq = URLRequest(url: URL(string: "https://api.spotify.com/v1/artists?ids=\(idsParam)")!)
+                artistsReq.httpMethod = "GET"
+                artistsReq.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+                let (artistsData, _) = try await URLSession.shared.data(for: artistsReq)
+                struct ArtistsResponse: Codable { let artists: [ArtistObj] }
+                struct ArtistObj: Codable { let id: String; let popularity: Int }
+                let artistsRes = try JSONDecoder().decode(ArtistsResponse.self, from: artistsData)
+                for a in artistsRes.artists { popularityByArtistId[a.id] = a.popularity }
+            } catch {
+                // Ignore popularity ranking on failure
+            }
+        }
+
+        // Robust release date parsing handling year and year-month formats
+        func parseReleaseDate(_ s: String) -> Date? {
+            let fmts = ["yyyy-MM-dd", "yyyy-MM", "yyyy"]
+            let df = DateFormatter()
+            df.locale = Locale(identifier: "en_US_POSIX")
+            for f in fmts {
+                df.dateFormat = f
+                if let d = df.date(from: s) { return d }
+            }
+            return nil
+        }
+
+        let now = Date()
+        let ranked: [(Album, Int /*daysSince*/, Int /*artistPopularity*/)] = response.albums.items.compactMap { album in
+            let releaseDate = parseReleaseDate(album.release_date)
+            let daysSince = releaseDate.map { Calendar.current.dateComponents([.day], from: $0, to: now).day ?? 999 } ?? 999
+            let artistId = album.artists.first?.id ?? ""
+            let artistPopularity = popularityByArtistId[artistId] ?? 0
             let albumObj = Album(
                 id: UUID(),
                 title: album.name,
@@ -602,15 +645,148 @@ final class SpotifyService {
                 previewUrl: nil,
                 externalUrls: nil
             )
-            
-            return (albumObj, daysSinceRelease)
+            return (albumObj, daysSince, artistPopularity)
         }
-        
-        // Sort by release date (most recent first) and take the requested limit
-        let sortedAlbums = albums.sorted { $0.1 < $1.1 } // Sort by days since release (ascending = most recent first)
-        let recentAlbums = Array(sortedAlbums.prefix(limit)).map { $0.0 }
-        
-        return recentAlbums
+
+        // Filter to reasonably new (<= 365 days), then sort by recency and artist popularity
+        // Primary: strict 90-day window
+        let primary90 = ranked.filter { $0.1 <= 90 }.sorted { lhs, rhs in
+            if lhs.1 == rhs.1 { return lhs.2 > rhs.2 }
+            return lhs.1 < rhs.1
+        }
+        if !primary90.isEmpty {
+            return Array(primary90.prefix(limit)).map { $0.0 }
+        }
+        // If still empty, retry without country and apply 90-day window again
+        var sorted: [(Album, Int, Int)] = []
+        do {
+            let fallbackURL = "https://api.spotify.com/v1/browse/new-releases?limit=\(fetchLimit)&offset=\(offset)"
+            var fallbackReq = URLRequest(url: URL(string: fallbackURL)!)
+            fallbackReq.httpMethod = "GET"
+            fallbackReq.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            let (fallbackData, _) = try await URLSession.shared.data(for: fallbackReq)
+            let fallbackResp = try JSONDecoder().decode(NewReleasesResponse.self, from: fallbackData)
+            let ranked2: [(Album, Int, Int)] = fallbackResp.albums.items.compactMap { album in
+                let releaseDate = parseReleaseDate(album.release_date)
+                let daysSince = releaseDate.map { Calendar.current.dateComponents([.day], from: $0, to: now).day ?? 999 } ?? 999
+                let artistId = album.artists.first?.id ?? ""
+                let pop = popularityByArtistId[artistId] ?? 0
+                let albumObj = Album(
+                    id: UUID(),
+                    title: album.name,
+                    artist: album.artists.first?.name ?? "Unknown Artist",
+                    artworkUrl: album.images.first?.url ?? "",
+                    releaseDate: releaseDate,
+                    totalTracks: album.total_tracks,
+                    genres: nil,
+                    createdAt: Date(),
+                    appleMusicId: nil,
+                    spotifyId: album.id,
+                    previewUrl: nil,
+                    externalUrls: nil
+                )
+                return (albumObj, daysSince, pop)
+            }
+            let fallback90 = ranked2.filter { $0.1 <= 90 }.sorted { lhs, rhs in
+                if lhs.1 == rhs.1 { return lhs.2 > rhs.2 }
+                return lhs.1 < rhs.1
+            }
+            if !fallback90.isEmpty {
+                return Array(fallback90.prefix(limit)).map { $0.0 }
+            }
+            // Last resort: use broader set (could include >90 days) to avoid an empty UI
+            sorted = ranked2.sorted { lhs, rhs in
+                if lhs.1 == rhs.1 { return lhs.2 > rhs.2 }
+                return lhs.1 < rhs.1
+            }
+        } catch {
+            // Ignore and fall back to original set ranked by recency/popularity (could be empty)
+        }
+        if sorted.isEmpty {
+            // 2) Retry without country parameter
+            return []
+        }
+        return Array(sorted.prefix(limit)).map { $0.0 }
+    }
+    
+    // MARK: - Editorial: New Music Friday
+    
+    /// Fetch recent albums featured on Spotify's regional "New Music Friday" editorial playlist
+    /// Uses client-credentials (no user auth). Extracts unique albums from the playlist's tracks
+    /// and sorts them by release date (most recent first).
+    func fetchNewMusicFridayAlbums(limit: Int = 20) async throws -> [Album] {
+        let accessToken = try await getClientCredentialsToken()
+        let country = Locale.current.region?.identifier.uppercased() ?? "US"
+
+        // 1) Find the regional New Music Friday playlist via search
+        var searchComponents = URLComponents(string: "https://api.spotify.com/v1/search")!
+        searchComponents.queryItems = [
+            URLQueryItem(name: "q", value: "New Music Friday"),
+            URLQueryItem(name: "type", value: "playlist"),
+            URLQueryItem(name: "market", value: country),
+            URLQueryItem(name: "limit", value: "20")
+        ]
+        guard let searchUrl = searchComponents.url else { return [] }
+        var searchReq = URLRequest(url: searchUrl)
+        searchReq.httpMethod = "GET"
+        searchReq.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+
+        let (searchData, _) = try await URLSession.shared.data(for: searchReq)
+        struct PlaylistSearchResponse: Codable {
+            struct PlaylistsContainer: Codable { let items: [PlaylistItem] }
+            struct PlaylistItem: Codable {
+                let id: String
+                let name: String
+                let owner: Owner
+            }
+            struct Owner: Codable { let id: String; let display_name: String? }
+            let playlists: PlaylistsContainer
+        }
+        guard let searchRes = try? JSONDecoder().decode(PlaylistSearchResponse.self, from: searchData) else {
+            return []
+        }
+
+        // Prefer playlists owned by Spotify and whose name contains "New Music Friday"
+        let candidates = searchRes.playlists.items.filter { item in
+            item.name.lowercased().contains("new music friday") && (item.owner.id == "spotify" || (item.owner.display_name ?? "").lowercased() == "spotify")
+        }
+        guard let chosen = candidates.first ?? searchRes.playlists.items.first else { return [] }
+        let playlistId = chosen.id
+        print("[SpotifyService] New Music Friday chosen playlist=\(chosen.name) owner=\(chosen.owner.display_name ?? chosen.owner.id)")
+
+        // 2) Fetch tracks for the playlist
+        var tracksComponents = URLComponents(string: "https://api.spotify.com/v1/playlists/\(playlistId)/tracks")!
+        tracksComponents.queryItems = [URLQueryItem(name: "limit", value: "100"), URLQueryItem(name: "market", value: country)]
+        guard let tracksUrl = tracksComponents.url else { return [] }
+        var tracksReq = URLRequest(url: tracksUrl)
+        tracksReq.httpMethod = "GET"
+        tracksReq.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+
+        let (tracksData, _) = try await URLSession.shared.data(for: tracksReq)
+        struct PlaylistTracksResponse: Codable { let items: [Item] }
+        struct Item: Codable { let track: SpotifyTrackObject? }
+        guard let tracksRes = try? JSONDecoder().decode(PlaylistTracksResponse.self, from: tracksData) else { return [] }
+
+        // 3) Extract unique albums from tracks
+        var seenAlbumIds: Set<String> = []
+        var albums: [Album] = []
+        for item in tracksRes.items {
+            guard let track = item.track else { continue }
+            let albumObj = track.album
+            let albumId = albumObj.id
+            if seenAlbumIds.contains(albumId) { continue }
+            seenAlbumIds.insert(albumId)
+            let appAlbum = await convertToAppAlbum(albumObj)
+            albums.append(appAlbum)
+        }
+
+        // 4) Sort by release date desc and limit
+        let sorted = albums.sorted { (a, b) in
+            (a.releaseDate ?? .distantPast) > (b.releaseDate ?? .distantPast)
+        }
+        let result = Array(sorted.prefix(limit))
+        print("[SpotifyService] New Music Friday albums fetched=\(result.count)")
+        return result
     }
     
     // MARK: - Popular Albums
