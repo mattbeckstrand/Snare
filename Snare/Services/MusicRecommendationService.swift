@@ -100,6 +100,9 @@ class MusicRecommendationService: ObservableObject {
         }
         
         if unique.isEmpty {
+            let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+            // Try trending RPC first
+
             do {
                 var trending = try await supabaseService.fetchTrendingSongsAsync(genre: nil, limit: limit * 4)
                 var added: Set<UUID> = []
@@ -107,6 +110,7 @@ class MusicRecommendationService: ObservableObject {
                     guard !excludedIds.contains(song.id) else { return false }
                     if added.contains(song.id) { return false }
                     added.insert(song.id)
+                    if showExplicit == false, (song.isExplicit ?? false) { return false }
                     return true
                 }
                 if !trending.isEmpty {
@@ -127,6 +131,7 @@ class MusicRecommendationService: ObservableObject {
                     guard !excludedIds.contains(song.id) else { return false }
                     if addedNewest.contains(song.id) { return false }
                     addedNewest.insert(song.id)
+                    if showExplicit == false, (song.isExplicit ?? false) { return false }
                     return true
                 }
                 if !unseenNewest.isEmpty {
@@ -143,6 +148,7 @@ class MusicRecommendationService: ObservableObject {
                     guard !excludedIds.contains(song.id) else { return false }
                     if addedBroader.contains(song.id) { return false }
                     addedBroader.insert(song.id)
+                    if showExplicit == false, (song.isExplicit ?? false) { return false }
                     return true
                 }
                 if !unseenBroader.isEmpty {
@@ -150,8 +156,13 @@ class MusicRecommendationService: ObservableObject {
                 }
             } catch {
             }
+            // Final offline fallback: bundled sample songs filtered by explicit pref and excludedIds
+
             let samples = SampleContent.sampleSongs
-            let filtered = samples.filter { !excludedIds.contains($0.id) }
+            let filtered = samples.filter { song in
+                if !showExplicit, (song.isExplicit ?? false) { return false }
+                return !excludedIds.contains(song.id)
+            }
             return Array(filtered.shuffled().prefix(limit))
         }
         return Array(unique.shuffled().prefix(limit))

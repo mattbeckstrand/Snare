@@ -420,15 +420,26 @@ struct MusicReelsView: View {
                 print("[Reels][Nav] pushing song title=\(song.title)")
                 onOpenSong?(song)
             }) {
-                Text(song.title)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
-                    .foregroundColor(.white)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .minimumScaleFactor(0.75)
-                    .padding(.horizontal, 24)
-                    .frame(maxWidth: 340)
+                HStack(spacing: 6) {
+                    Text(song.title)
+                        .font(.system(size: 24, weight: .bold, design: .rounded))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .minimumScaleFactor(0.75)
+                    if song.isExplicit == true {
+                        Text("E")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 2)
+                            .background(Color.white.opacity(0.25))
+                            .clipShape(RoundedRectangle(cornerRadius: 3))
+                    }
+                }
+                .padding(.horizontal, 24)
+                .frame(maxWidth: 340)
             }
             .buttonStyle(PlainButtonStyle())
             

@@ -216,7 +216,9 @@ class HomeViewCacheManager: ObservableObject {
                     
                     await MainActor.run {
                         self.cachedFollowingActivity = feedData
-                        self.cachedRecentlyPlayed = SampleContent.sampleSongs
+                        let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                        let samples = SampleContent.sampleSongs
+                        self.cachedRecentlyPlayed = showExplicit ? samples : samples.filter { !($0.isExplicit ?? false) }
                         self.lastFeedFetch = Date()
                     }
                     // Remove any stale per-user cache that might linger

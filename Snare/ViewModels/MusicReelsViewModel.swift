@@ -937,6 +937,12 @@ class MusicReelsViewModel: ObservableObject {
                 .execute()
                 .value
             if let song = fetched.first {
+                // Respect explicit content preference when reinserting saved song
+                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                if showExplicit == false, (song.isExplicit ?? false) {
+                    print("[Reels][SavedSong] Skipping reinsertion of explicit song due to preference: \(song.title) - \(song.artist)")
+                    return
+                }
                 // Insert at saved index if valid, else prepend
                 let savedIndex = (UserDefaults.standard.object(forKey: lastReelsIndexKey) as? Int) ?? 0
                 if recommendations.indices.contains(savedIndex) {

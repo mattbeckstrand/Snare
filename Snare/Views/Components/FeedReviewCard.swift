@@ -256,11 +256,22 @@ struct FeedReviewCard: View {
                 VStack(alignment: .leading, spacing: 8) {
                     // Music info
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(title)
-                            .appTextStyle(.headline)
-                            .fontWeight(.semibold)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.leading)
+                        HStack(spacing: 6) {
+                            Text(title)
+                                .appTextStyle(.headline)
+                                .fontWeight(.semibold)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                            if favorite.itemType == "song", (favorite.song?.isExplicit ?? false) {
+                                Text("E")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 4)
+                                    .padding(.vertical, 2)
+                                    .background(Color.gray.opacity(0.7))
+                                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                            }
+                        }
                         if !subtitle.isEmpty {
                             Text(subtitle)
                                 .appTextStyle(.body)
