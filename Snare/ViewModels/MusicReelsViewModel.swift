@@ -473,23 +473,40 @@ class MusicReelsViewModel: ObservableObject {
     private func fetchRecommendations() async {
         isLoading = true
         error = nil
-        
-        do {
-            let songs = try await recommendationService.getRecommendations(limit: 20)
-            recommendations = songs
-            // Ensure the saved song is present if it was filtered out (e.g., marked seen)
-            await ensureSavedSongPresentIfNeeded()
-            // After loading (and optionally reinserting), try to restore last viewed position by song ID first
+
+        // 1) Cached-first: show instantly if available
+        if let cached = loadCachedRecommendations(), !cached.isEmpty {
+            recommendations = cached
             restoreLastPositionIfAvailable()
-            // Immediately top-up in the background so we start with a healthy buffer
+        }
+
+        // 2) Fetch a smaller batch first for fast paint, then top up
+        do {
+            let fastBatch = try await recommendationService.getRecommendations(limit: 10)
+            if !fastBatch.isEmpty {
+                recommendations = mergeUnique(existing: recommendations, incoming: fastBatch)
+                saveCachedRecommendations(recommendations)
+                restoreLastPositionIfAvailable()
+            }
+            // Top up in background without blocking UI
             Task { [weak self] in
-                await self?.prefillInitialBufferIfNeeded(target: self?.initialPrefillTarget ?? 60)
+                guard let self else { return }
+                do {
+                    let more = try await self.recommendationService.getRecommendations(limit: 30)
+                    await MainActor.run {
+                        self.recommendations = self.mergeUnique(existing: self.recommendations, incoming: more)
+                        self.saveCachedRecommendations(self.recommendations)
+                    }
+                    await self.prefillInitialBufferIfNeeded(target: self.initialPrefillTarget)
+                } catch {
+                    // Silent failure for background top-up
+                }
             }
         } catch {
             self.error = "Failed to load recommendations: \(error.localizedDescription)"
             print("Error fetching recommendations: \(error)")
         }
-        
+
         isLoading = false
     }
     
@@ -995,10 +1012,37 @@ class MusicReelsViewModel: ObservableObject {
                 } else {
                     recommendations.insert(song, at: 0)
                 }
+                saveCachedRecommendations(recommendations)
             }
         } catch {
             // Best-effort; if fetch fails we proceed without reinserting
         }
+    }
+
+    // MARK: - Lightweight caching for instant first paint
+    private var reelsCacheKey: String { "reels_cached_recommendations" }
+    private func saveCachedRecommendations(_ songs: [Song]) {
+        // Keep a small head for faster decode
+        let head = Array(songs.prefix(25))
+        if let data = try? JSONEncoder().encode(head) {
+            UserDefaults.standard.set(data, forKey: reelsCacheKey)
+        }
+    }
+    private func loadCachedRecommendations() -> [Song]? {
+        guard let data = UserDefaults.standard.data(forKey: reelsCacheKey) else { return nil }
+        return try? JSONDecoder().decode([Song].self, from: data)
+    }
+
+    private func mergeUnique(existing: [Song], incoming: [Song]) -> [Song] {
+        var seen: Set<UUID> = Set(existing.map { $0.id })
+        var out = existing
+        for s in incoming {
+            if !seen.contains(s.id) {
+                seen.insert(s.id)
+                out.append(s)
+            }
+        }
+        return out
     }
 }
 
