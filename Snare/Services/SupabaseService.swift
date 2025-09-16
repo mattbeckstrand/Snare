@@ -3134,6 +3134,17 @@ extension SupabaseService {
     /// Fetch ranked song recommendations for the current user from user_recommendations, preserving order by score.
     func fetchUserRecommendations(limit: Int = 20) async throws -> [Song] {
         guard let userId = authService.session?.user.id.uuidString else { return [] }
+        // 1) If feature flag is on, try RPC for similar-taste recs (server-computed SQL on demand)
+        if PerformanceFeatures.enableSimilarTasteRecommendations {
+            do {
+                let recs = try await fetchSimilarTasteRecommendations(limit: limit)
+                if !recs.isEmpty { return recs }
+            } catch {
+                // fall back below
+            }
+        }
+
+        // 2) Fallback: read from materialized table user_recommendations (if populated)
         let rows: [UserRecommendationRow] = try await client.database
             .from("user_recommendations")
             .select("song_id")
@@ -3143,6 +3154,31 @@ extension SupabaseService {
             .execute()
             .value
         let ids: [UUID] = rows.compactMap { UUID(uuidString: $0.song_id) }
+        if ids.isEmpty { return [] }
+        return try await fetchSongsByIdsOrdered(ids)
+    }
+
+    /// Call Supabase RPC that implements similar-taste recommendations (cosine-like overlap), excluding songs already listened to by the current user.
+    /// Expected RPC: `get_similar_taste_recs(uid uuid, lookback_days int, rec_limit int)` returning rows with `song_id` ordered by score/recency.
+    func fetchSimilarTasteRecommendations(limit: Int = 20, lookbackDays: Int = 60) async throws -> [Song] {
+        guard let userId = authService.session?.user.id.uuidString else { return [] }
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_similar_taste_recs")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization"
+        )
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        let body: [String: Any] = [
+            "uid": userId,
+            "lookback_days": lookbackDays,
+            "rec_limit": limit
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        struct Row: Decodable { let song_id: String }
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let rows = try JSONDecoder().decode([Row].self, from: data)
+        let ids = rows.compactMap { UUID(uuidString: $0.song_id) }
         if ids.isEmpty { return [] }
         return try await fetchSongsByIdsOrdered(ids)
     }

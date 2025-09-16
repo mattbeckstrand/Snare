@@ -52,6 +52,12 @@ enum PerformanceFeatures {
         get { UserDefaults.standard.object(forKey: "perf_enableCacheLogging") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "perf_enableCacheLogging") }
     }
+
+    // Recommendations: enable server-side similar taste RPC as primary source
+    static var enableSimilarTasteRecommendations: Bool {
+        get { UserDefaults.standard.object(forKey: "perf_enableSimilarTasteRecommendations") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "perf_enableSimilarTasteRecommendations") }
+    }
 }
 
 
