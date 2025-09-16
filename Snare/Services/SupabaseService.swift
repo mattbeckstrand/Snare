@@ -3137,6 +3137,9 @@ extension SupabaseService {
         // 1) If feature flag is on, try RPC for similar-taste recs (server-computed SQL on demand)
         if PerformanceFeatures.enableSimilarTasteRecommendations {
             do {
+                // Prefer artist-neighbor recs for denser signal
+                let artistNeighbor = try await fetchArtistNeighborRecommendations(limit: limit)
+                if !artistNeighbor.isEmpty { return artistNeighbor }
                 let recs = try await fetchSimilarTasteRecommendations(limit: limit)
                 if !recs.isEmpty { return recs }
             } catch {
@@ -3173,6 +3176,31 @@ extension SupabaseService {
             "uid": userId,
             "lookback_days": lookbackDays,
             "rec_limit": limit
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        struct Row: Decodable { let song_id: String }
+        let (data, _) = try await URLSession.shared.data(for: request)
+        let rows = try JSONDecoder().decode([Row].self, from: data)
+        let ids = rows.compactMap { UUID(uuidString: $0.song_id) }
+        if ids.isEmpty { return [] }
+        return try await fetchSongsByIdsOrdered(ids)
+    }
+
+    /// Prefer artist-level neighbor recs for stronger signal.
+    func fetchArtistNeighborRecommendations(limit: Int = 20, lookbackDays: Int = 90, k: Int = 30, artistCap: Int = 3) async throws -> [Song] {
+        guard let userId = authService.session?.user.id.uuidString else { return [] }
+        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/get_artist_neighbor_recs")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
+        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
+        let body: [String: Any] = [
+            "uid": userId,
+            "lookback_days": lookbackDays,
+            "k_neighbors": k,
+            "rec_limit": limit,
+            "artist_cap": artistCap
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         struct Row: Decodable { let song_id: String }
