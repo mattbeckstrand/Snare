@@ -292,13 +292,12 @@ struct MusicReelsView: View {
         GeometryReader { gp in
             let topPadding = max(0, gp.size.height * albumTopFraction)
             ZStack {
-                VStack(spacing: 18) {
+                VStack(spacing: 14) {
                     albumArtworkView(for: song)
                     songInfoView(for: song)
                     previewProgressView(for: song)
                     songRatingView(for: song)
                     addToLibraryView(for: song)
-                        .padding(.top, 2)
                         // Show only when this page is centered
                         .opacity(scrollId == song.id ? 1.0 : 0.0)
                         .allowsHitTesting(scrollId == song.id)
@@ -582,37 +581,16 @@ struct MusicReelsView: View {
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                 } else {
                     Image(systemName: "plus")
-                        .foregroundColor(.black)
+                        .foregroundColor(.white)
                         .font(.system(size: 16, weight: .bold))
                     Text("Add to Library")
-                        .foregroundColor(.black)
+                        .foregroundColor(.white)
                         .font(.system(size: 15, weight: .semibold, design: .rounded))
                 }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(
-                Group {
-                    if viewModel.isAdded(song) {
-                        Capsule().fill(Color.green.opacity(0.15))
-                    } else if viewModel.isAdding(song) {
-                        Capsule().fill(Color.white.opacity(0.12))
-                    } else {
-                        // High-contrast pill for visual appeal against dark bg
-                        Capsule().fill(Color.white)
-                    }
-                }
-            )
-            .overlay(
-                Group {
-                    if viewModel.isAdded(song) {
-                        Capsule().stroke(Color.green.opacity(0.4), lineWidth: 1)
-                    } else if viewModel.isAdding(song) {
-                        Capsule().stroke(Color.white.opacity(0.2), lineWidth: 1)
-                    }
-                }
-            )
-            .shadow(color: Color.black.opacity(0.25), radius: 10, x: 0, y: 6)
+            .glassCapsule(22)
         }
         .buttonStyle(PlainButtonStyle())
         .disabled(viewModel.isAdding(song) || viewModel.isAdded(song))
@@ -623,48 +601,26 @@ struct MusicReelsView: View {
     // MARK: - Song Rating View (NEW)
     private func songRatingView(for song: Song) -> some View {
         HStack(spacing: 28) {
-            // Thumbs Down Button
-            Button(action: {
-                Task {
-                    await viewModel.rateSong(song, rating: .thumbsDown)
-                }
-            }) {
-                VStack(spacing: 4) {
-                    Image(systemName: viewModel.getRating(for: song) == .thumbsDown ? "hand.thumbsdown.fill" : "hand.thumbsdown")
-                        .font(.system(size: 28, weight: .medium))
-                        .foregroundColor(viewModel.getRating(for: song) == .thumbsDown ? .red : .white.opacity(0.7))
-                    
-                    Text("Not for me")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.7))
-                }
+            GlassIconButton(
+                systemName: viewModel.getRating(for: song) == .thumbsDown ? "hand.thumbsdown.fill" : "hand.thumbsdown",
+                tint: viewModel.getRating(for: song) == .thumbsDown ? .red : .white.opacity(0.9)
+            ) {
+                Task { await viewModel.rateSong(song, rating: .thumbsDown) }
             }
-            .buttonStyle(PlainButtonStyle())
             .scaleEffect(viewModel.getRating(for: song) == .thumbsDown ? 1.1 : 1.0)
             .animation(.easeInOut(duration: 0.2), value: viewModel.getRating(for: song))
-            
-            // Thumbs Up Button
-            Button(action: {
-                Task {
-                    await viewModel.rateSong(song, rating: .thumbsUp)
-                }
-            }) {
-                VStack(spacing: 4) {
-                    Image(systemName: viewModel.getRating(for: song) == .thumbsUp ? "hand.thumbsup.fill" : "hand.thumbsup")
-                        .font(.system(size: 28, weight: .medium))
-                        .foregroundColor(viewModel.getRating(for: song) == .thumbsUp ? .green : .white.opacity(0.7))
-                    
-                    Text("Love it!")
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundColor(.white.opacity(0.7))
-                }
+
+            GlassIconButton(
+                systemName: viewModel.getRating(for: song) == .thumbsUp ? "hand.thumbsup.fill" : "hand.thumbsup",
+                tint: viewModel.getRating(for: song) == .thumbsUp ? .green : .white.opacity(0.9)
+            ) {
+                Task { await viewModel.rateSong(song, rating: .thumbsUp) }
             }
-            .buttonStyle(PlainButtonStyle())
             .scaleEffect(viewModel.getRating(for: song) == .thumbsUp ? 1.1 : 1.0)
             .animation(.easeInOut(duration: 0.2), value: viewModel.getRating(for: song))
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 8)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
     }
     
@@ -693,6 +649,46 @@ struct MusicReelsView: View {
     }
     
     // Paging manages transitions; custom drag end removed
+}
+
+    
+
+// MARK: - Glass UI Helpers
+private struct GlassBackground: ViewModifier {
+    var cornerRadius: CGFloat = 18
+    func body(content: Content) -> some View {
+        content
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(Color.white.opacity(0.25), lineWidth: 1)
+            )
+            .shadow(color: Color.black.opacity(0.35), radius: 20, x: 0, y: 10)
+    }
+}
+
+private extension View {
+    func glassCapsule(_ radius: CGFloat = 18) -> some View {
+        modifier(GlassBackground(cornerRadius: radius))
+    }
+}
+
+private struct GlassIconButton: View {
+    let systemName: String
+    let tint: Color
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundColor(tint)
+                .frame(width: 56, height: 56)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                .shadow(color: Color.black.opacity(0.35), radius: 18, x: 0, y: 8)
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
 }
 
     
