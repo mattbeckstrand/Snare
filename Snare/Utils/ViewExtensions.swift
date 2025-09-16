@@ -45,10 +45,7 @@ extension View {
                 Color.clear
                     .onAppear {
                         let size = proxy.size
-                        print("[debugSize] \(label) onAppear size=\(Int(size.width))x\(Int(size.height))")
-                    }
-                    .onChange(of: proxy.size) { newSize in
-                        print("[debugSize] \(label) sizeChanged -> \(Int(newSize.width))x\(Int(newSize.height))")
+                    
                     }
             }
         )

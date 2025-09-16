@@ -236,6 +236,9 @@ class MusicReelsViewModel: ObservableObject {
         let previousSong: Song? = recommendations.indices.contains(currentIndex) ? recommendations[currentIndex] : nil
         currentIndex = index
         let song = recommendations[index]
+        let showExplicitPref = UserDefaults.standard.bool(forKey: "showExplicitContent")
+        let explicitFlag = (song.isExplicit ?? false)
+        print("[Reels][Explicit][Settle] idx=\(index) title=\(song.title) isExplicit=\(explicitFlag) pref=\(showExplicitPref ? "ON" : "OFF")")
         // Log impression_end for the previous song when moving to a new one
         if let prev = previousSong, prev.id != song.id, let startTs = impressionStartAtBySongId[prev.id] {
             let endTs = Date()
@@ -477,6 +480,9 @@ class MusicReelsViewModel: ObservableObject {
         // 1) Cached-first: show instantly if available
         if let cached = loadCachedRecommendations(), !cached.isEmpty {
             recommendations = cached
+            let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+            let counts = explicitCounts(in: cached)
+            print("[Reels][Explicit][Cached] pref=\(showExplicit ? "ON" : "OFF") total=\(cached.count) explicit=\(counts.explicit) clean=\(counts.clean)")
             restoreLastPositionIfAvailable()
         }
 
@@ -485,6 +491,9 @@ class MusicReelsViewModel: ObservableObject {
             let fastBatch = try await recommendationService.getRecommendations(limit: 10)
             if !fastBatch.isEmpty {
                 recommendations = mergeUnique(existing: recommendations, incoming: fastBatch)
+                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                let counts = explicitCounts(in: fastBatch)
+                print("[Reels][Explicit][FastBatch] pref=\(showExplicit ? "ON" : "OFF") fetched=\(fastBatch.count) explicit=\(counts.explicit) clean=\(counts.clean)")
                 saveCachedRecommendations(recommendations)
                 restoreLastPositionIfAvailable()
             }
@@ -495,6 +504,9 @@ class MusicReelsViewModel: ObservableObject {
                     let more = try await self.recommendationService.getRecommendations(limit: 30)
                     await MainActor.run {
                         self.recommendations = self.mergeUnique(existing: self.recommendations, incoming: more)
+                        let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                        let counts = self.explicitCounts(in: more)
+                        print("[Reels][Explicit][TopUp] pref=\(showExplicit ? "ON" : "OFF") fetched=\(more.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(self.recommendations.count)")
                         self.saveCachedRecommendations(self.recommendations)
                     }
                     await self.prefillInitialBufferIfNeeded(target: self.initialPrefillTarget)
@@ -523,6 +535,9 @@ class MusicReelsViewModel: ObservableObject {
             let unique = more.filter { !existingIds.contains($0.id) }
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
+                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                let counts = explicitCounts(in: unique)
+                print("[Reels][Explicit][LoadMore1] pref=\(showExplicit ? "ON" : "OFF") added=\(unique.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(recommendations.count)")
                 return
             }
         }
@@ -532,6 +547,9 @@ class MusicReelsViewModel: ObservableObject {
             let unique = more.filter { !existingIds.contains($0.id) }
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
+                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                let counts = explicitCounts(in: unique)
+                print("[Reels][Explicit][LoadMore2] pref=\(showExplicit ? "ON" : "OFF") added=\(unique.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(recommendations.count)")
                 return
             }
         }
@@ -541,7 +559,11 @@ class MusicReelsViewModel: ObservableObject {
             var trending = try await supabaseService.fetchTrendingSongsAsync(genre: nil, limit: 300)
             trending.removeAll { existingIds.contains($0.id) }
             if !trending.isEmpty {
-                recommendations.append(contentsOf: Array(trending.shuffled().prefix(24)))
+                let added = Array(trending.shuffled().prefix(24))
+                recommendations.append(contentsOf: added)
+                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                let counts = explicitCounts(in: added)
+                print("[Reels][Explicit][Trending] pref=\(showExplicit ? "ON" : "OFF") added=\(added.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(recommendations.count)")
                 return
             }
         } catch {
@@ -572,6 +594,9 @@ class MusicReelsViewModel: ObservableObject {
             let unique = more.filter { !existingIds.contains($0.id) }
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
+                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                let counts = explicitCounts(in: unique)
+                print("[Reels][Explicit][LoadMore3] pref=\(showExplicit ? "ON" : "OFF") added=\(unique.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(recommendations.count)")
                 return
             }
         }
@@ -582,6 +607,9 @@ class MusicReelsViewModel: ObservableObject {
     private func playSong(_ song: Song) async {
         // Prevent multiple simultaneous calls
         guard currentPlayingSong?.id != song.id else { return }
+        let showExplicitPref = UserDefaults.standard.bool(forKey: "showExplicitContent")
+        let explicitFlag = (song.isExplicit ?? false)
+        print("[Reels][Explicit][PlayAttempt] title=\(song.title) isExplicit=\(explicitFlag) pref=\(showExplicitPref ? "ON" : "OFF")")
         
         // Light-weight stop of current playback instead of full teardown
         stopPlayback()
@@ -646,7 +674,11 @@ class MusicReelsViewModel: ObservableObject {
                         // Start the timer only when playback is actually ready
                         self?.startPreviewTimer()
                     case .failed:
-                        print("Audio playback failed for song: \(song.title)")
+                        do {
+                            let pref = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                            let exp = (song.isExplicit ?? false)
+                            print("Audio playback failed for song: \(song.title) [explicit=\(exp) pref=\(pref ? "ON" : "OFF")] ")
+                        }
                         self?.isPlaying = false
                         self?.currentPlayingSong = nil
                         // Clean up failed player
@@ -807,7 +839,9 @@ class MusicReelsViewModel: ObservableObject {
             // Start the preview timer for platform playback
             startPreviewTimer()
         } catch {
-            print("Failed to play song from music platform: \(error)")
+            let pref = UserDefaults.standard.bool(forKey: "showExplicitContent")
+            let exp = (song.isExplicit ?? false)
+            print("Failed to play song from music platform: \(error) [explicit=\(exp) pref=\(pref ? "ON" : "OFF")] ")
             self.error = "Failed to play song"
         }
     }
@@ -1007,6 +1041,7 @@ class MusicReelsViewModel: ObservableObject {
             if let song = fetched.first {
                 // Respect explicit content preference when reinserting saved song
                 let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                print("[Reels][SavedSong] Fetched saved title=\(song.title) isExplicit=\(song.isExplicit ?? false) pref=\(showExplicit ? "ON" : "OFF")")
                 if showExplicit == false, (song.isExplicit ?? false) {
                     print("[Reels][SavedSong] Skipping reinsertion of explicit song due to preference: \(song.title) - \(song.artist)")
                     return
@@ -1019,6 +1054,9 @@ class MusicReelsViewModel: ObservableObject {
                     recommendations.insert(song, at: 0)
                 }
                 saveCachedRecommendations(recommendations)
+                if let idx = recommendations.firstIndex(where: { $0.id == song.id }) {
+                    print("[Reels][SavedSong] Reinserted saved song title=\(song.title) isExplicit=\(song.isExplicit ?? false) atIndex=\(idx)")
+                }
             }
         } catch {
             // Best-effort; if fetch fails we proceed without reinserting
@@ -1049,6 +1087,12 @@ class MusicReelsViewModel: ObservableObject {
             }
         }
         return out
+    }
+    
+    private func explicitCounts(in songs: [Song]) -> (explicit: Int, clean: Int) {
+        let explicitCount = songs.reduce(0) { partial, s in partial + ((s.isExplicit ?? false) ? 1 : 0) }
+        let cleanCount = max(0, songs.count - explicitCount)
+        return (explicitCount, cleanCount)
     }
 }
 

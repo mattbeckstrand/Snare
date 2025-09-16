@@ -65,18 +65,6 @@ struct DiscoverView: View {
         }
         // Top Songs sheet removed from Discover for now
         .onAppear {
-            // Load today's scenario
-            Task {
-                print("[Scenario][DiscoverView] onAppear: calling fetchTodaysScenario()")
-                try? await scenarioService.fetchTodaysScenario()
-                print("[Scenario][DiscoverView] fetchTodaysScenario completed. currentScenario=")
-                if let sc = scenarioService.currentScenario {
-                    print("[Scenario][DiscoverView] currentScenario present: id=\(sc.scenario.id) title='\(sc.scenario.title)' expired=\(sc.isExpired) submissionCount=\(sc.submissionCount)")
-                } else {
-                    print("[Scenario][DiscoverView] currentScenario is nil (no active/recent scenario available)")
-                }
-            }
-            
             // SEAMLESS PROFILE LOADING: Preload profile images for discover page
             Task {
                 // Preload profile images for search results and popular users

@@ -1193,6 +1193,14 @@ final class AppleMusicService {
     }
     
     func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
+        print("[AppleMusicService] fetchNewReleases called with limit=\(limit), offset=\(offset)")
+        
+        // Request authorization first
+        let status = await MusicAuthorization.request()
+        guard status == .authorized else {
+            throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
+        }
+        print("[AppleMusicService] Apple Music authorization confirmed")
         
         do {
             // Use Apple Music's Charts API for new releases - much better than Spotify's stale data
@@ -1245,9 +1253,11 @@ final class AppleMusicService {
             let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]).map { $0.0 } : []
             
             let mostRecentDays = sortedAlbums.first.map { Calendar.current.dateComponents([.day], from: $0.1, to: currentDate).day ?? 999 } ?? 999
+            print("[AppleMusicService] fetchNewReleases charts success: returning \(finalAlbums.count) albums, most recent is \(mostRecentDays) days old")
             return finalAlbums
             
         } catch {
+            print("[AppleMusicService] fetchNewReleases charts failed: \(error.localizedDescription), falling back to search")
             
             // Fallback to search if charts fail
             var searchRequest = MusicCatalogSearchRequest(term: "2025 new album", types: [MusicKit.Album.self])
@@ -1286,6 +1296,7 @@ final class AppleMusicService {
             let endIndex = min(startIndex + limit, sortedAlbums.count)
             let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]).map { $0.0 } : []
             
+            print("[AppleMusicService] fetchNewReleases search fallback success: returning \(finalAlbums.count) albums")
             return finalAlbums
         }
     }

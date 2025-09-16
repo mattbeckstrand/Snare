@@ -266,27 +266,213 @@ class DiscoveryService: ObservableObject {
     // Keeping for reference but they should not be called
     
     func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
-        // Fetch only from Apple Music (Spotify removed due to stale data)
-        var allAlbums: [Album]
+        // Region + week cache lookup first
+        let region = Locale.current.region?.identifier.uppercased() ?? "US"
+        let weekStart = Self.weekStartForNow()
+
+        if let cached = await SupabaseService.shared.getNewReleasesCache(region: region, weekStart: weekStart), !cached.isEmpty {
+            print("[DiscoveryService] Cache HIT for new_releases_cache region=\(region) weekStart=\(weekStart) count=\(cached.count)")
+            var albums = cached
+            // For Spotify users, map missing spotifyIds
+            if PerformanceFeatures.enableSpotifyNewReleasesViaAppleMapping,
+               MusicServiceManager.shared.isConnected(to: .spotify) {
+                albums = await mapAppleAlbumsToSpotify(albums: albums)
+                // Best-effort backfill
+                Task { await SupabaseService.shared.upsertNewReleasesCache(region: region, weekStart: weekStart, items: albums) }
+            }
+            return paginateNewReleases(albums: albums, limit: limit, offset: offset)
+        }
+
+        // Cache miss: if user is NOT Apple-authorized, try any-region cached list for the week and return that.
+        if !(await AppleMusicAuthService.shared.isAuthorized()) {
+            if let anyRegion = await SupabaseService.shared.getAnyRegionNewReleasesCache(weekStart: weekStart), !anyRegion.isEmpty {
+                print("[DiscoveryService] Cache MISS for region=\(region) but found ANY-REGION cache with count=\(anyRegion.count)")
+                return paginateNewReleases(albums: anyRegion, limit: limit, offset: offset)
+            }
+            print("[DiscoveryService] Spotify-only user and no cache available. Returning empty list.")
+            return []
+        }
+
+        // Apple-authorized path: fetch from Apple, then store
+        print("[DiscoveryService] Cache MISS for new_releases_cache region=\(region) weekStart=\(weekStart) - fetching from Apple Music")
+        var appleAlbums: [Album] = []
         do {
-            allAlbums = try await AppleMusicService.shared.fetchNewReleases(limit: limit, offset: offset)
+            let fetched = try await AppleMusicService.shared.fetchNewReleases(limit: 100, offset: 0)
+            appleAlbums = fetched
+            print("[DiscoveryService] Apple Music returned \(appleAlbums.count) albums")
         } catch {
-            allAlbums = []
+            print("[DiscoveryService] Apple new releases failed: \(error.localizedDescription). Falling back to Spotify.")
         }
-        
-        // Remove duplicates and sort by release date
-        let uniqueAlbums = allAlbums.removingDuplicates { a, b in a.title.lowercased() == b.title.lowercased() && a.artist.lowercased() == b.artist.lowercased() }
-        let sortedAlbums = uniqueAlbums.sorted { 
-            ($0.releaseDate ?? Date.distantPast) > ($1.releaseDate ?? Date.distantPast) 
+
+        if !appleAlbums.isEmpty {
+            var albums = appleAlbums
+            if PerformanceFeatures.enableSpotifyNewReleasesViaAppleMapping,
+               MusicServiceManager.shared.isConnected(to: .spotify) {
+                albums = await mapAppleAlbumsToSpotify(albums: albums)
+            }
+            // Build the full display list (dedup + 90-day window), before pagination
+            let fullDisplayList = prepareFullNewReleasesList(albums: albums)
+            // Persist full list so cache includes everything we display (synchronously to guarantee write on Apple user load)
+            print("[DiscoveryService] Upserting new_releases_cache for region=\(region) weekStart=\(weekStart) items=\(fullDisplayList.count)")
+            await SupabaseService.shared.upsertNewReleasesCache(region: region, weekStart: weekStart, items: fullDisplayList)
+            print("[DiscoveryService] Upsert complete for new_releases_cache items=\(fullDisplayList.count)")
+            return paginateNewReleases(albums: fullDisplayList, limit: limit, offset: offset)
         }
-        
-        // Apply offset and limit correctly
+
+        // Simpler behavior: if Apple source not available and no cache yet, return empty.
+        print("[DiscoveryService] No Apple-sourced new releases available and cache miss. Returning empty list.")
+        return []
+    }
+
+    private static func weekStartForNow() -> Date {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = Date()
+        let weekday = cal.component(.weekday, from: now)
+        // Make Monday the start of the week (weekday 2 in Gregorian where 1=Sunday)
+        let daysFromMonday = (weekday + 5) % 7
+        if let weekStart = cal.date(byAdding: .day, value: -daysFromMonday, to: cal.startOfDay(for: now)) {
+            return weekStart
+        }
+        return cal.startOfDay(for: now)
+    }
+
+    private func paginateNewReleases(albums: [Album], limit: Int, offset: Int) -> [Album] {
+        let sortedAlbums = prepareFullNewReleasesList(albums: albums)
         let startIndex = min(offset, sortedAlbums.count)
         let endIndex = min(startIndex + limit, sortedAlbums.count)
         let finalAlbums = startIndex < sortedAlbums.count ? Array(sortedAlbums[startIndex..<endIndex]) : []
-        
-        
         return finalAlbums
+    }
+
+    /// Returns the full list we intend to display (dedup + 90-day filter, sorted by release date desc)
+    private func prepareFullNewReleasesList(albums: [Album]) -> [Album] {
+        let uniqueAlbums = albums.removingDuplicates { a, b in
+            a.title.lowercased() == b.title.lowercased() && a.artist.lowercased() == b.artist.lowercased()
+        }
+        let now = Date()
+        let within90 = uniqueAlbums.filter { album in
+            guard let d = album.releaseDate else { return false }
+            let days = Calendar.current.dateComponents([.day], from: d, to: now).day ?? 999
+            return days <= 90
+        }.sorted { ($0.releaseDate ?? .distantPast) > ($1.releaseDate ?? .distantPast) }
+        let sortedAlbums = within90.isEmpty ? uniqueAlbums.sorted { ($0.releaseDate ?? .distantPast) > ($1.releaseDate ?? .distantPast) } : within90
+        return sortedAlbums
+    }
+
+    // MARK: - Spotify Mapping (Low-lift, global/regional)
+
+    /// Attempts to assign Spotify IDs to Apple-sourced albums using title + artist (+year) search.
+    /// Keeps ordering stable and returns the same number of albums.
+    private func mapAppleAlbumsToSpotify(albums: [Album]) async -> [Album] {
+        if albums.isEmpty { return albums }
+
+        let mapped: [Album] = await withTaskGroup(of: (Int, Album).self) { group in
+            for (idx, album) in albums.enumerated() {
+                group.addTask {
+                    if let sid = await self.resolveSpotifyAlbumId(for: album) {
+                        // Merge spotifyId and add Spotify external URL while preserving other fields
+                        var external = album.externalUrls ?? [:]
+                        external["spotify"] = "https://open.spotify.com/album/\(sid)"
+                        let updated = Album(
+                            id: album.id,
+                            title: album.title,
+                            artist: album.artist,
+                            artworkUrl: album.artworkUrl,
+                            releaseDate: album.releaseDate,
+                            totalTracks: album.totalTracks,
+                            genres: album.genres,
+                            createdAt: album.createdAt,
+                            appleMusicId: album.appleMusicId,
+                            spotifyId: sid,
+                            previewUrl: album.previewUrl,
+                            externalUrls: external
+                        )
+                        return (idx, updated)
+                    }
+                    return (idx, album)
+                }
+            }
+
+            var results = Array(albums.enumerated()).map { ($0.offset, $0.element) }
+            for await (idx, updated) in group {
+                results[idx] = (idx, updated)
+            }
+            return results.sorted { $0.0 < $1.0 }.map { $0.1 }
+        }
+
+        return mapped
+    }
+
+    /// Resolve a Spotify album ID for an Apple-sourced album using a conservative match.
+    private func resolveSpotifyAlbumId(for album: Album) async -> String? {
+        let title = normalizeAlbumTitle(album.title)
+        let artist = album.artist
+        let year: String? = {
+            if let d = album.releaseDate {
+                let y = Calendar.current.component(.year, from: d)
+                return String(y)
+            }
+            return nil
+        }()
+
+        var query = "album:\(title) artist:\(artist)"
+        if let y = year, !y.isEmpty { query += " year:\(y)" }
+
+        guard let candidates = try? await SpotifyService.shared.searchAlbums(query: query, limit: 5),
+              !candidates.isEmpty else {
+            return nil
+        }
+
+        // Score candidates by title match, artist containment, and year match
+        let normalizedArtist = artist.lowercased()
+        let targetYear = year
+        var best: (Album, Int)? = nil
+        for c in candidates {
+            let cTitle = normalizeAlbumTitle(c.title)
+            let titleExact = cTitle == title
+            let artistContains = c.artist.lowercased().contains(normalizedArtist)
+            var score = 0
+            if titleExact { score += 2 }
+            if artistContains { score += 1 }
+            if let ty = targetYear,
+               let cy = c.releaseDate.map({ Calendar.current.component(.year, from: $0) }),
+               String(cy) == ty { score += 1 }
+
+            if let cur = best {
+                if score > cur.1 { best = (c, score) }
+            } else {
+                best = (c, score)
+            }
+        }
+
+        guard let (winner, score) = best,
+              score >= 2,
+              let sid = winner.spotifyId,
+              !sid.isEmpty else {
+            return nil
+        }
+        return sid
+    }
+
+    private func normalizeAlbumTitle(_ title: String) -> String {
+        let lower = title.lowercased()
+        // Remove common suffixes like "(deluxe)", "- deluxe", etc.
+        let patterns = [
+            " (deluxe)",
+            " (expanded)",
+            " (deluxe edition)",
+            " - deluxe",
+            " - expanded",
+            " - deluxe edition"
+        ]
+        var result = lower
+        for p in patterns {
+            if result.hasSuffix(p) {
+                result = String(result.dropLast(p.count))
+            }
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     
     func deleteDiscovery(discoveryId: UUID) async throws {
