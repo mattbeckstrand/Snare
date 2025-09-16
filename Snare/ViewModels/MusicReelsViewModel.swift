@@ -244,7 +244,7 @@ class MusicReelsViewModel: ObservableObject {
             
             Task { [weak self] in
                 guard let self else { return }
-                let rating = self.pendingRatingBySongId[prev.id]
+                let rating = self.pendingRatingBySongId[prev.id] ?? "neutral"
                 let added = self.pendingAddedToLibrary.contains(prev.id)
                 let pctWatched = self.previewProgress // Capture current preview progress
                 // Ensure song exists and use canonical ID for FK safety
@@ -323,7 +323,7 @@ class MusicReelsViewModel: ObservableObject {
             try await musicService.storeSong(song)
             // Resolve canonical ID to satisfy FK constraints when logging
             let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
-            // No separate added_to_library event; we'll record a thumbs_up with added_to_library=true below
+            // No separate added_to_library event; we'll record added_to_library=true on impression_end
             
             // Try to add to connected music platforms
             if musicServiceManager.isConnected(to: .spotify) {
@@ -336,7 +336,6 @@ class MusicReelsViewModel: ObservableObject {
             
             // Defer logging; mark intent to be flushed on impression_end
             pendingAddedToLibrary.insert(song.id)
-            pendingRatingBySongId[song.id] = SongRating.RatingType.thumbsUp.rawValue
 
             // Mark success for UI and haptic feedback
             addedSongIds.insert(song.id)
@@ -399,7 +398,7 @@ class MusicReelsViewModel: ObservableObject {
         
         Task { [weak self] in
             guard let self else { return }
-            let rating = self.pendingRatingBySongId[currentSong.id]
+            let rating = self.pendingRatingBySongId[currentSong.id] ?? "neutral"
             let added = self.pendingAddedToLibrary.contains(currentSong.id)
             let pctWatched = self.previewProgress
             // Ensure song exists and use canonical ID for FK safety
