@@ -34,6 +34,7 @@ class MusicReelsViewModel: ObservableObject {
     private let musicService = MusicService.shared
     private let recommendationService = MusicRecommendationService.shared
     private let seenSongsService = SeenSongsService.shared
+    private let listeningHistoryService = ListeningHistoryService.shared
     private let supabaseService = SupabaseService.shared
     private var previewTimer: Timer?
     private var previewStartTime: Date?
@@ -61,6 +62,12 @@ class MusicReelsViewModel: ObservableObject {
     private let desiredAheadBuffer: Int = 22
     private let initialPrefillTarget: Int = 60
     private let maxTopUpAttempts: Int = 4
+    // Cached exclusion set to prevent repeats (seen or listened)
+    private var cachedExcludedSongIds: Set<UUID> = []
+    // Catalog scan state for infinite fallback (reserved for future)
+    private var unseenCatalogScanOffset: Int = 0
+    // Rotate initial order once per session
+    private var didApplySessionRotation: Bool = false
     
     init() {
         print("[MusicReels] 🏗️ ViewModel initialized")
@@ -112,6 +119,12 @@ class MusicReelsViewModel: ObservableObject {
     
     func refreshRecommendations() {
         Task {
+            // Reset session state for a fresh list
+            recommendations.removeAll(keepingCapacity: false)
+            cachedExcludedSongIds.removeAll(keepingCapacity: false)
+            didApplySessionRotation = false
+            unseenCatalogScanOffset = 0
+            currentIndex = 0
             await fetchRecommendations()
         }
     }
@@ -141,7 +154,7 @@ class MusicReelsViewModel: ObservableObject {
         do {
             // Ensure song exists in DB and use canonical ID to avoid FK errors
             try await musicService.storeSong(song)
-            let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+            _ = try await musicService.getCanonicalSongId(for: song)
             
             // Store rating intent to be written on next impression_end event
             let eventType: String = (rating == .thumbsUp ? "thumbs_up" : (rating == .thumbsDown ? "thumbs_down" : "neutral"))
@@ -325,7 +338,7 @@ class MusicReelsViewModel: ObservableObject {
             // Store the song in our database first
             try await musicService.storeSong(song)
             // Resolve canonical ID to satisfy FK constraints when logging
-            let canonicalSongId = try await musicService.getCanonicalSongId(for: song)
+            _ = try await musicService.getCanonicalSongId(for: song)
             // No separate added_to_library event; we'll record a thumbs_up with added_to_library=true below
             
             // Try to add to connected music platforms
@@ -479,22 +492,36 @@ class MusicReelsViewModel: ObservableObject {
 
         // 1) Cached-first: show instantly if available
         if let cached = loadCachedRecommendations(), !cached.isEmpty {
-            recommendations = cached
+            let filteredCached = filterByExplicitPreference(cached)
+            recommendations = filteredCached
             let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
-            let counts = explicitCounts(in: cached)
-            print("[Reels][Explicit][Cached] pref=\(showExplicit ? "ON" : "OFF") total=\(cached.count) explicit=\(counts.explicit) clean=\(counts.clean)")
+            let counts = explicitCounts(in: filteredCached)
+            print("[Reels][Explicit][Cached] pref=\(showExplicit ? "ON" : "OFF") total=\(filteredCached.count) explicit=\(counts.explicit) clean=\(counts.clean)")
             restoreLastPositionIfAvailable()
         }
 
+        // Preload exclusion set so we never show repeats (seen or listened)
+        let excluded = await getExcludedSongIds()
+
         // 2) Fetch a smaller batch first for fast paint, then top up
         do {
-            let fastBatch = try await recommendationService.getRecommendations(limit: 10)
-            if !fastBatch.isEmpty {
-                recommendations = mergeUnique(existing: recommendations, incoming: fastBatch)
-                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
-                let counts = explicitCounts(in: fastBatch)
-                print("[Reels][Explicit][FastBatch] pref=\(showExplicit ? "ON" : "OFF") fetched=\(fastBatch.count) explicit=\(counts.explicit) clean=\(counts.clean)")
+            let fastBatch = try await recommendationService.getRecommendations(limit: 16)
+            let fastFiltered = filterByExplicitPreference(fastBatch).filter { !excluded.contains($0.id) }
+            if !fastFiltered.isEmpty {
+                recommendations = mergeUnique(existing: recommendations, incoming: fastFiltered)
+                // Distribute fairly across artists, then space albums
+                recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistAlbum(recommendations)
+                recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
+                // Rotate initial order once per session to avoid same starting set
+                if !didApplySessionRotation {
+                    recommendations = rotatedForSessionStart(recommendations)
+                    didApplySessionRotation = true
+                }
                 saveCachedRecommendations(recommendations)
+                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                let counts = explicitCounts(in: recommendations)
+                print("[Reels][Explicit][FastBatch] pref=\(showExplicit ? "ON" : "OFF") fetched=\(fastFiltered.count) explicit=\(counts.explicit) clean=\(counts.clean)")
                 restoreLastPositionIfAvailable()
             }
             // Top up in background without blocking UI
@@ -502,11 +529,17 @@ class MusicReelsViewModel: ObservableObject {
                 guard let self else { return }
                 do {
                     let more = try await self.recommendationService.getRecommendations(limit: 30)
+                    let excluded = await self.getExcludedSongIds()
+                    let moreFiltered = self.filterByExplicitPreference(more).filter { !excluded.contains($0.id) }
                     await MainActor.run {
-                        self.recommendations = self.mergeUnique(existing: self.recommendations, incoming: more)
+                        self.recommendations = self.mergeUnique(existing: self.recommendations, incoming: moreFiltered)
+                        // Maintain diversity after top-up
+                        self.recommendations = self.distributeByArtistFair(self.recommendations)
+                        self.recommendations = self.spacedByArtistAlbum(self.recommendations)
+                        self.recommendations = self.enforceArtistCap(self.recommendations, cap: 3, scope: 100)
                         let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
-                        let counts = self.explicitCounts(in: more)
-                        print("[Reels][Explicit][TopUp] pref=\(showExplicit ? "ON" : "OFF") fetched=\(more.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(self.recommendations.count)")
+                        let counts = self.explicitCounts(in: self.recommendations)
+                        print("[Reels][Explicit][TopUp] pref=\(showExplicit ? "ON" : "OFF") fetched=\(moreFiltered.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(self.recommendations.count)")
                         self.saveCachedRecommendations(self.recommendations)
                     }
                     await self.prefillInitialBufferIfNeeded(target: self.initialPrefillTarget)
@@ -529,13 +562,18 @@ class MusicReelsViewModel: ObservableObject {
         defer { isLoadingMore = false }
         
         let existingIds = Set(recommendations.map { $0.id })
+        let excluded = await getExcludedSongIds()
+        let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
         
         // 1) Try primary recommendation service
-        if let more = try? await recommendationService.getRecommendations(limit: 24) {
-            let unique = more.filter { !existingIds.contains($0.id) }
+        if let more = try? await recommendationService.getRecommendations(limit: 28) {
+            let filtered = filterByExplicitPreference(more)
+            let unique = filtered.filter { !existingIds.contains($0.id) && !excluded.contains($0.id) }
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
-                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistAlbum(recommendations)
+                recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 let counts = explicitCounts(in: unique)
                 print("[Reels][Explicit][LoadMore1] pref=\(showExplicit ? "ON" : "OFF") added=\(unique.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(recommendations.count)")
                 return
@@ -544,10 +582,13 @@ class MusicReelsViewModel: ObservableObject {
         
         // 2) Try a second pass with larger batch
         if let more = try? await recommendationService.getRecommendations(limit: 48) {
-            let unique = more.filter { !existingIds.contains($0.id) }
+            let filtered = filterByExplicitPreference(more)
+            let unique = filtered.filter { !existingIds.contains($0.id) && !excluded.contains($0.id) }
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
-                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistAlbum(recommendations)
+                recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 let counts = explicitCounts(in: unique)
                 print("[Reels][Explicit][LoadMore2] pref=\(showExplicit ? "ON" : "OFF") added=\(unique.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(recommendations.count)")
                 return
@@ -557,11 +598,14 @@ class MusicReelsViewModel: ObservableObject {
         // 2.5) Trending fallback for variety
         do {
             var trending = try await supabaseService.fetchTrendingSongsAsync(genre: nil, limit: 300)
-            trending.removeAll { existingIds.contains($0.id) }
-            if !trending.isEmpty {
-                let added = Array(trending.shuffled().prefix(24))
+            trending = filterByExplicitPreference(trending)
+            let unique = trending.filter { !existingIds.contains($0.id) && !excluded.contains($0.id) }
+            if !unique.isEmpty {
+                let added = Array(unique.shuffled().prefix(24))
                 recommendations.append(contentsOf: added)
-                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistAlbum(recommendations)
+                recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 let counts = explicitCounts(in: added)
                 print("[Reels][Explicit][Trending] pref=\(showExplicit ? "ON" : "OFF") added=\(added.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(recommendations.count)")
                 return
@@ -570,7 +614,7 @@ class MusicReelsViewModel: ObservableObject {
             // ignore and continue
         }
         
-        // 3) Final DB fallback (ignore platform/trending availability); sample recent catalog
+        // 3) Final DB fallback (recent catalog sample)
         do {
             let dbSongs: [Song] = try await supabaseService.client.database
                 .from("songs")
@@ -579,10 +623,14 @@ class MusicReelsViewModel: ObservableObject {
                 .limit(200)
                 .execute()
                 .value
-            let unique = dbSongs.filter { !existingIds.contains($0.id) }
+            let filtered = filterByExplicitPreference(dbSongs)
+            let unique = filtered.filter { !existingIds.contains($0.id) && !excluded.contains($0.id) }
             if !unique.isEmpty {
                 // Add a shuffled slice
                 recommendations.append(contentsOf: Array(unique.shuffled().prefix(24)))
+                recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistAlbum(recommendations)
+                recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 return
             }
         } catch {
@@ -591,10 +639,13 @@ class MusicReelsViewModel: ObservableObject {
         
         // 4) Absolute last resort: ask recommendation service again with larger batch to avoid recycling
         if let more = try? await recommendationService.getRecommendations(limit: 64) {
-            let unique = more.filter { !existingIds.contains($0.id) }
+            let filtered = filterByExplicitPreference(more)
+            let unique = filtered.filter { !existingIds.contains($0.id) && !excluded.contains($0.id) }
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
-                let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+                recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistAlbum(recommendations)
+                recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 let counts = explicitCounts(in: unique)
                 print("[Reels][Explicit][LoadMore3] pref=\(showExplicit ? "ON" : "OFF") added=\(unique.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(recommendations.count)")
                 return
@@ -1093,6 +1144,136 @@ class MusicReelsViewModel: ObservableObject {
         let explicitCount = songs.reduce(0) { partial, s in partial + ((s.isExplicit ?? false) ? 1 : 0) }
         let cleanCount = max(0, songs.count - explicitCount)
         return (explicitCount, cleanCount)
+    }
+
+    // MARK: - Explicit preference + distribution helpers
+
+    /// Honor the explicit-content preference. If OFF, remove explicit tracks.
+    private func filterByExplicitPreference(_ songs: [Song]) -> [Song] {
+        let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+        guard showExplicit == false else { return songs }
+        return songs.filter { !($0.isExplicit ?? false) }
+    }
+
+    /// Build a cached exclusion set of songs the user has already seen in Reels or listened to in history.
+    private func getExcludedSongIds() async -> Set<UUID> {
+        if !cachedExcludedSongIds.isEmpty { return cachedExcludedSongIds }
+        let seenIds = await seenSongsService.fetchSeenSongIds()
+        let listenedIds = await listeningHistoryService.fetchListenedSongIds()
+        cachedExcludedSongIds = seenIds.union(listenedIds)
+        return cachedExcludedSongIds
+    }
+
+    /// Spread songs fairly across artists to avoid oversaturation of a few artists.
+    /// Greedy round-robin: group by artist, then cycle artists to build the sequence.
+    private func distributeByArtistFair(_ songs: [Song]) -> [Song] {
+        guard songs.count > 2 else { return songs }
+        var buckets: [String: [Song]] = [:]
+        for s in songs { buckets[s.artist, default: []].append(s) }
+        // Shuffle each bucket a bit for variety
+        for (k, v) in buckets { buckets[k] = v.shuffled() }
+        var artistOrder = Array(buckets.keys).shuffled()
+        var result: [Song] = []
+        var iterationsWithoutPick = 0
+        while !buckets.isEmpty {
+            var pickedInRound = false
+            for artist in artistOrder {
+                guard var bucket = buckets[artist], !bucket.isEmpty else { continue }
+                if let last = result.last, last.artist == artist {
+                    continue
+                }
+                let next = bucket.removeFirst()
+                result.append(next)
+                buckets[artist] = bucket.isEmpty ? nil : bucket
+                pickedInRound = true
+            }
+            if !pickedInRound {
+                iterationsWithoutPick += 1
+                if iterationsWithoutPick > 2 {
+                    // Relax: allow same-artist if we're stuck
+                    if let (artist, bucket) = buckets.first, !bucket.isEmpty {
+                        var b = bucket
+                        result.append(b.removeFirst())
+                        buckets[artist] = b.isEmpty ? nil : b
+                        iterationsWithoutPick = 0
+                    }
+                }
+            } else {
+                iterationsWithoutPick = 0
+            }
+            // Recompute order from remaining artists
+            artistOrder = Array(buckets.keys).shuffled()
+        }
+        return result
+    }
+
+    /// Enforce a hard cap on the number of songs per artist in the first `scope` items.
+    private func enforceArtistCap(_ songs: [Song], cap: Int, scope: Int) -> [Song] {
+        guard cap > 0, scope > 0, !songs.isEmpty else { return songs }
+        var countByArtist: [String: Int] = [:]
+        var kept: [Song] = []
+        var deferred: [Song] = []
+        let limit = min(scope, songs.count)
+        for (idx, s) in songs.enumerated() {
+            if idx < limit {
+                let c = countByArtist[s.artist, default: 0]
+                if c < cap {
+                    kept.append(s)
+                    countByArtist[s.artist] = c + 1
+                } else {
+                    deferred.append(s)
+                }
+            } else {
+                deferred.append(s)
+            }
+        }
+        // After the first scope items, append deferred items in original order
+        return kept + deferred
+    }
+
+    /// Reorder to avoid immediate back-to-back items by same artist or same album using a greedy swap.
+    private func spacedByArtistAlbum(_ songs: [Song]) -> [Song] {
+        guard songs.count > 1 else { return songs }
+        var result = songs
+        var i = 1
+        while i < result.count {
+            let prev = result[i - 1]
+            let curr = result[i]
+            if curr.artist == prev.artist || (!curr.album.isEmpty && curr.album == prev.album) {
+                // Find the nearest future index that doesn't conflict
+                var j = i + 1
+                var found = false
+                while j < result.count {
+                    let candidate = result[j]
+                    if candidate.artist != prev.artist && (candidate.album.isEmpty || candidate.album != prev.album) {
+                        result.swapAt(i, j)
+                        found = true
+                        break
+                    }
+                    j += 1
+                }
+                if !found {
+                    // As a fallback, try swapping with next
+                    if i + 1 < result.count {
+                        result.swapAt(i, i + 1)
+                    }
+                }
+            }
+            i += 1
+        }
+        return result
+    }
+
+    /// Rotate starting items once per session so the user doesn't start with the same first 10 songs each time.
+    private func rotatedForSessionStart(_ songs: [Song]) -> [Song] {
+        guard !songs.isEmpty else { return songs }
+        // Derive a small offset from the session id to vary the start per session
+        let base = abs(reelSessionId.uuidString.hashValue)
+        let offset = songs.count > 1 ? base % min(max(10, songs.count / 5), songs.count) : 0
+        if offset == 0 { return songs }
+        let head = Array(songs[offset...])
+        let tail = Array(songs[..<offset])
+        return head + tail
     }
 }
 

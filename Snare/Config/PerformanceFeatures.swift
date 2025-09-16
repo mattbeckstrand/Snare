@@ -53,7 +53,7 @@ enum PerformanceFeatures {
         set { UserDefaults.standard.set(newValue, forKey: "perf_enableCacheLogging") }
     }
 
-    // Global logging controls (disable noisy logs when troubleshooting other areas)
+
     static var enablePerfLogging: Bool {
         get { UserDefaults.standard.object(forKey: "perf_enablePerfLogging") as? Bool ?? false }
         set { UserDefaults.standard.set(newValue, forKey: "perf_enablePerfLogging") }
@@ -83,6 +83,11 @@ enum PerformanceFeatures {
     static var enableSpotifyNewReleasesViaAppleMapping: Bool {
         get { UserDefaults.standard.object(forKey: "perf_enableSpotifyNewReleasesViaAppleMapping") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "perf_enableSpotifyNewReleasesViaAppleMapping") }
+    }
+    // Recommendations: enable server-side similar taste RPC as primary source
+    static var enableSimilarTasteRecommendations: Bool {
+        get { UserDefaults.standard.object(forKey: "perf_enableSimilarTasteRecommendations") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "perf_enableSimilarTasteRecommendations") }
     }
 }
 
