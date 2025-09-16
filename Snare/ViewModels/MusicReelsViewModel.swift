@@ -68,6 +68,9 @@ class MusicReelsViewModel: ObservableObject {
     private var unseenCatalogScanOffset: Int = 0
     // Rotate initial order once per session
     private var didApplySessionRotation: Bool = false
+    // Per-session repeat tracking for training
+    private var timesSeenInSessionBySongId: [UUID: Int] = [:]
+    private var firstSeenAtInSessionBySongId: [UUID: Date] = [:]
     
     init() {
         print("[MusicReels] 🏗️ ViewModel initialized")
@@ -126,6 +129,19 @@ class MusicReelsViewModel: ObservableObject {
             unseenCatalogScanOffset = 0
             currentIndex = 0
             await fetchRecommendations()
+        }
+    }
+
+    /// Recompute recommendations now, targeting a specific initial size (e.g., 100 when opening Reels)
+    func recomputeRecommendations(target: Int = 100) {
+        Task {
+            // Full reset first so we truly re-rank a fresh slate
+            recommendations.removeAll(keepingCapacity: false)
+            cachedExcludedSongIds.removeAll(keepingCapacity: false)
+            didApplySessionRotation = false
+            unseenCatalogScanOffset = 0
+            currentIndex = 0
+            await fetchRecommendations(target: target)
         }
     }
     
@@ -249,6 +265,9 @@ class MusicReelsViewModel: ObservableObject {
         let previousSong: Song? = recommendations.indices.contains(currentIndex) ? recommendations[currentIndex] : nil
         currentIndex = index
         let song = recommendations[index]
+        // Mark as seen using canonical ID as soon as the page settles (best-effort)
+        cachedExcludedSongIds.insert(song.id)
+        Task { [weak self] in await self?.markSeenCanonical(song) }
         let showExplicitPref = UserDefaults.standard.bool(forKey: "showExplicitContent")
         let explicitFlag = (song.isExplicit ?? false)
         print("[Reels][Explicit][Settle] idx=\(index) title=\(song.title) isExplicit=\(explicitFlag) pref=\(showExplicitPref ? "ON" : "OFF")")
@@ -486,13 +505,14 @@ class MusicReelsViewModel: ObservableObject {
         }
     }
     
-    private func fetchRecommendations() async {
+    private func fetchRecommendations(target: Int? = nil) async {
         isLoading = true
         error = nil
 
-        // 1) Cached-first: show instantly if available
+        // 1) Cached-first: show instantly if available (filtered by explicit AND seen/listened)
         if let cached = loadCachedRecommendations(), !cached.isEmpty {
-            let filteredCached = filterByExplicitPreference(cached)
+            let excludedNow = await getExcludedSongIds()
+            let filteredCached = filterByExplicitPreference(cached).filter { !excludedNow.contains($0.id) }
             recommendations = filteredCached
             let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
             let counts = explicitCounts(in: filteredCached)
@@ -503,14 +523,17 @@ class MusicReelsViewModel: ObservableObject {
         // Preload exclusion set so we never show repeats (seen or listened)
         let excluded = await getExcludedSongIds()
 
-        // 2) Fetch a smaller batch first for fast paint, then top up
+        // 2) Fetch a smaller batch first for fast paint, then top up (or fetch target amount in one shot)
         do {
-            let fastBatch = try await recommendationService.getRecommendations(limit: 16)
+            let initialLimit = max(1, target ?? 16)
+            let fastBatch = try await recommendationService.getRecommendations(limit: initialLimit)
             let fastFiltered = filterByExplicitPreference(fastBatch).filter { !excluded.contains($0.id) }
             if !fastFiltered.isEmpty {
                 recommendations = mergeUnique(existing: recommendations, incoming: fastFiltered)
                 // Distribute fairly across artists, then space albums
                 recommendations = distributeByArtistFair(recommendations)
+                // Strongly space same-artist items
+                recommendations = spacedByArtistGap(recommendations, minGap: 5)
                 recommendations = spacedByArtistAlbum(recommendations)
                 recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 // Rotate initial order once per session to avoid same starting set
@@ -528,13 +551,16 @@ class MusicReelsViewModel: ObservableObject {
             Task { [weak self] in
                 guard let self else { return }
                 do {
-                    let more = try await self.recommendationService.getRecommendations(limit: 30)
+                    // If a target was requested, top up towards it (or beyond) to keep ahead buffer healthy
+                    let topUpLimit = max(30, (target ?? 30))
+                    let more = try await self.recommendationService.getRecommendations(limit: topUpLimit)
                     let excluded = await self.getExcludedSongIds()
                     let moreFiltered = self.filterByExplicitPreference(more).filter { !excluded.contains($0.id) }
                     await MainActor.run {
                         self.recommendations = self.mergeUnique(existing: self.recommendations, incoming: moreFiltered)
                         // Maintain diversity after top-up
                         self.recommendations = self.distributeByArtistFair(self.recommendations)
+                        self.recommendations = self.spacedByArtistGap(self.recommendations, minGap: 5)
                         self.recommendations = self.spacedByArtistAlbum(self.recommendations)
                         self.recommendations = self.enforceArtistCap(self.recommendations, cap: 3, scope: 100)
                         let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
@@ -542,7 +568,8 @@ class MusicReelsViewModel: ObservableObject {
                         print("[Reels][Explicit][TopUp] pref=\(showExplicit ? "ON" : "OFF") fetched=\(moreFiltered.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(self.recommendations.count)")
                         self.saveCachedRecommendations(self.recommendations)
                     }
-                    await self.prefillInitialBufferIfNeeded(target: self.initialPrefillTarget)
+                    let prefillTarget = max(self.initialPrefillTarget, target ?? 0)
+                    await self.prefillInitialBufferIfNeeded(target: prefillTarget)
                 } catch {
                     // Silent failure for background top-up
                 }
@@ -572,6 +599,7 @@ class MusicReelsViewModel: ObservableObject {
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
                 recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistGap(recommendations, minGap: 5)
                 recommendations = spacedByArtistAlbum(recommendations)
                 recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 let counts = explicitCounts(in: unique)
@@ -587,6 +615,7 @@ class MusicReelsViewModel: ObservableObject {
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
                 recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistGap(recommendations, minGap: 5)
                 recommendations = spacedByArtistAlbum(recommendations)
                 recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 let counts = explicitCounts(in: unique)
@@ -604,6 +633,7 @@ class MusicReelsViewModel: ObservableObject {
                 let added = Array(unique.shuffled().prefix(24))
                 recommendations.append(contentsOf: added)
                 recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistGap(recommendations, minGap: 5)
                 recommendations = spacedByArtistAlbum(recommendations)
                 recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 let counts = explicitCounts(in: added)
@@ -629,6 +659,7 @@ class MusicReelsViewModel: ObservableObject {
                 // Add a shuffled slice
                 recommendations.append(contentsOf: Array(unique.shuffled().prefix(24)))
                 recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistGap(recommendations, minGap: 5)
                 recommendations = spacedByArtistAlbum(recommendations)
                 recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 return
@@ -644,6 +675,7 @@ class MusicReelsViewModel: ObservableObject {
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
                 recommendations = distributeByArtistFair(recommendations)
+                recommendations = spacedByArtistGap(recommendations, minGap: 5)
                 recommendations = spacedByArtistAlbum(recommendations)
                 recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
                 let counts = explicitCounts(in: unique)
@@ -720,8 +752,10 @@ class MusicReelsViewModel: ObservableObject {
                         self?.audioPlayer?.play()
                         self?.isPlaying = true
                         self?.currentPlayingSong = song
-                        // Mark as seen when playback is ready
-                        Task { await self?.seenSongsService.markSongAsSeen(songId: song.id, context: "reels") }
+                        // Ensure local exclusion cache reflects newly seen song immediately
+                        self?.cachedExcludedSongIds.insert(song.id)
+                        // Mark as seen with canonical ID when playback is ready
+                        Task { await self?.markSeenCanonical(song) }
                         // Start the timer only when playback is actually ready
                         self?.startPreviewTimer()
                     case .failed:
@@ -1026,6 +1060,22 @@ class MusicReelsViewModel: ObservableObject {
         previewProgress = 0.0
         previewTimeRemaining = 30
     }
+
+    // MARK: - Seen tracking with canonical ID
+    private func markSeenCanonical(_ song: Song) async {
+        do {
+            // Ensure song exists and resolve canonical ID to avoid mismatches
+            try await musicService.storeSong(song)
+            let canonicalId = try await musicService.getCanonicalSongId(for: song)
+            await seenSongsService.markSongAsSeen(songId: canonicalId, context: "reels")
+            // Also add canonical to local exclusion cache to prevent re-surface immediately
+            cachedExcludedSongIds.insert(canonicalId)
+        } catch {
+            // Best-effort fallback: mark with provided ID
+            await seenSongsService.markSongAsSeen(songId: song.id, context: "reels")
+            cachedExcludedSongIds.insert(song.id)
+        }
+    }
     private func logImpressionEndIfNeeded(for song: Song) {
         // Deprecated: impression_end is now logged only on page transitions in onPageSettled
         // Keeping function to avoid refactors; no-op intentionally.
@@ -1259,6 +1309,39 @@ class MusicReelsViewModel: ObservableObject {
                     }
                 }
             }
+            i += 1
+        }
+        return result
+    }
+
+    /// Enforce a minimum gap between songs of the same artist using a greedy forward-swap heuristic.
+    /// Example: minGap=5 means at least 4 other songs must appear between two by the same artist.
+    private func spacedByArtistGap(_ songs: [Song], minGap: Int) -> [Song] {
+        guard songs.count > 2, minGap > 1 else { return songs }
+        var result = songs
+        var lastIndexByArtist: [String: Int] = [:]
+        var i = 0
+        while i < result.count {
+            let artist = result[i].artist
+            if let last = lastIndexByArtist[artist], i - last < minGap {
+                // Need to move this item forward until the gap is satisfied
+                var j = max(i + 1, last + minGap)
+                var swapped = false
+                while j < result.count {
+                    let candArtist = result[j].artist
+                    // Candidate shouldn't create a new violation at either position
+                    let okHere = (lastIndexByArtist[candArtist].map { i - $0 >= minGap } ?? true)
+                    let okThere = (lastIndexByArtist[artist].map { j - $0 >= minGap } ?? true)
+                    if candArtist != artist && okHere && okThere {
+                        result.swapAt(i, j)
+                        swapped = true
+                        break
+                    }
+                    j += 1
+                }
+                // If we couldn't find a good swap, leave as-is for now
+            }
+            lastIndexByArtist[result[i].artist] = i
             i += 1
         }
         return result
