@@ -3094,3 +3094,127 @@ extension SupabaseService {
         }
     }
 }
+
+// MARK: - Recommendations & Reel Events
+extension SupabaseService {
+    private struct UserRecommendationRow: Decodable {
+        let song_id: String
+    }
+    
+    private struct ReelEventInsert: Encodable {
+        let user_id: String
+        let song_id: String
+        let event_type: String
+        let started_at: Date?
+        let ended_at: Date?
+        let dwell_seconds: Double?
+        let pct_watched: Double?
+        let session_id: String?
+        let position_in_session: Int?
+        let context: [String: AnyEncodable]
+    }
+    
+    /// Fetch ranked song recommendations for the current user from user_recommendations, preserving order by score.
+    func fetchUserRecommendations(limit: Int = 20) async throws -> [Song] {
+        guard let userId = authService.session?.user.id.uuidString else { return [] }
+        let rows: [UserRecommendationRow] = try await client.database
+            .from("user_recommendations")
+            .select("song_id")
+            .eq("user_id", value: userId)
+            .order("score", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+        let ids: [UUID] = rows.compactMap { UUID(uuidString: $0.song_id) }
+        if ids.isEmpty { return [] }
+        return try await fetchSongsByIdsOrdered(ids)
+    }
+    
+    /// Log the start of a reels impression for a song.
+    func logReelImpressionStart(songId: UUID,
+                                sessionId: UUID,
+                                positionInSession: Int,
+                                context extra: [String: Encodable] = [:]) async {
+        guard let userId = authService.session?.user.id.uuidString else { return }
+        let payload = ReelEventInsert(
+            user_id: userId,
+            song_id: songId.uuidString,
+            event_type: "impression_start",
+            started_at: Date(),
+            ended_at: nil,
+            dwell_seconds: nil,
+            pct_watched: nil,
+            session_id: sessionId.uuidString,
+            position_in_session: positionInSession,
+            context: extra.mapValues(AnyEncodable.init)
+        )
+        do {
+            try await client.database
+                .from("reel_events")
+                .insert(payload)
+                .execute()
+        } catch {
+            // Best-effort logging; ignore failures
+        }
+    }
+    
+    /// Log the end of a reels impression with dwell time and preview completion ratio.
+    func logReelImpressionEnd(songId: UUID,
+                              sessionId: UUID,
+                              positionInSession: Int,
+                              startedAt: Date,
+                              endedAt: Date = Date(),
+                              dwellSeconds: Double?,
+                              pctWatched: Double?,
+                              context extra: [String: Encodable] = [:]) async {
+        guard let userId = authService.session?.user.id.uuidString else { return }
+        let payload = ReelEventInsert(
+            user_id: userId,
+            song_id: songId.uuidString,
+            event_type: "impression_end",
+            started_at: startedAt,
+            ended_at: endedAt,
+            dwell_seconds: dwellSeconds,
+            pct_watched: pctWatched,
+            session_id: sessionId.uuidString,
+            position_in_session: positionInSession,
+            context: extra.mapValues(AnyEncodable.init)
+        )
+        do {
+            try await client.database
+                .from("reel_events")
+                .insert(payload)
+                .execute()
+        } catch {
+            // Best-effort logging; ignore failures
+        }
+    }
+    
+    /// Log that the user added the song to their library from reels.
+    func logReelAddedToLibrary(songId: UUID,
+                               sessionId: UUID,
+                               positionInSession: Int,
+                               context extra: [String: Encodable] = [:]) async {
+        guard let userId = authService.session?.user.id.uuidString else { return }
+        let payload = ReelEventInsert(
+            user_id: userId,
+            song_id: songId.uuidString,
+            event_type: "added_to_library",
+            started_at: nil,
+            ended_at: Date(),
+            dwell_seconds: nil,
+            pct_watched: nil,
+            session_id: sessionId.uuidString,
+            position_in_session: positionInSession,
+            context: extra.mapValues(AnyEncodable.init)
+        )
+        do {
+            try await client.database
+                .from("reel_events")
+                .insert(payload)
+                .execute()
+        } catch {
+            // Best-effort logging; ignore failures
+        }
+    }
+}
