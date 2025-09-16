@@ -167,6 +167,79 @@ class MusicRecommendationService: ObservableObject {
         }
         return Array(unique.shuffled().prefix(limit))
     }
+
+    /// Reels-focused recommendations blended from server RPCs and friend affinity.
+    /// Strongly prioritize similar-taste and artist-neighbor SQL, then mix in friends and platform recs.
+    func getReelsRecommendations(limit: Int = 40) async throws -> [Song] {
+        var candidateScores: [UUID: Double] = [:]
+        var candidateSongs: [UUID: Song] = [:]
+
+        // Respect explicit content preference
+        let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
+
+        // Build exclusion set (seen + listened)
+        let seenIds = await seenSongs.fetchSeenSongIds()
+        let listenedIds = await listeningHistoryService.fetchListenedSongIds()
+        let excludedIds = seenIds.union(listenedIds)
+
+        // Fetch sources in parallel
+        async let artistNeighborTask: [Song] = {
+            do { return try await supabaseService.fetchArtistNeighborRecommendations(limit: limit * 2) } catch { return [] }
+        }()
+        async let similarTasteTask: [Song] = {
+            do { return try await supabaseService.fetchSimilarTasteRecommendations(limit: limit * 2) } catch { return [] }
+        }()
+        async let friendsTask: [Song] = {
+            await getFriendsAffinityRecommendations(limit: max(10, limit / 2))
+        }()
+        async let platformTask: [Song] = {
+            do { return try await getPlatformRecommendations(limit: max(8, limit / 3)) } catch { return [] }
+        }()
+
+        let (artistNeighbors, similarTaste, friends, platform) = await (artistNeighborTask, similarTasteTask, friendsTask, platformTask)
+
+        // Helper to consider a song with score and optional multiplier
+        func consider(_ songs: [Song], base: Double, reason: String, multiplier: Double = 1.0) {
+            for s in songs {
+                // Filter explicit if disabled and filter excluded
+                if !showExplicit, (s.isExplicit ?? false) { continue }
+                if excludedIds.contains(s.id) { continue }
+                if candidateSongs[s.id] == nil { candidateSongs[s.id] = s }
+                candidateScores[s.id, default: 0.0] += base * multiplier
+            }
+        }
+
+        // Weighting: neighbors > similar-taste > friends > platform
+        consider(artistNeighbors, base: 1.0, reason: "artist_neighbors")
+        consider(similarTaste, base: 0.85, reason: "similar_taste")
+        // Slightly boost songs appearing multiple times in friends list (due to different sources)
+        let friendCounts: [UUID: Int] = {
+            var counts: [UUID: Int] = [:]
+            for s in friends { counts[s.id, default: 0] += 1 }
+            return counts
+        }()
+        for s in friends {
+            let mult = 1.0 + 0.1 * Double(max(0, (friendCounts[s.id] ?? 1) - 1))
+            consider([s], base: 0.7, reason: "friends_affinity", multiplier: mult)
+        }
+        consider(platform, base: 0.45, reason: "platform")
+
+        // Sort by score desc, then recent created_at if available via fallback sort
+        var ranked: [Song] = candidateSongs.values.map { $0 }
+        ranked.sort { (a, b) -> Bool in
+            let sa = candidateScores[a.id] ?? 0
+            let sb = candidateScores[b.id] ?? 0
+            if sa == sb {
+                // Prefer more recent additions in DB if scores tie
+                return (a.createdAt) > (b.createdAt)
+            }
+            return sa > sb
+        }
+
+        // Cap and return
+        if ranked.count > limit { ranked = Array(ranked.prefix(limit)) }
+        return ranked
+    }
     
     // MARK: - Private Methods
     

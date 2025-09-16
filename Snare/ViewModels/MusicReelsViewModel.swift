@@ -498,7 +498,8 @@ class MusicReelsViewModel: ObservableObject {
 
         // 2) Fetch a smaller batch first for fast paint, then top up
         do {
-            let fastBatch = try await recommendationService.getRecommendations(limit: max(10, limit))
+            // Prefer reels-focused blended recommendations
+            let fastBatch = try await recommendationService.getReelsRecommendations(limit: max(16, limit))
             let fastFiltered = fastBatch.filter { !excluded.contains($0.id) }
             if !fastFiltered.isEmpty {
                 recommendations = mergeUnique(existing: recommendations, incoming: fastFiltered)
@@ -518,7 +519,7 @@ class MusicReelsViewModel: ObservableObject {
             Task { [weak self] in
                 guard let self else { return }
                 do {
-                    let more = try await self.recommendationService.getRecommendations(limit: max(30, limit / 2))
+                    let more = try await self.recommendationService.getReelsRecommendations(limit: max(30, limit))
                     let excluded = await self.getExcludedSongIds()
                     let moreFiltered = more.filter { !excluded.contains($0.id) }
                     await MainActor.run {
@@ -551,8 +552,8 @@ class MusicReelsViewModel: ObservableObject {
         let existingIds = Set(recommendations.map { $0.id })
         let excluded = await getExcludedSongIds()
         
-        // 1) Try primary recommendation service
-        if let more = try? await recommendationService.getRecommendations(limit: 24) {
+        // 1) Try primary reels recommendation service
+        if let more = try? await recommendationService.getReelsRecommendations(limit: 28) {
             let unique = more.filter { !existingIds.contains($0.id) && !excluded.contains($0.id) }
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
@@ -564,7 +565,7 @@ class MusicReelsViewModel: ObservableObject {
         }
         
         // 2) Try a second pass with larger batch
-        if let more = try? await recommendationService.getRecommendations(limit: 48) {
+        if let more = try? await recommendationService.getReelsRecommendations(limit: 48) {
             let unique = more.filter { !existingIds.contains($0.id) && !excluded.contains($0.id) }
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
@@ -617,7 +618,7 @@ class MusicReelsViewModel: ObservableObject {
         }
         
         // 4) Absolute last resort: ask recommendation service again with larger batch to avoid recycling
-        if let more = try? await recommendationService.getRecommendations(limit: 64) {
+        if let more = try? await recommendationService.getReelsRecommendations(limit: 64) {
             let unique = more.filter { !existingIds.contains($0.id) && !excluded.contains($0.id) }
             if !unique.isEmpty {
                 recommendations.append(contentsOf: unique)
