@@ -93,8 +93,8 @@ struct MusicReelsView: View {
                 didInitialAppear = true
                 viewModel.resetForNewPresentation()
                 if viewModel.recommendations.isEmpty {
-                    // Force a fresh slate of 100 taste-based recommendations
-                    viewModel.loadRecommendations(count: 100, forceFresh: true)
+                    // Force a fresh slate of recommendations
+                    viewModel.refreshRecommendations()
                 }
             }
             ensureValidScrollPosition()

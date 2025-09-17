@@ -74,6 +74,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var provider: String?
     public var password: String?
     public var onboarding_completed: Bool?
+    public var onboarding_step: String?
     public var first_review_completed: Bool?
     public var is_active: Bool?
     public var tastemaker: Bool?
@@ -161,6 +162,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         case provider
         case password
         case onboarding_completed
+        case onboarding_step
         case first_review_completed
         case is_active
         case tastemaker
@@ -184,7 +186,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     public var favoriteAlbum: String? { nil }
     public var favoriteSong: String? { nil }
 
-    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false, is_admin: Bool? = false, suspended_until: String? = nil, suspension_reason: String? = nil, suspension_count: Int? = 0, primary_music_platform: String? = nil) {
+    public init(id: String, username: String?, first_name: String?, last_name: String?, avatar_url: String?, bio: String?, created_at: String?, theme_preference: String?, notification_settings: NotificationSettings?, privacy_settings: PrivacySettings?, website_links: [String]?, name: String?, provider: String?, password: String?, onboarding_completed: Bool? = false, onboarding_step: String? = nil, first_review_completed: Bool? = false, is_active: Bool? = true, tastemaker: Bool? = false, is_admin: Bool? = false, suspended_until: String? = nil, suspension_reason: String? = nil, suspension_count: Int? = 0, primary_music_platform: String? = nil) {
         self.id = id
         self.username = username
         self.first_name = first_name
@@ -200,6 +202,7 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
         self.provider = provider
         self.password = password
         self.onboarding_completed = onboarding_completed
+        self.onboarding_step = onboarding_step
         self.first_review_completed = first_review_completed
         self.is_active = is_active
         self.tastemaker = tastemaker

@@ -268,8 +268,9 @@ struct ProfileCreationView: View {
                 avatarUrl: avatarUrlToSave,
                 websiteLinks: []
             )
-            
-            await authViewModel.didCreateProfile()
+            // Profile completed, server step now set to "platform"; refresh and advance
+            await authViewModel.refreshUser()
+            await MainActor.run { authViewModel.authState = .onboardingPlatform }
         } catch {
             self.error = error.localizedDescription
             isSaving = false

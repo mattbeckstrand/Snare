@@ -4,6 +4,7 @@ import PostHog
 @MainActor
 enum AnalyticsEvent: String {
     case onboardingCompleted = "onboarding_completed"
+    case onboardingStepChanged = "onboarding_step_changed"
     case reviewCreated = "review_created"
     case connectPlatform = "connect_platform"
     case dmSent = "dm_sent"

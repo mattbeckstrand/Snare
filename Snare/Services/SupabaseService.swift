@@ -3203,6 +3203,33 @@ extension SupabaseService {
 
 // MARK: - Recommendations & Reel Events
 extension SupabaseService {
+    // MARK: - Curated Onboarding Albums
+    struct CuratedOnboardingAlbumRow: Decodable {
+        let title: String
+        let artist: String
+        let spotify_id: String
+        let apple_music_id: String?
+        let display_order: Int
+        let active: Bool
+    }
+
+    /// Fetch curated onboarding Spotify album IDs ordered by display_order, active rows only
+    func fetchCuratedOnboardingSpotifyIds() async -> [String] {
+        do {
+            let rows: [CuratedOnboardingAlbumRow] = try await client.database
+                .from("curated_onboarding_albums")
+                .select("title,artist,spotify_id,apple_music_id,display_order,active")
+                .eq("active", value: true)
+                .order("display_order", ascending: true)
+                .order("created_at", ascending: true)
+                .execute()
+                .value
+            let ids = rows.map { $0.spotify_id }.filter { !$0.isEmpty }
+            return ids
+        } catch {
+            return []
+        }
+    }
     private struct UserRecommendationRow: Decodable {
         let song_id: String
     }

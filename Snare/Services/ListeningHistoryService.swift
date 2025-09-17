@@ -581,9 +581,7 @@ final class ListeningHistoryService: ObservableObject {
         
         // Log what we're about to store
         for song in songsToStore {
-            let currentId = song.appleMusicId ?? song.id.uuidString
-            let ts = song.playedAt?.ISO8601Format() ?? "nil"
-            print("🎵 syncAppleMusic: Will store: \(song.title) by \(song.artist) (ID: \(currentId), playedAt: \(ts))")
+            _ = song.appleMusicId // keep lines for potential future use; print removed
         }
 
         // Insert in chronological order (oldest first) for realistic timestamps.

@@ -170,6 +170,100 @@ final class SpotifyService {
         return songs
     }
     
+    // MARK: - Genre-seeded Album Recommendations (Client Credentials)
+    
+    /// Fetch recommended albums based on genre seeds without requiring a Spotify login
+    /// - Parameters:
+    ///   - genres: Human-readable genres selected during onboarding
+    ///   - limit: Maximum number of unique albums to return
+    /// - Returns: Array of unique `Album` objects
+    func fetchRecommendedAlbumsForGenres(genres: [String], limit: Int = 20) async throws -> [Album] {
+        let seedGenres = mapGenresToSpotifySeeds(genres)
+        guard !seedGenres.isEmpty else { return [] }
+        let seeds = seedGenres.prefix(5).joined(separator: ",")
+        let accessToken = try await getClientCredentialsToken()
+        
+        var components = URLComponents(string: "https://api.spotify.com/v1/recommendations")!
+        var query: [URLQueryItem] = [
+            URLQueryItem(name: "limit", value: "100"), // fetch enough tracks to dedupe into albums
+            URLQueryItem(name: "seed_genres", value: seeds)
+        ]
+        let country = Locale.current.region?.identifier.uppercased() ?? "US"
+        query.append(URLQueryItem(name: "market", value: country))
+        components.queryItems = query
+        
+        guard let url = components.url else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
+        
+        var request = URLRequest(url: url)
+        request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            return []
+        }
+        guard !data.isEmpty else { return [] }
+        guard let recs = try? JSONDecoder().decode(SpotifyRecommendationsResponse.self, from: data) else {
+            return []
+        }
+        
+        var seenAlbumIds: Set<String> = []
+        var albums: [Album] = []
+        for track in recs.tracks {
+            let albumObj = track.album
+            let albumId = albumObj.id
+            if seenAlbumIds.contains(albumId) { continue }
+            seenAlbumIds.insert(albumId)
+            let appAlbum = await convertToAppAlbum(albumObj)
+            albums.append(appAlbum)
+            if albums.count >= limit { break }
+        }
+        
+        return albums
+    }
+    
+    /// Map human-readable onboarding genres to Spotify seed genres
+    private func mapGenresToSpotifySeeds(_ genres: [String]) -> [String] {
+        // Minimal mapping for our onboarding set to Spotify seed genre slugs
+        let mapping: [String: String] = [
+            "Pop": "pop",
+            "Hip-Hop/Rap": "hip-hop",
+            "R&B/Soul": "r-n-b",
+            "Rock": "rock",
+            "Alternative/Indie": "indie",
+            "Electronic/Dance": "dance",
+            "House/Techno": "house",
+            "Country": "country",
+            "Folk/Singer-Songwriter": "folk",
+            "Jazz": "jazz",
+            "Classical": "classical",
+            "Metal": "metal",
+            "Punk/Hardcore": "punk",
+            "Latin": "latin",
+            "K-Pop/J-Pop": "k-pop",
+            "Afrobeat": "afrobeat",
+            "Reggae/Dancehall": "reggae",
+            "Soundtrack": "movies"
+        ]
+        var seeds: [String] = []
+        for g in genres {
+            if let mapped = mapping[g] {
+                seeds.append(mapped)
+            } else {
+                let simplified = g.lowercased().replacingOccurrences(of: " ", with: "-")
+                seeds.append(simplified)
+            }
+        }
+        // Deduplicate while preserving order
+        var seen: Set<String> = []
+        let unique = seeds.filter { seed in
+            if seen.contains(seed) { return false }
+            seen.insert(seed)
+            return true
+        }
+        return unique
+    }
+    
     // MARK: - Library Management
     
     /// Add a track to the user's Spotify library
@@ -924,6 +1018,46 @@ final class SpotifyService {
         }
         struct Response: Decodable { let access_token: String }
         return try JSONDecoder().decode(Response.self, from: data).access_token
+    }
+    
+    /// Fetch multiple albums by Spotify IDs using client-credentials (no user auth)
+    func fetchAlbumsBySpotifyIdsPublic(_ ids: [String]) async throws -> [Album] {
+        if ids.isEmpty { return [] }
+        let accessToken = try await getClientCredentialsToken()
+        let country = Locale.current.region?.identifier.uppercased() ?? "US"
+        
+        // Spotify allows up to 20 IDs per request
+        var orderedAlbums: [Album] = []
+        let chunks: [[String]] = stride(from: 0, to: ids.count, by: 20).map { start in
+            Array(ids[start..<min(start + 20, ids.count)])
+        }
+        
+        for chunk in chunks {
+            var components = URLComponents(string: "https://api.spotify.com/v1/albums")!
+            components.queryItems = [
+                URLQueryItem(name: "ids", value: chunk.joined(separator: ",")),
+                URLQueryItem(name: "market", value: country)
+            ]
+            guard let url = components.url else { continue }
+            var request = URLRequest(url: url)
+            request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+                continue
+            }
+            struct AlbumsResponse: Decodable { let albums: [SpotifyAlbumObject] }
+            guard let decoded = try? JSONDecoder().decode(AlbumsResponse.self, from: data) else { continue }
+            // Map to Album and preserve the order of input IDs
+            var byId: [String: Album] = [:]
+            for albumObj in decoded.albums {
+                let appAlbum = await convertToAppAlbum(albumObj)
+                byId[albumObj.id] = appAlbum
+            }
+            for inputId in chunk {
+                if let a = byId[inputId] { orderedAlbums.append(a) }
+            }
+        }
+        return orderedAlbums
     }
     
     // MARK: - Playlists

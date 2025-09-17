@@ -34,7 +34,7 @@ struct HomeView: View {
     @State private var discoveryToShare: (type: String, song: Song?, album: Album?, artist: String?)? = nil
     @State private var showSongSelectionForReview = false
     @State private var showRefreshError = false
-    @State private var tutorialPhaseObserver: HomeViewModel.TutorialPhase = .none
+    
     @State private var showMusicReels = false
     @State private var showMessages = false
     @StateObject private var reelsViewModel = MusicReelsViewModel()
@@ -101,50 +101,10 @@ struct HomeView: View {
                     HStack {
                         Spacer()
                         HStack(alignment: .bottom, spacing: 8) {
-                            // Tutorial hint appears to the left of the button when needed
-                            if viewModel.tutorialPhase == .plusIntro || tutorialPhaseObserver == .plusIntro {
-
-                                HStack(spacing: 8) {
-                                    Button(action: {
-                                        print("[Tutorial] Continue tapped on plusIntro")
-                                        withAnimation(.easeInOut(duration: 0.15)) {
-                                            viewModel.advanceTutorial() // move to switchToForYouIntro
-                                        }
-                                    }) {
-                                        HStack(spacing: 10) {
-                                            Text("Tap here to write your first review")
-                                                .font(.headline)
-                                                .multilineTextAlignment(.center)
-
-                                            Image(systemName: "arrow.right")
-                                                .font(.system(size: 18, weight: .bold))
-                                        }
-                                        .padding(12)
-                                        .background(Color.blue)
-                                        .foregroundColor(.white)
-                                        .cornerRadius(10)
-                                        .shadow(color: .black.opacity(0.2), radius: 5, x: 0, y: 2)
-                                        .frame(width: 260)
-                                    }
-                                    Image(systemName: "arrow.right")
-                                        .font(.system(size: 28, weight: .bold))
-                                        .foregroundColor(.blue)
-                                        .shadow(color: .black.opacity(0.15), radius: 3, x: 0, y: 2)
-                                }
-                                .transition(.opacity.combined(with: .scale(scale: 0.9)))
-                            }
+                            
                             
                             // The plus button (stays in original position)
                             FrostedCircleButton(systemName: "plus") {
-
-                                let phase = viewModel.tutorialPhase
-                                print("[Tutorial] Plus tapped. Current phase=\(phase)")
-                                if phase == .plusIntro {
-                                    // Immediately advance to the For You switching step
-                                    withAnimation(.easeInOut(duration: 0.15)) {
-                                        viewModel.advanceTutorial()
-                                    }
-                                }
                                 showSongSelectionForReview = true
                             }
                             .zIndex(6)
@@ -198,13 +158,7 @@ struct HomeView: View {
                     }
                 }
                 
-                // During tutorial, ensure we start on Following so the tutorial is visible
-                if vm.tutorialPhase != .none {
-                    print("[Tutorial] Active phase=\(vm.tutorialPhase). (No longer forcing feed selection.)")
-                }
                 
-                // Initialize tutorial phase observer
-                self.tutorialPhaseObserver = vm.tutorialPhase
                 
                 // All data loading happens in background to avoid blocking UI
                 if !didRunInitialPreload {
@@ -256,11 +210,7 @@ struct HomeView: View {
                     // Switched away from For You: pause auto-delta
                     _ = vm.pauseForYouAutoRefresh()
                 }
-                // If we're in the final tutorial step and the user switches to For You, complete tutorial
-                if vm.tutorialPhase == .switchToForYouIntro && newVal == 1 {
-                    print("[Tutorial] Feed switched to For You during final step (backup). Completing tutorial.")
-                    vm.dismissFirstReviewPrompt()
-                }
+                
             }
             .onChange(of: newMusicService.hasNewMusicIndicators) { _ in
                 // Refresh in place when indicators change; keep existing snapshot visible
@@ -295,17 +245,7 @@ struct HomeView: View {
             .onReceive(NotificationCenter.default.publisher(for: .dismissSongSelection)) { _ in
                 showSongSelectionForReview = false
             }
-            .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("TutorialPhaseChanged"))) { notification in
-                if let newPhase = notification.object as? HomeViewModel.TutorialPhase {
-                    tutorialPhaseObserver = newPhase
-                    print("[HomeView] Tutorial phase observer updated to: \(newPhase)")
-                    // Ensure we remain on Following during any active tutorial phase
-                    if newPhase != .none && selectedFeedSegment != 0 {
-                        print("[Tutorial] Phase=\(newPhase). Forcing feed to Following for visibility.")
-                        selectedFeedSegment = 0
-                    }
-                }
-            }
+            
             // Modern navigation handling for profile navigation
             .onChange(of: selectedProfileId) { profileId in
                 if let profileId = profileId,
@@ -530,12 +470,7 @@ struct HomeView: View {
         .sheet(isPresented: $showMessages) {
             MessagesView()
         }
-        .onChange(of: showSongSelectionForReview) { isPresented in
-            if !isPresented {
-                let phase = viewModel.tutorialPhase
-                print("[Tutorial] Review sheet dismissed. Current phase=\(phase)")
-            }
-        }
+        
         .onAppear {
             Task { await refreshMessagesUnreadCount() }
         }
@@ -701,12 +636,6 @@ struct HomeView: View {
                 // Feed selector: For You / Following (below avatars)
                 HStack(spacing: 6) {
                     Button(action: {
-                        let vm = viewModel
-                        print("[Tutorial] For You text tapped. Current phase: \(vm.tutorialPhase)")
-                        if vm.tutorialPhase == .switchToForYouIntro {
-                            print("[Tutorial] Completing tutorial after For You tap.")
-                            vm.dismissFirstReviewPrompt()
-                        }
                         selectedFeedSegment = 1
                     }) {
                         Text("For You")
@@ -720,12 +649,6 @@ struct HomeView: View {
                         .foregroundColor(.secondary)
                     
                     Button(action: {
-                        let vm = viewModel
-                        print("[Tutorial] Following text tapped. Current phase: \(vm.tutorialPhase)")
-                        if vm.tutorialPhase == .switchToForYouIntro {
-                            print("[Tutorial] Completing tutorial after Following tap.")
-                            vm.dismissFirstReviewPrompt()
-                        }
                         selectedFeedSegment = 0
                     }) {
                         Text("Following")
@@ -740,34 +663,7 @@ struct HomeView: View {
                 .padding(.bottom, -4)
                 .padding(.top, -4)
                 
-                // Tutorial hint below selector
-                if (viewModel.tutorialPhase == .switchToForYouIntro || tutorialPhaseObserver == .switchToForYouIntro) && selectedFeedSegment == 0 {
-                    HStack(spacing: 8) {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(.blue)
-                        Text("Tap For You or Following to switch the feed")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(.white)
-                            .padding(.vertical, 8)
-                            .padding(.horizontal, 12)
-                            .background(Color.blue)
-                            .cornerRadius(10)
-                        Button(action: {
-                            print("[Tutorial] Final hint X tapped. Completing tutorial.")
-                            viewModel.dismissFirstReviewPrompt()
-                        }) {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 18, weight: .bold))
-                                .foregroundColor(.blue)
-                        }
-                        Spacer()
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 6)
-                    .transition(.opacity)
-                    .zIndex(10)
-                }
+                
                 
                 // Posting indicator (like Instagram)
                 if viewModel.isPostingContent {
@@ -816,25 +712,7 @@ struct HomeView: View {
                                             }
                                             viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity) 
                                         }
-                                    // Show tutorial overlays after first review based on phase
-                                    if index == 0 {
-
-                                                                                if viewModel.tutorialPhase == .feedIntro || tutorialPhaseObserver == .feedIntro {
-                                            FeedIntroOverlay {
-                                                withAnimation(.easeInOut(duration: 0.15)) {
-                                                    viewModel.advanceTutorial()
-                                                }
-                                            }
-                                            .padding(.vertical, 8)
-                                        } else if viewModel.tutorialPhase == .carouselIntro || tutorialPhaseObserver == .carouselIntro {
-                                            CarouselIntroOverlay {
-                                                withAnimation(.easeInOut(duration: 0.15)) {
-                                                    viewModel.advanceTutorial()
-                                                }
-                                            }
-                                            .padding(.vertical, 8)
-                                        }
-                                    }
+                                    
                                 }
                                 if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
                                     ProgressView().padding()
@@ -854,30 +732,8 @@ struct HomeView: View {
                                 Spacer()
                             }
                         } else {
-
-
-                            if viewModel.tutorialPhase == .feedIntro || tutorialPhaseObserver == .feedIntro {
-                                VStack(spacing: 16) {
-                                    Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
-                                    FeedIntroOverlay {
-                                        withAnimation(.easeInOut(duration: 0.15)) {
-                                            viewModel.advanceTutorial()
-                                        }
-                                    }.padding(.horizontal, 4)
-                                }
-                            } else if viewModel.tutorialPhase == .carouselIntro || tutorialPhaseObserver == .carouselIntro {
-                                VStack(spacing: 16) {
-                                    Text("Your feed is empty for now").appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
-                                    CarouselIntroOverlay {
-                                        withAnimation(.easeInOut(duration: 0.15)) {
-                                            viewModel.advanceTutorial()
-                                        }
-                                    }.padding(.horizontal, 4)
-                                }
-                            } else {
-                                Text("No activity yet. Follow some people to see what they're listening to!")
-                                    .appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
-                            }
+                            Text("No activity yet. Follow some people to see what they're listening to!")
+                                .appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
                         }
                     } else {
                         // FOR YOU FEED (global posts excluding reposts)

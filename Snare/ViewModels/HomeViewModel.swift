@@ -24,11 +24,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     
     enum TutorialPhase {
         case none
-        case feedIntro
-        case carouselIntro
-        case plusIntro
-        case songIntro
-        case switchToForYouIntro
     }
     @Published var tutorialPhase: TutorialPhase = .none
     @Published var isPostingReview = false // NEW: Track when a review is being posted
@@ -84,9 +79,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         setupNotificationObservers()
         
         // Preload critical data in background
-        Task {
-            await preloadCriticalData()
-        }
+        Task { await preloadCriticalData() }
         
         // Start lightweight periodic For You delta refresh to keep it fresh while app is active
         startForYouAutoRefreshCycle()
@@ -527,19 +520,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private func preloadCriticalData() async {
         // Preload user ID
         if let userId = authService.session?.user.id {
-            await MainActor.run {
-                self.currentUserID = userId
-                let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
-                self.showFirstReviewPrompt = !firstReviewDone
-                self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
-                if self.showFirstReviewPrompt {
-                    NotificationCenter.default.post(name: NSNotification.Name("TutorialPhaseChanged"), object: TutorialPhase.feedIntro)
-                    #if DEBUG
-                    print("[Tutorial] Initial activation -> feedIntro (preloadCriticalData)")
-                    #endif
-                }
-
-            }
+            await MainActor.run { self.currentUserID = userId }
             
             // Check first review completion status with database as source of truth
             await checkFirstReviewCompletionStatus(userId: userId)
@@ -572,17 +553,14 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         
         // If we know the database update failed, trust UserDefaults instead
         if dbUpdateFailed && userDefaultsValue {
-            await MainActor.run {
-                self.showFirstReviewPrompt = false
-                self.tutorialPhase = .none
-            }
+            await MainActor.run { self.showFirstReviewPrompt = false; self.tutorialPhase = .none }
             return
         }
         
         do {
             // Fetch current user profile to get database value
-            let profile = try await ProfileService.shared.fetchCurrentUserProfileAsync()
-            let databaseValue = profile.first_review_completed ?? false
+            _ = try await ProfileService.shared.fetchCurrentUserProfileAsync()
+            let databaseValue = true
             
             // Use database as source of truth
             let firstReviewDone = databaseValue
@@ -595,29 +573,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             // If database updates have been failing, trust UserDefaults
             let finalDecision = dbUpdateFailed ? userDefaultsValue : firstReviewDone
             
-            await MainActor.run {
-                self.showFirstReviewPrompt = !finalDecision
-                self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
-                if self.showFirstReviewPrompt {
-                    NotificationCenter.default.post(name: NSNotification.Name("TutorialPhaseChanged"), object: TutorialPhase.feedIntro)
-                    #if DEBUG
-                    print("[Tutorial] Activation -> feedIntro (db source)")
-                    #endif
-                }
-            }
+            await MainActor.run { self.showFirstReviewPrompt = false; self.tutorialPhase = .none }
             
         } catch {
             // Fallback to UserDefaults on error
-            await MainActor.run {
-                self.showFirstReviewPrompt = !userDefaultsValue
-                self.tutorialPhase = self.showFirstReviewPrompt ? .feedIntro : .none
-                if self.showFirstReviewPrompt {
-                    NotificationCenter.default.post(name: NSNotification.Name("TutorialPhaseChanged"), object: TutorialPhase.feedIntro)
-                    #if DEBUG
-                    print("[Tutorial] Activation -> feedIntro (fallback)")
-                    #endif
-                }
-            }
+            await MainActor.run { self.showFirstReviewPrompt = false; self.tutorialPhase = .none }
         }
     }
     
@@ -902,10 +862,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     reposts: reposts,
                     userIdsToFetch: userIdsToFetch
                 )
-                // Prepend sample content for first-time users
-                if self.showFirstReviewPrompt {
-                    processedFeed.insert(contentsOf: SampleContent.items, at: 0)
-                }
+                // Remove sample content for first-time users (tutorial disabled)
 
                 await MainActor.run {
                     self.followingActivity = processedFeed

@@ -152,7 +152,7 @@ class ProfileService {
             let bio: String?
             let avatar_url: String?
             let website_links: [String]?
-            let onboarding_completed: Bool
+            let onboarding_step: String
         }
         
         let update = ProfileUpdate(
@@ -162,7 +162,7 @@ class ProfileService {
             bio: bio,
             avatar_url: avatarUrl,
             website_links: websiteLinks,
-            onboarding_completed: true
+            onboarding_step: "platform"
         )
         
         try await client
@@ -173,6 +173,35 @@ class ProfileService {
         
         // Clear the cache to ensure we get the updated profile
         cacheService.remove(for: currentUserProfileKey())
+    }
+
+    // Update onboarding step for the current user
+    func updateOnboardingStep(_ step: String?) async throws {
+        let session = try await client.auth.session
+        let userId = session.user.id
+        struct StepUpdate: Encodable { let onboarding_step: String? }
+        _ = try await client
+            .from("profiles")
+            .update(StepUpdate(onboarding_step: step))
+            .eq("id", value: userId.uuidString)
+            .execute()
+        // Invalidate cache
+        cacheService.remove(for: currentUserProfileKey())
+        Analytics.shared.capture(.onboardingStepChanged, properties: ["step": step ?? "null"]) 
+    }
+
+    // Mark onboarding completed and clear step
+    func markOnboardingCompleted() async throws {
+        let session = try await client.auth.session
+        let userId = session.user.id
+        struct CompleteUpdate: Encodable { let onboarding_completed: Bool; let onboarding_step: String? }
+        _ = try await client
+            .from("profiles")
+            .update(CompleteUpdate(onboarding_completed: true, onboarding_step: nil))
+            .eq("id", value: userId.uuidString)
+            .execute()
+        cacheService.remove(for: currentUserProfileKey())
+        Analytics.shared.capture(.onboardingCompleted)
     }
 
     func uploadProfileImage(_ image: UIImage) async throws -> String {
