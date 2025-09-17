@@ -64,6 +64,18 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SwitchToTab")), perform: handleSwitchToTabNotification)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowNotifications")), perform: handleShowNotificationsNotification)
         .onChange(of: showNotifications, perform: handleShowNotificationsChange)
+        .onChange(of: showSongDetail) { _, isShowing in print("[ContentView][NavDiag] showSongDetail = \(isShowing)") }
+        .onChange(of: showAlbumDetail) { _, isShowing in print("[ContentView][NavDiag] showAlbumDetail = \(isShowing)") }
+        .onChange(of: showArtistDetail) { _, isShowing in print("[ContentView][NavDiag] showArtistDetail = \(isShowing)") }
+        .fullScreenCover(isPresented: $showSongDetail, onDismiss: { print("[ContentView][NavDiag] song cover dismissed"); selectedSong = nil }) {
+            songDetailCover()
+        }
+        .fullScreenCover(isPresented: $showAlbumDetail, onDismiss: { print("[ContentView][NavDiag] album cover dismissed"); selectedAlbum = nil }) {
+            albumDetailCover()
+        }
+        .fullScreenCover(isPresented: $showArtistDetail, onDismiss: { print("[ContentView][NavDiag] artist cover dismissed"); selectedArtist = nil }) {
+            artistDetailCover()
+        }
         .fullScreenCover(isPresented: reviewDetailBinding, content: reviewDetailCover)
         .fullScreenCover(isPresented: discoveryDetailBinding, content: discoveryDetailCover)
         .fullScreenCover(isPresented: userProfileBinding, content: userProfileCover)
@@ -111,14 +123,17 @@ struct ContentView: View {
             MusicReelsView(
                 viewModel: reelsTabViewModel,
                 onOpenSong: { song in
+                    print("[ContentView][NavDiag] onOpenSong received -> \(song.title)")
                     selectedSong = song
                     showSongDetail = true
                 },
                 onOpenArtist: { artistName in
+                    print("[ContentView][NavDiag] onOpenArtist received -> \(artistName)")
                     selectedArtist = artistName
                     showArtistDetail = true
                 },
                 onOpenAlbum: { album in
+                    print("[ContentView][NavDiag] onOpenAlbum received -> \(album.title)")
                     selectedAlbum = album
                     showAlbumDetail = true
                 }
@@ -288,6 +303,42 @@ struct ContentView: View {
         if let profile = selectedProfile {
             UserProfileView(userID: UUID(uuidString: profile.id) ?? UUID(), showCustomNavBar: true)
                 .environmentObject(authViewModel)
+        }
+    }
+
+    @ViewBuilder
+    private func songDetailCover() -> some View {
+        if let song = selectedSong {
+            NavigationView {
+                NewSongDetailView(song: song)
+                    .environmentObject(authViewModel)
+                    .toolbar(.visible, for: .navigationBar)
+                    .background(AppColors.background.ignoresSafeArea())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func albumDetailCover() -> some View {
+        if let album = selectedAlbum {
+            NavigationView {
+                AlbumDetailView(album: album)
+                    .environmentObject(authViewModel)
+                    .toolbar(.visible, for: .navigationBar)
+                    .background(AppColors.background.ignoresSafeArea())
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func artistDetailCover() -> some View {
+        if let artist = selectedArtist {
+            NavigationView {
+                ArtistDetailView(artistName: artist)
+                    .environmentObject(authViewModel)
+                    .toolbar(.visible, for: .navigationBar)
+                    .background(AppColors.background.ignoresSafeArea())
+            }
         }
     }
     

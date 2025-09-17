@@ -50,6 +50,8 @@ struct UnifiedReviewView: View {
     @State private var tracklist: [Song] = []
     @State private var showTrackSelector: Bool = false
     @State private var selectedSongIds: [UUID] = [] // preserves order
+    // Derived CTA state
+    private var ctaCanSubmit: Bool { hasExistingReview ? hasChanges : canSubmit }
     
     // MARK: - Initializers
     init(
@@ -96,19 +98,23 @@ struct UnifiedReviewView: View {
             VStack(spacing: 0) {
                 // Content
                 ScrollView {
-                    VStack(spacing: 24) {
+                    VStack(spacing: 12) {
                         // Content display section
                         modalContentSection
+                            .sectionCard()
                         
                         // Rating section
                         ratingSection
+                            .sectionCard()
                         
                         // Review text section
                         reviewTextSection
+                            .sectionCard()
 
                         // Attachments section (albums only)
                         if case .album = contentType {
                             attachmentsSection
+                                .sectionCard()
                         }
                     }
                     .padding(.horizontal, 24)
@@ -117,33 +123,24 @@ struct UnifiedReviewView: View {
             }
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(true)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button(action: { isPresented = false }) {
-                        HStack(spacing: 6) {
-                            Image(systemName: "chevron.backward")
-                            Text("Back")
-                        }
-                    }
+                    FrostedIconButton(systemName: "chevron.left", action: { isPresented = false })
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
+                    // Keep top-right action for power users; primary CTA is the sticky bottom bar
                     if hasExistingReview {
-                        HStack {
-                            Button("Submit") {
-                                submitReview()
-                            }
+                        Button("Save") { submitReview() }
                             .disabled(isSubmitting || !hasChanges)
                             .fontWeight(.semibold)
                             .foregroundColor((isSubmitting || !hasChanges) ? .gray : .blue)
-                        }
                     } else {
-                        Button(submitButtonTitle) {
-                            submitReview()
-                        }
-                        .disabled(isSubmitting || !canSubmit)
-                        .fontWeight(.semibold)
-                        .foregroundColor(canSubmit && !isSubmitting ? .blue : .gray)
+                        Button("Post") { submitReview() }
+                            .disabled(isSubmitting || !canSubmit)
+                            .fontWeight(.semibold)
+                            .foregroundColor(canSubmit && !isSubmitting ? .blue : .gray)
                     }
                 }
             }
@@ -348,25 +345,32 @@ struct UnifiedReviewView: View {
             
             Spacer()
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(.systemGray6).opacity(0.3))
-        )
     }
     
     // MARK: - Rating Section
     private var ratingSection: some View {
-        VStack(spacing: 20) {
-            Text("Rate this \(contentTypeName)")
-                .font(.system(size: 20, weight: .medium))
-                .foregroundColor(.primary)
+        VStack(spacing: 12) {
+            HStack {
+                Text("Rate this \(contentTypeName)")
+                    .appTextStyle(.sectionTitle)
+                    .foregroundColor(.primary)
+                Spacer()
+                if rating > 0 {
+                    Text(String(format: "%.1f/5", rating))
+                        .appTextStyle(.caption)
+                        .foregroundColor(.white)
+                        .padding(.vertical, 4)
+                        .padding(.horizontal, 8)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.blue.opacity(0.9)))
+                }
+            }
+            .padding(.leading, -8)
             
             HStack {
                 Spacer()
                 StarRatingSliderView(
                     rating: $rating,
-                    size: 32,
+                    size: 24,
                     onRatingChanged: { newRating in
                         // Optional: Add haptic feedback
                         let impactFeedback = UIImpactFeedbackGenerator(style: .light)
@@ -385,11 +389,13 @@ struct UnifiedReviewView: View {
             }
             
         }
+        // Add extra breathing room under stars so the card isn't tight at the bottom
+        .padding(.bottom, 10)
     }
     
     // MARK: - Review Text Section
     private var reviewTextSection: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 14) {
             if let message = validationMessage {
                 Text(message)
                     .appTextStyle(.secondary)
@@ -397,14 +403,18 @@ struct UnifiedReviewView: View {
                     .padding(.top, 4)
             }
             Text("Add a comment (optional)")
-                .appTextStyle(.body)
+                .appTextStyle(.sectionTitle)
                 .foregroundColor(.primary)
-                .padding(.top, 10)
+                .padding(.top, 4)
             
             ZStack(alignment: .topLeading) {
                 // Background with flexible height
                 RoundedRectangle(cornerRadius: 16)
                     .fill(Color(.systemGray6).opacity(0.5))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16)
+                            .stroke(isTextFieldFocused ? Color.blue.opacity(0.6) : Color.clear, lineWidth: 1)
+                    )
 
                 // Subtle, aligned placeholder matching TextEditor styling
                 if reviewText.isEmpty && !isTextFieldFocused {
@@ -423,10 +433,21 @@ struct UnifiedReviewView: View {
                     .scrollContentBackground(.hidden)
                     .focused($isTextFieldFocused)
                     .frame(minHeight: 150, maxHeight: 350) // Dynamic height
+                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                        isTextFieldFocused = false
+                    }
             }
             .contentShape(Rectangle())
             .onTapGesture { isTextFieldFocused = true }
+
+            HStack {
+                Spacer()
+                Text("\(reviewText.count) characters")
+                    .appTextStyle(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
+        .padding(.leading, -8)
     }
 
     // MARK: - Attachments Section (Albums)
@@ -435,13 +456,16 @@ struct UnifiedReviewView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Attach favorite songs (optional)")
-                    .appTextStyle(.body)
+                    .appTextStyle(.sectionTitle)
                 Spacer()
                 Button(action: { showTrackSelector = true }) {
                     HStack(spacing: 6) {
                         Image(systemName: "plus.circle.fill")
                         Text("Pick from tracklist")
                     }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 12)
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.blue.opacity(0.1)))
                 }
                 .disabled(isLoadingTracklist)
             }
@@ -486,6 +510,7 @@ struct UnifiedReviewView: View {
                     .foregroundColor(.secondary)
             }
         }
+        .padding(.leading, -8)
     }
 
     private func moveAttachment(from: Int, to: Int) {
@@ -1050,6 +1075,23 @@ struct UnifiedReviewView: View {
         // This would present the edit modal
         // For now, we'll just call the onCardTapped to let the parent handle it
         onCardTapped?()
+    }
+}
+
+// MARK: - Design Helpers
+extension View {
+    func sectionCard() -> some View {
+        self
+            .padding(16)
+            .background(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(.systemBackground))
+                    .shadow(color: Color.black.opacity(0.06), radius: 10, x: 0, y: 4)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Color(.separator).opacity(0.15), lineWidth: 0.5)
+                    )
+            )
     }
 }
 

@@ -79,6 +79,62 @@ struct MusicReelsView: View {
         .navigationBarHidden(true)
         .navigationBarBackButtonHidden(true)
         .toolbar(.hidden, for: .navigationBar)
+        // Debug: observe cover state changes
+        .onChange(of: selectedSongForDetail) { _, newVal in
+            if let s = newVal { print("[Reels][NavDiag] selectedSongForDetail set -> \(s.title)") } else { print("[Reels][NavDiag] selectedSongForDetail cleared") }
+        }
+        .onChange(of: selectedAlbumForDetail) { _, newVal in
+            if let a = newVal { print("[Reels][NavDiag] selectedAlbumForDetail set -> \(a.title)") } else { print("[Reels][NavDiag] selectedAlbumForDetail cleared") }
+        }
+        .onChange(of: selectedArtistForDetail) { _, newVal in
+            if let a = newVal { print("[Reels][NavDiag] selectedArtistForDetail set -> \(a)") } else { print("[Reels][NavDiag] selectedArtistForDetail cleared") }
+        }
+        // Local presentation for detail views when callbacks are not provided
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { selectedSongForDetail != nil },
+                set: { if !$0 { selectedSongForDetail = nil } }
+            ),
+            content: {
+                if let song = selectedSongForDetail {
+                    NavigationView {
+                        NewSongDetailView(song: song)
+                            .toolbar(.visible, for: .navigationBar)
+                            .background(AppColors.background.ignoresSafeArea())
+                    }
+                }
+            }
+        )
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { selectedAlbumForDetail != nil },
+                set: { if !$0 { selectedAlbumForDetail = nil } }
+            ),
+            content: {
+                if let album = selectedAlbumForDetail {
+                    NavigationView {
+                        AlbumDetailView(album: album)
+                            .toolbar(.visible, for: .navigationBar)
+                            .background(AppColors.background.ignoresSafeArea())
+                    }
+                }
+            }
+        )
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { selectedArtistForDetail != nil },
+                set: { if !$0 { selectedArtistForDetail = nil } }
+            ),
+            content: {
+                if let artist = selectedArtistForDetail {
+                    NavigationView {
+                        ArtistDetailView(artistName: artist)
+                            .toolbar(.visible, for: .navigationBar)
+                            .background(AppColors.background.ignoresSafeArea())
+                    }
+                }
+            }
+        )
 
         .onAppear {
             appearCount += 1
@@ -369,14 +425,14 @@ struct MusicReelsView: View {
                 preservedTitle = song.title
                 preservedArtist = song.artist
                 preservedAlbum = song.album
-                #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("REELS_DISABLE_NAV") {
-                    print("[Reels][Nav] disabled via arg - song detail push suppressed")
-                    return
-                }
-                #endif
                 print("[Reels][Nav] pushing song title=\(song.title)")
-                onOpenSong?(song)
+                if let onOpenSong = onOpenSong {
+                    print("[Reels][NavDiag] using callback -> ContentView")
+                    onOpenSong(song)
+                } else {
+                    print("[Reels][NavDiag] using local cover presentation")
+                    selectedSongForDetail = song
+                }
             }) {
                 HStack(spacing: 6) {
                     Text(song.title)
@@ -412,14 +468,14 @@ struct MusicReelsView: View {
                 preservedTitle = song.title
                 preservedArtist = song.artist
                 preservedAlbum = song.album
-                #if DEBUG
-                if ProcessInfo.processInfo.arguments.contains("REELS_DISABLE_NAV") {
-                    print("[Reels][Nav] disabled via arg - artist detail push suppressed")
-                    return
-                }
-                #endif
                 print("[Reels][Nav] pushing artist artist=\(song.artist)")
-                onOpenArtist?(song.artist)
+                if let onOpenArtist = onOpenArtist {
+                    print("[Reels][NavDiag] using callback -> ContentView")
+                    onOpenArtist(song.artist)
+                } else {
+                    print("[Reels][NavDiag] using local cover presentation")
+                    selectedArtistForDetail = song.artist
+                }
             }) {
                 Text(song.artist)
                     .font(.system(size: 18, weight: .medium, design: .rounded))
@@ -459,14 +515,14 @@ struct MusicReelsView: View {
                         previewUrl: nil,
                         externalUrls: nil
                     )
-                    #if DEBUG
-                    if ProcessInfo.processInfo.arguments.contains("REELS_DISABLE_NAV") {
-                        print("[Reels][Nav] disabled via arg - album detail push suppressed")
-                        return
-                    }
-                    #endif
                     print("[Reels][Nav] pushing album album=\(song.album)")
-                    onOpenAlbum?(album)
+                    if let onOpenAlbum = onOpenAlbum {
+                        print("[Reels][NavDiag] using callback -> ContentView")
+                        onOpenAlbum(album)
+                    } else {
+                        print("[Reels][NavDiag] using local cover presentation")
+                        selectedAlbumForDetail = album
+                    }
                 }) {
                     Text(song.album)
                         .font(.system(size: 16, weight: .regular, design: .rounded))
