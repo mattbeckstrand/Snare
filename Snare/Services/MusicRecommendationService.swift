@@ -165,20 +165,8 @@ class MusicRecommendationService: ObservableObject {
                 }
             } catch {
             }
-            // Final offline fallback: bundled sample songs filtered by explicit pref and excludedIds
-
-            let samples = SampleContent.sampleSongs
-            let sampleExplicit = samples.reduce(0) { $0 + (( $1.isExplicit ?? false) ? 1 : 0) }
-            let sampleClean = samples.count - sampleExplicit
-            print("[Recs][Explicit][SamplesPool] pref=\(showExplicit ? "ON" : "OFF") total=\(samples.count) explicit=\(sampleExplicit) clean=\(sampleClean)")
-            let filtered = samples.filter { song in
-                if !showExplicit, (song.isExplicit ?? false) { return false }
-                return !excludedIds.contains(song.id)
-            }
-            let filteredExplicit = filtered.reduce(0) { $0 + (( $1.isExplicit ?? false) ? 1 : 0) }
-            let filteredClean = filtered.count - filteredExplicit
-            print("[Recs][Explicit][SamplesFiltered] total=\(filtered.count) explicit=\(filteredExplicit) clean=\(filteredClean)")
-            return Array(filtered.shuffled().prefix(limit))
+            // Final fallback: return whatever we have (may be empty) to avoid using bundled samples
+            return []
         }
         return Array(unique.shuffled().prefix(limit))
     }

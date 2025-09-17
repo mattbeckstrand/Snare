@@ -92,6 +92,7 @@ struct MusicReelsView: View {
             if !didInitialAppear {
                 didInitialAppear = true
                 viewModel.resetForNewPresentation()
+
                 // Always compute a fresh slate of 100 taste-based recommendations on tab entry
                 viewModel.recomputeRecommendations(target: 100)
             }

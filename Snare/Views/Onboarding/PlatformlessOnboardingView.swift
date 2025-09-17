@@ -1,5 +1,6 @@
 import SwiftUI
 
+@available(*, deprecated, message: "Deprecated by new onboarding flow")
 struct PlatformlessOnboardingView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var platformAuthViewModel: MusicPlatformAuthViewModel

@@ -185,18 +185,9 @@ class HomeViewCacheManager: ObservableObject {
             // Use shared data manager for following users (much faster)
             var followingUsers = await sharedDataManager.getFollowingUsers()
             
-            // Add sample profile for new users during onboarding
-            if let userId = authService.session?.user.id {
-                let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
-                let hasRealFollowings = !followingUsers.filter { $0.id != SampleContent.sampleUserId }.isEmpty
-                
-                // Only add sample profile if tutorial not completed AND user has no real followings
-                if !firstReviewDone && !hasRealFollowings && !followingUsers.contains(where: { $0.id == SampleContent.sampleUserId }) {
-                    followingUsers.append(SampleContent.sampleProfile)
-                }
-            }
+            // Remove sample profile injection (tutorial disabled)
             // If brand-new user (no real followings) return empty feed immediately
-            let realFollowings = followingUsers.filter { $0.id != SampleContent.sampleUserId }
+            let realFollowings = followingUsers
             if realFollowings.isEmpty { 
                 // REFRESH FIX: Only clear feed if we've never had any feed data before
                 // This prevents clearing existing feed during temporary API failures
@@ -205,20 +196,12 @@ class HomeViewCacheManager: ObservableObject {
                 if !hasExistingFeedData {
                     // Truly brand-new user - check if we need to add sample data
                     var feedData: [FeedItem] = []
-                    if let userId = authService.session?.user.id {
-                        let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
-                        let showFirstReviewPrompt = !firstReviewDone
-                        
-                        if showFirstReviewPrompt {
-                            feedData = SampleContent.items
-                        }
-                    }
+                    
                     
                     await MainActor.run {
                         self.cachedFollowingActivity = feedData
                         let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
-                        let samples = SampleContent.sampleSongs
-                        self.cachedRecentlyPlayed = showExplicit ? samples : samples.filter { !($0.isExplicit ?? false) }
+                        self.cachedRecentlyPlayed = []
                         self.lastFeedFetch = Date()
                     }
                     // Remove any stale per-user cache that might linger
@@ -675,16 +658,7 @@ class HomeViewCacheManager: ObservableObject {
             print(String(format: "PERF Cache.sort_profiles: %.1f ms (count=%d)", __ms_sort, otherUsers.count))
             #endif
             
-            // Inject Snare sample profile for onboarding if user follows no one else
-            if let userId = authService.session?.user.id {
-                let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
-                if !firstReviewDone {
-                    let alreadyHasSample = allUsers.contains { $0.id == SampleContent.sampleUserId }
-                    if !alreadyHasSample {
-                        sortedOtherUsers.append(SampleContent.sampleProfile)
-                    }
-                }
-            }
+            // Remove Snare sample profile injection (tutorial disabled)
             // CRITICAL: Always put current user first, then sorted other users
             var finalSortedUsers: [Profile] = []
             if let currentUser = currentUser {
@@ -1873,25 +1847,7 @@ class HomeViewCacheManager: ObservableObject {
             return timestamp1 > timestamp2
         }
         
-        // Handle Snare sample items
-        if let userId = authService.session?.user.id {
-            let firstReviewDone = UserDefaults.standard.bool(forKey: "first_review_completed_\(userId.uuidString)")
-            let showFirstReviewPrompt = !firstReviewDone
-            
-            // Check if user has real followings (excluding sample profile)
-            let realFollowings = userIdsToFetch.filter { $0 != SampleContent.sampleUserId && $0 != userId.uuidString }
-            let hasRealFollowings = !realFollowings.isEmpty
-            
-            // Only show sample data if tutorial not completed AND user has no real followings
-            if showFirstReviewPrompt && !hasRealFollowings {
-                // Ensure sample items are present and not duplicated
-                sorted.removeAll { $0.isSample }
-                sorted.insert(contentsOf: SampleContent.items, at: 0)
-            } else {
-                // Remove sample items if tutorial completed OR user has real followings
-                sorted.removeAll { $0.isSample }
-            }
-        }
+        // No sample items to remove
         
         return sorted
     }

@@ -22,10 +22,7 @@ struct AuthView: View {
                 switch authViewModel.authState {
                 case .onboardingPlatform:
                     MusicPlatformConnectView(context: .onboarding)
-                case .onboardingPlatformless:
-                    PlatformlessOnboardingView()
                 default:
-                    // Main app content is handled by ContentView
                     EmptyView()
                 }
             } else {

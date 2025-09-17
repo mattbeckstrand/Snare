@@ -78,7 +78,7 @@ struct MusicPlatformConnectView: View {
                 .fontWeight(.bold)
                 .multilineTextAlignment(.center)
             
-            Text("Connect your Apple Music account to import your listening history and get personalized recommendations.")
+            Text("Connect your Apple Music or Spotify account to import your listening history and get personalized recommendations.")
                 .font(.body)
                 .foregroundColor(colorScheme == .light ? Color.black.opacity(0.7) : Color.white.opacity(0.7))
                 .multilineTextAlignment(.center)
@@ -111,44 +111,34 @@ struct MusicPlatformConnectView: View {
             }
             .disabled(isConnecting)
             
-            // "Other" button instead of Spotify
+            // Spotify Button (Secondary)
             Button(action: {
-                authViewModel.authState = .onboardingPlatformless
+                viewModel.connectSpotify()
             }) {
                 HStack {
-                    Image(systemName: "person.crop.circle.badge.questionmark")
-                        .foregroundColor(.primary)
-                    Text("Other")
-                        .fontWeight(.semibold)
-                        .foregroundColor(.primary)
+                    Image(systemName: "music.note")
+                        .foregroundColor(.white)
+                    Text("Connect Spotify")
+                        .fontWeight(.bold)
+                        .foregroundColor(.white)
                 }
                 .frame(maxWidth: .infinity)
                 .padding()
-                .background(Color.clear)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16)
-                        .stroke(Color.primary, lineWidth: 2)
-                )
+                .background(Color.accentColor)
+                .cornerRadius(16)
             }
             .disabled(isConnecting)
             
-            // Skip Button
+            // Removed platformless/skip for onboarding simplicity
+            
+            // Continue without a platform
             Button(action: {
-                switch context {
-                case .onboarding:
-                    Task {
-                        await authViewModel.didConnectPlatform()
-                    }
-                case .profile:
-                    onConnection?()
-                    dismiss()
-                }
+                authViewModel.continueAsPlatformlessUser(preferredPlatform: nil)
             }) {
-                Text("Skip for Now")
-                    .fontWeight(.semibold)
+                Text("Continue without a platform")
+                    .font(.callout)
                     .foregroundColor(.secondary)
             }
-            .disabled(isConnecting)
             
             if let errorMessage = errorMessage {
                 Text(errorMessage)
@@ -199,8 +189,11 @@ struct MusicPlatformConnectView: View {
         switch context {
         case .onboarding:
             Task {
-                await authViewModel.setProviderAndContinue(platform)
-                await authViewModel.didConnectPlatform()
+                authViewModel.setProviderAndContinue(platform)
+                // Advance to genres step on success
+                try? await ProfileService.shared.updateOnboardingStep("genres")
+                await authViewModel.refreshUser()
+                await MainActor.run { authViewModel.authState = .onboardingNotifications }
             }
         case .profile:
             onConnection?()

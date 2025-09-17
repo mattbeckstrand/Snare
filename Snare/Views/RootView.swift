@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct RootView: View {
-    @StateObject private var authViewModel = AuthViewModel()
+    @EnvironmentObject var authViewModel: AuthViewModel
     @StateObject private var deepLinkService = DeepLinkService.shared
     @StateObject private var appConfig = AppConfig.shared
     @StateObject private var startupManager = StartupPerformanceManager.shared
@@ -30,7 +30,7 @@ struct RootView: View {
                         .foregroundColor(.secondary)
                 }
                 .padding()
-            } else if authViewModel.isLoadingOnboarding && authViewModel.authState != .onboardingPlatformless {
+            } else if authViewModel.isLoadingOnboarding {
                 // PHASE 1 OPTIMIZATION: Show logo during startup instead of progress bar
                 ZStack {
                     AppColors.background.ignoresSafeArea()
@@ -55,19 +55,13 @@ struct RootView: View {
         .environmentObject(authViewModel)
                 case .onboardingPlatform:
                     MusicPlatformConnectView(context: .onboarding)
-        .environmentObject(authViewModel)
         .environmentObject(MusicPlatformAuthViewModel.shared)
-                case .onboardingPlatformless:
-                    PlatformlessOnboardingView()
-                        .environmentObject(authViewModel)
-                        .environmentObject(MusicPlatformAuthViewModel.shared)
                 case .onboardingNotifications:
-                    NotificationPermissionView()
+                    GenrePickerView()
                         .environmentObject(authViewModel)
                 case .onboardingWelcome:
-                    WelcomeSlidesView { 
-                        authViewModel.completeWelcomeSlides()
-                    }
+                    AlbumPickerView()
+                        .environmentObject(authViewModel)
                 case .complete:
                     ZStack {
                         AppColors.background.ignoresSafeArea()

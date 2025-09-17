@@ -22,11 +22,9 @@ class AuthViewModel: ObservableObject {
     enum AuthState {
         case signedOut
         case onboardingProfile
-
         case onboardingPlatform
-        case onboardingPlatformless // For users who choose 'Other'
-        case onboardingNotifications  // NEW: Dedicated notification permission step
-        case onboardingWelcome        // NEW: Welcome slides after notifications
+        case onboardingNotifications  // Repurposed: Genres step
+        case onboardingWelcome        // Repurposed: Album review step
         case complete
     }
     
@@ -143,7 +141,7 @@ class AuthViewModel: ObservableObject {
         hasCheckedInitialSession = true
     }
     
-    // PHASE 1 OPTIMIZATION: Optimized onboarding state checking
+    // Server-truth onboarding state checking
     func checkOnboardingStateOptimized() async {
         await MainActor.run {
             self.isLoadingOnboarding = true
@@ -151,28 +149,6 @@ class AuthViewModel: ObservableObject {
         }
         
         do {
-            // Local flag – skip onboarding immediately if cached
-            if let uid = authService.session?.user.id, UserDefaults.standard.bool(forKey: "onboarding_completed_\(uid.uuidString)") {
-                // The user's onboarding is marked as complete locally.
-                // We must still fetch their profile data to ensure the UI has the correct avatar and username.
-                do {
-                    let profile = try await profileService.fetchCurrentUserProfileAsync()
-                    await MainActor.run {
-                        self.user = profile
-                        self.isLoadingOnboarding = false
-                        self.authState = .complete
-                        self.cachedAuthState = .complete
-                    }
-                } catch {
-                    // If fetching fails, we have to sign them out as something is wrong with their state.
-                    await MainActor.run {
-                        self.isLoadingOnboarding = false
-                        self.authState = .signedOut
-                        self.cachedAuthState = .signedOut
-                    }
-                }
-                return
-            }
             // PHASE 1 OPTIMIZATION: Load critical profile data first
             let profile = try await profileService.fetchCurrentUserProfileAsync()
             await MainActor.run {
@@ -193,26 +169,30 @@ class AuthViewModel: ObservableObject {
                 }
             }
             
-            // If onboarding is already completed on the server, finish immediately and cache the result locally.
+            // Route based on server-truth fields
             if profile.onboarding_completed == true {
-                if let uid = authService.session?.user.id {
-                    UserDefaults.standard.set(true, forKey: "onboarding_completed_\(uid.uuidString)")
-                }
                 await MainActor.run {
                     self.isLoadingOnboarding = false
                     self.authState = .complete
                     self.cachedAuthState = .complete
                 }
                 return
-            } else {
-                // Profile not complete – start onboarding at the profile step.
-                await MainActor.run {
-                    self.isLoadingOnboarding = false
-                    self.authState = .onboardingProfile
-                    self.cachedAuthState = .onboardingProfile
-                }
-                return
             }
+            let step = profile.onboarding_step ?? "profile"
+            let state: AuthState
+            switch step {
+            case "profile": state = .onboardingProfile
+            case "platform": state = .onboardingPlatform
+            case "genres": state = .onboardingNotifications
+            case "review_album": state = .onboardingWelcome
+            default: state = .onboardingProfile
+            }
+            await MainActor.run {
+                self.isLoadingOnboarding = false
+                self.authState = state
+                self.cachedAuthState = state
+            }
+            return
             
         } catch {
             let nsError = error as NSError
@@ -402,20 +382,29 @@ class AuthViewModel: ObservableObject {
     }
     
     func selectOther() {
-        self.authState = .onboardingPlatformless
+        Task {
+            try? await ProfileService.shared.updateOnboardingStep("genres")
+            await MainActor.run {
+                self.authState = .onboardingNotifications
+                self.cachedAuthState = .onboardingNotifications
+            }
+        }
     }
     
     func continueAsPlatformlessUser(preferredPlatform: String?) {
-        // Move into the notifications step of onboarding
-        self.authState = .onboardingNotifications
-        self.cachedAuthState = .onboardingNotifications
-
-        // Update platform preference or clear connections in the background
-        Task.detached(priority: .background) {
-            if let platform = preferredPlatform, !platform.isEmpty {
-                await self.authService.setPrimaryMusicPlatform(platform)
-            } else {
-                await self.authService.clearAllPlatformConnections()
+        Task {
+            // Update platform preference or clear connections in the background
+            Task.detached(priority: .background) {
+                if let platform = preferredPlatform, !platform.isEmpty {
+                    await self.authService.setPrimaryMusicPlatform(platform)
+                } else {
+                    await self.authService.clearAllPlatformConnections()
+                }
+            }
+            try? await ProfileService.shared.updateOnboardingStep("genres")
+            await MainActor.run {
+                self.authState = .onboardingNotifications
+                self.cachedAuthState = .onboardingNotifications
             }
         }
     }
@@ -475,12 +464,10 @@ class AuthViewModel: ObservableObject {
                         await MainActor.run {
                             self.platformConnections.append(connection)
                             self.isConnectingPlatform = false
-                            self.authState = .complete
-                            // Analytics: platform connection succeeded
-                            Analytics.shared.capture(.connectPlatform, properties: [
-                                "platform": platform.apiIdentifier
-                            ])
+                            // Advance to genres step after connect
+                            self.authState = .onboardingNotifications
                         }
+                        try? await ProfileService.shared.updateOnboardingStep("genres")
                         await self.syncAllPlatforms()
                     } catch {
                         await MainActor.run {

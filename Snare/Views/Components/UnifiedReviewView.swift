@@ -119,8 +119,11 @@ struct UnifiedReviewView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    Button("Cancel") {
-                        isPresented = false
+                    Button(action: { isPresented = false }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.backward")
+                            Text("Back")
+                        }
                     }
                 }
                 
@@ -893,56 +896,33 @@ struct UnifiedReviewView: View {
         guard !isLoadingTracklist else { return }
         await MainActor.run { isLoadingTracklist = true }
         do {
-            // Ensure Apple Music authorization if needed for MusicKit
-            if await AppleMusicAuthService.shared.isAuthorized() == false {
-                let status = await AppleMusicAuthService.shared.requestAuthorization()
-                guard status == .authorized else {
-                    // Fallback to database if user is not authorized for Apple Music
-                    let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
-                    let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
-                    let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
-                    await MainActor.run {
-                        self.tracklist = filtered
-                        self.isLoadingTracklist = false
-                    }
-                    return
-                }
-            }
+            // Prefer Spotify first to avoid MusicKit authorization prompts and QUIC warnings
             var tracks: [Song] = []
-            // 1) Try Apple Music if authorized
-            if await AppleMusicAuthService.shared.isAuthorized() {
-                if let amId = album.appleMusicId, !amId.isEmpty {
-                    tracks = try await AppleMusicService.shared.getAlbumTracks(albumId: amId)
-                } else {
-                    tracks = try await AppleMusicService.shared.getAlbumTracks(albumName: album.title, artistName: album.artist)
-                }
-            }
-            // 2) Fetch Spotify album tracks to merge if Apple incomplete or empty
             var spotifyTracks: [Song] = []
             if let spotifyId = album.spotifyId, !spotifyId.isEmpty {
                 spotifyTracks = (try? await SpotifyService.shared.getAlbumTracks(albumId: spotifyId)) ?? []
-            } else if spotifyTracks.isEmpty {
-                // Try a search-based lookup if we don't have an ID
+            } else {
                 if let first = try? await SpotifyService.shared.searchAlbums(query: "\(album.title) \(album.artist)", limit: 1).first, let sId = first.spotifyId {
                     spotifyTracks = (try? await SpotifyService.shared.getAlbumTracks(albumId: sId)) ?? []
                 }
             }
+            tracks = spotifyTracks
 
-            // Merge if Apple is empty or seems partial relative to Spotify
-            if tracks.isEmpty || (!spotifyTracks.isEmpty && tracks.count < spotifyTracks.count) {
-                // Build a set of normalized keys from Apple tracks
-                func key(_ s: Song) -> String {
-                    let t = s.title.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "", options: .regularExpression)
-                    let a = s.artist.lowercased().replacingOccurrences(of: "[^a-z0-9]+", with: "", options: .regularExpression)
-                    return "\(t)|\(a)"
+            // If Spotify is empty, try Apple Music silently if already authorized
+            if tracks.isEmpty, await AppleMusicAuthService.shared.isAuthorized() {
+                if let amId = album.appleMusicId, !amId.isEmpty {
+                    tracks = (try? await AppleMusicService.shared.getAlbumTracks(albumId: amId)) ?? []
+                } else {
+                    tracks = (try? await AppleMusicService.shared.getAlbumTracks(albumName: album.title, artistName: album.artist)) ?? []
                 }
-                var seen = Set(tracks.map { key($0) })
-                var merged = tracks
-                for s in spotifyTracks {
-                    let k = key(s)
-                    if !seen.contains(k) { merged.append(s); seen.insert(k) }
-                }
-                tracks = merged
+            }
+
+            // Last resort: DB fallback
+            if tracks.isEmpty {
+                let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
+                let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
+                let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
+                tracks = filtered
             }
             await MainActor.run {
                 self.tracklist = tracks
