@@ -10,17 +10,12 @@ struct RatingHistogramView: View {
     
     private let ratingSteps: [Double] = (1...10).map { Double($0) / 2.0 } // 0.5 … 5.0
     
-    private var percentages: [Double] {
-        guard totalRatings > 0 else { return Array(repeating: 0, count: 10) }
-        return ratingSteps.map { step in
-            Double(ratingDistribution[step] ?? 0) / Double(totalRatings)
-        }
-    }
-    
     var body: some View {
-        let maxPercentage = percentages.max() ?? 0
-        let heightPerPercentage: CGFloat = 120 // Height for 100% bar
-        let dynamicMaxHeight = max(20, maxPercentage * heightPerPercentage) // Minimum 20pt
+        let barMaxHeight: CGFloat = 40
+        let counts: [Int] = ratingSteps.map { step in
+            ratingDistribution[step] ?? 0
+        }
+        let maxCount: Int = counts.max() ?? 0
         
         HStack(alignment: .bottom, spacing: 8) {
             // 1-star marker (left)
@@ -34,9 +29,16 @@ struct RatingHistogramView: View {
                 let barWidth: CGFloat = max(12, (geo.size.width - totalSpacing) / 10)
                 HStack(alignment: .bottom, spacing: 2) {
                     ForEach(0..<10) { idx in
+                        let count = counts[idx]
+                        let height: CGFloat = {
+                            guard maxCount > 0 else { return 0 }
+                            let normalized = CGFloat(count) / CGFloat(maxCount)
+                            let scaled = normalized * barMaxHeight
+                            return count > 0 ? max(2, scaled) : 0
+                        }()
                         Rectangle()
                             .fill(Color(.systemGray))
-                            .frame(width: barWidth, height: percentages[idx] * heightPerPercentage)
+                            .frame(width: barWidth, height: height)
                             .cornerRadius(2)
                     }
                 }
@@ -48,7 +50,7 @@ struct RatingHistogramView: View {
                     alignment: .bottomLeading
                 )
             }
-            .frame(height: dynamicMaxHeight)
+            .frame(height: barMaxHeight)
 
             // 5-star marker (right) — no numeric average
             HStack(spacing: 2) {
