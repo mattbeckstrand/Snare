@@ -4,11 +4,7 @@ struct ReviewYourMusicView: View {
     @ObservedObject var viewModel: ProfileViewModel
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var authViewModel: AuthViewModel
-    @State private var selectedSongForDetail: Song? = nil
-    @State private var selectedSong: Song? = nil
-    @State private var showActionDialog = false
-    @State private var showReviewModal = false
-    @State private var showDiscoverySheet = false
+    
     
     enum SearchFilter: String, CaseIterable {
         case songs = "Songs"
@@ -69,38 +65,11 @@ struct ReviewYourMusicView: View {
                         isPlatformlessUser: isPlatformlessUser,
                         showSearchResults: showSearchResults,
                         isSearching: isSearching,
-                        filteredResults: filteredResults,
-                        selectedSong: $selectedSong,
-                        showActionDialog: $showActionDialog
+                        filteredResults: filteredResults
                     )
                 }
             }
             .navigationBarHidden(true)
-        }
-        .fullScreenCover(item: $selectedSongForDetail) { song in
-            NavigationView {
-                NewSongDetailView(song: song)
-                    .environmentObject(authViewModel)
-            }
-        }
-        .sheet(isPresented: $showDiscoverySheet) { EmptyView() }
-        .sheet(isPresented: $showReviewModal) {
-            if let song = selectedSong {
-                UnifiedReviewView.create(
-                    for: song,
-                    isPresented: $showReviewModal,
-                    onSuccess: {
-                        // Refresh data after review is added
-                        Task {
-                            await viewModel.fetchListeningHistory()
-                        }
-                    }
-                )
-            }
-        }
-        .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {
-            Button("Review Song") { showReviewModal = true }
-            Button("Cancel", role: .cancel) { }
         }
         .onChange(of: searchText) { _, newValue in
             if newValue.isEmpty {
@@ -252,8 +221,6 @@ private struct ReviewYourMusicContentView: View {
     let showSearchResults: Bool
     let isSearching: Bool
     let filteredResults: [ReviewYourMusicView.SearchResult]
-    @Binding var selectedSong: Song?
-    @Binding var showActionDialog: Bool
 
     var body: some View {
         if showSearchResults || isPlatformlessUser {
@@ -264,9 +231,7 @@ private struct ReviewYourMusicContentView: View {
             RYMEmptyStateView(isPlatformlessUser: isPlatformlessUser)
         } else {
             RecentlyPlayedListView(
-                viewModel: viewModel,
-                selectedSong: $selectedSong,
-                showActionDialog: $showActionDialog
+                viewModel: viewModel
             )
         }
     }
@@ -371,20 +336,17 @@ private struct NoResultsView: View {
 
 private struct RecentlyPlayedListView: View {
     @ObservedObject var viewModel: ProfileViewModel
-    @Binding var selectedSong: Song?
-    @Binding var showActionDialog: Bool
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 6) {
                 ForEach(uniqueRecentHistory(from: viewModel.listeningHistory, limit: 30)) { entry in
                     if let song = entry.song {
-                        RecentlyPlayedRow(song: song, timestamp: entry.timestamp)
-                            .padding(.horizontal, 20)
-                            .onTapGesture {
-                                selectedSong = song
-                                showActionDialog = true
-                            }
+                        NavigationLink(destination: NewSongDetailView(song: song)) {
+                            RecentlyPlayedRow(song: song, timestamp: entry.timestamp)
+                                .padding(.horizontal, 20)
+                        }
+                        .buttonStyle(PlainButtonStyle())
                     }
                 }
             }

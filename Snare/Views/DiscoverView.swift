@@ -412,7 +412,7 @@ struct DiscoverView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16), count: 3), spacing: 20) {
                 ForEach(viewModel.newReleases.prefix(12)) { album in
                     NavigationLink(destination: AlbumDetailView(album: album)) {
-                        EnhancedAlbumCard(album: album, badge: "New")
+                        EnhancedAlbumCard(album: album)
                     }
                     .buttonStyle(PlainButtonStyle())
                 }
