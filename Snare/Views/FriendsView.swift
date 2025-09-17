@@ -53,13 +53,7 @@ struct FriendsView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Text("Friends")
-                        .font(.system(size: 32, weight: .semibold, design: .rounded))
-                        .foregroundColor(.primary)
-                }
-            }
+            .navigationTitle("Friends")
             .refreshable {
                 // PERF OPTIMIZATION: Use force refresh for pull-to-refresh
                 await viewModel.refreshAll(forceRefresh: true)
