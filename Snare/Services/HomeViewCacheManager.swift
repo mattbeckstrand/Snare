@@ -631,8 +631,8 @@ class HomeViewCacheManager: ObservableObject {
             print("PERF Cache: indicators updated (pre-sort)")
             #endif
             await NewMusicIndicatorService.shared.updateNewMusicIndicators()
-            #if DEBUG
             let ringCountPreSort = allUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }.count
+            #if DEBUG
             print("[AvatarOrder] indicators updated: ringCount(pre-sort)=\(ringCountPreSort) of total=\(allUsers.count)")
             #endif
 
