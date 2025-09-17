@@ -1312,21 +1312,27 @@ class SupabaseService: ObservableObject {
         #if DEBUG
         let __perf_start = CFAbsoluteTimeGetCurrent()
         #endif
-        struct UserIdRow: Decodable { let user_id: String }
-        let idStrings = userIds.map { $0.uuidString }
-        // Fetch user_id rows and deduplicate in Swift to avoid PostgREST distinct syntax issues
-        let rows: [UserIdRow] = try await client.database
-            .from("listening_history")
-            .select("user_id")
-            .in("user_id", values: idStrings)
-            .execute()
-            .value
-        let result = Set(rows.map { $0.user_id.lowercased() })
+        // Use server-side DISTINCT via RPC to avoid row-cap bias and heavy-listener skew.
+        // Chunk requests to stay under payload limits for very large following lists.
+        struct RPCParams: Encodable { let p_user_ids: [String] }
+        var distinctUserIdsLower: Set<String> = []
+        let chunkSize = 200
+        var idx = 0
+        while idx < userIds.count {
+            let end = min(idx + chunkSize, userIds.count)
+            let chunk = Array(userIds[idx..<end]).map { $0.uuidString }
+            let rows: [String] = try await client.database
+                .rpc("get_users_who_have_tracked", params: RPCParams(p_user_ids: chunk))
+                .execute()
+                .value
+            for id in rows { distinctUserIdsLower.insert(id.lowercased()) }
+            idx = end
+        }
         #if DEBUG
         let __perf_ms = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
-        print(String(format: "PERF Supabase.batched_hasEverTracked: %.1f ms (in=%d, out=%d)", __perf_ms, userIds.count, result.count))
+        print(String(format: "PERF Supabase.batched_hasEverTracked: %.1f ms (in=%d, out=%d)", __perf_ms, userIds.count, distinctUserIdsLower.count))
         #endif
-        return result
+        return distinctUserIdsLower
     }
     
     func getListeningHistoryCount(userId: UUID) async throws -> Int {

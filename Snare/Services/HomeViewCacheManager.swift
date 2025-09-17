@@ -1674,6 +1674,20 @@ class HomeViewCacheManager: ObservableObject {
                 candidates.append(user)
             }
         }
+        #if DEBUG
+        do {
+            let currentMark = (currentUserLower != nil) ? 1 : 0
+            print("[AvatarOrder] candidates: total=\(usersToProcess.count) after_privacy=\(candidates.count) currentIncluded=\(currentMark)")
+            let sampleCand = candidates.prefix(10).map { user -> String in
+                let name = user.display_name ?? user.username ?? "?"
+                let id6 = String(user.id.prefix(6))
+                return "\(name):\(id6)"
+            }.joined(separator: ", ")
+            if !sampleCand.isEmpty {
+                print("[AvatarOrder] candidate sample: [\(sampleCand)]")
+            }
+        }
+        #endif
 
         // If we don't yet have an authenticated session, bypass the has-ever-tracked gate
         // to avoid collapsing the carousel during startup/token races. We'll re-filter
@@ -1701,6 +1715,21 @@ class HomeViewCacheManager: ObservableObject {
             }
             #if DEBUG
             print("[AvatarOrder] Batched hasTracked query succeeded: candidates=\(candidateUUIDs.count) tracked=\(hasTrackedSet.count)")
+            let trackedUsers = candidates.filter { hasTrackedSet.contains($0.id.lowercased()) }
+            let missingUsers = candidates.filter { !hasTrackedSet.contains($0.id.lowercased()) }
+            print("[AvatarOrder] hasTracked breakdown: tracked=\(trackedUsers.count) missing=\(missingUsers.count)")
+            let sampleTracked = trackedUsers.prefix(10).map { user -> String in
+                let name = user.display_name ?? user.username ?? "?"
+                let id6 = String(user.id.prefix(6))
+                return "\(name):\(id6)"
+            }.joined(separator: ", ")
+            if !sampleTracked.isEmpty { print("[AvatarOrder] tracked sample: [\(sampleTracked)]") }
+            let sampleMissing = missingUsers.prefix(10).map { user -> String in
+                let name = user.display_name ?? user.username ?? "?"
+                let id6 = String(user.id.prefix(6))
+                return "\(name):\(id6)"
+            }.joined(separator: ", ")
+            if !sampleMissing.isEmpty { print("[AvatarOrder] missing sample: [\(sampleMissing)]") }
             #endif
         } catch {
             #if DEBUG
