@@ -15,6 +15,8 @@ enum AnalyticsEvent: String {
     case userFollowed = "user_followed"
     case commentPosted = "comment_posted"
     case reviewLiked = "review_liked"
+    // Invites only (contacts sync removed)
+    case contactsInviteOpened = "contacts_invite_opened"
 }
 
 @MainActor
