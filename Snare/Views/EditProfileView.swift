@@ -17,6 +17,7 @@ struct EditProfileView: View {
     @State private var isSaving = false
     @State private var showingDeleteConfirmation = false
     @State private var error: String?
+    @State private var isDirty = false
     
     var body: some View {
         NavigationView {
@@ -73,6 +74,16 @@ struct EditProfileView: View {
             selection: $selectedPhoto, 
             matching: .images
         )
+        .onChange(of: displayName) { _ in
+            isDirty = true
+        }
+        .onChange(of: profileViewModel.user) { newUser in
+            guard !isDirty else { return }
+            displayName = newUser?.displayName ?? ""
+            bio = newUser?.bio ?? ""
+            websiteLinks = newUser?.website_links?.filter { !$0.isEmpty } ?? [""]
+            if websiteLinks.isEmpty { websiteLinks = [""] }
+        }
         .onChange(of: selectedPhoto) { newItem in
             if let newItem {
                 Task {

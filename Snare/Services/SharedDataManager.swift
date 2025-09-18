@@ -82,6 +82,14 @@ class SharedDataManager: ObservableObject {
         NotificationCenter.default.addObserver(forName: .repostDeleted, object: nil, queue: .main) { [weak self] _ in
             Task { await self?.invalidateFollowingCache() }
         }
+        // Listen for profile updates to refresh current user profile immediately
+        NotificationCenter.default.addObserver(forName: .userProfileUpdated, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self else { return }
+            Task {
+                self.invalidateProfileCache()
+                await self.loadCurrentUserProfile()
+            }
+        }
     }
     
     // MARK: - Profile Management
@@ -320,6 +328,11 @@ class SharedDataManager: ObservableObject {
         currentUserProfile = nil
         lastProfileFetch = nil
         cacheService.remove(for: key("shared_current_user_profile"))
+        // Also clear legacy/local keys to keep everything consistent
+        cacheService.remove(for: "profile_cache")
+        if let uid = AuthService.shared.session?.user.id.uuidString {
+            cacheService.remove(for: "current_user_profile_\(uid)")
+        }
     }
     
     func invalidateFollowingCache() {

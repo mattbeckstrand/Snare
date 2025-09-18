@@ -31,7 +31,7 @@ class ProfileService {
 
     func fetchCurrentUserProfileAsync() async throws -> Profile {
         // Try cache first for instant response
-        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: currentUserProfileKey()) {
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: currentUserProfileKey(), ttl: currentUserProfileTTL) {
             return cachedProfile
         }
         
@@ -58,10 +58,14 @@ class ProfileService {
     }
 
     func fetchUserProfile(userId: String, currentUserId: UUID? = nil) async throws -> Profile {
+        // If requesting the currently authenticated user, delegate to the unified path
+        if let sessionUserId = try? await client.auth.session.user.id.uuidString, sessionUserId == userId {
+            return try await fetchCurrentUserProfileAsync()
+        }
         let cacheKey = "\(userProfileCacheKey)\(userId)"
         
         // Try cache first for instant response
-        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: cacheKey) {
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: cacheKey, ttl: userProfileTTL) {
             // Check if current user is blocked by the profile owner
             if let currentUserId = currentUserId {
                 let isBlocked = (try? await BlockService.shared.isUserBlocked(by: UUID(uuidString: userId)!, blockedId: currentUserId)) ?? false
@@ -108,8 +112,6 @@ class ProfileService {
         struct ProfileUpdate: Encodable {
             let id: String
             let username: String?
-            let first_name: String?
-            let last_name: String?
             let display_name: String?
             let bio: String?
             let avatar_url: String?
@@ -123,9 +125,7 @@ class ProfileService {
         let profileData = ProfileUpdate(
             id: idString,
             username: profile.username,
-            first_name: profile.first_name,
-            last_name: profile.last_name,
-            display_name: profile.displayName,
+            display_name: profile.display_name,
             bio: profile.bio,
             avatar_url: profile.avatarURL,
             website_links: profile.website_links,
@@ -135,6 +135,9 @@ class ProfileService {
             favorite_song: profile.favoriteSong
         )
         
+        // Debug: log outgoing profile update payload (redact long fields)
+        print("[ProfileService] updateProfile id=\(idString) username=\(profile.username ?? "nil") first=\(profile.first_name ?? "nil") last=\(profile.last_name ?? "nil") display_name=\(profile.displayName ?? "nil")")
+
         _ = try await client.database
             .from("profiles")
             .update(profileData)
@@ -142,10 +145,17 @@ class ProfileService {
             .execute()
             .value
 
+        print("[ProfileService] updateProfile success for id=\(idString)")
+
         // Invalidate the cached current-user profile so subsequent fetches get the latest data
         cacheService.remove(for: currentUserProfileKey())
         // Invalidate per-user profile cache (used when viewing profiles by ID)
         cacheService.remove(for: "user_profile_\(idString)")
+        // Invalidate ViewModel-local cache to avoid stale reads
+        cacheService.remove(for: "profile_cache")
+        // Invalidate shared data manager cache key if this is the current user
+        let sharedKey = "shared_current_user_profile_\(idString)"
+        cacheService.remove(for: sharedKey)
     }
 
     func completeOnboardingProfile(userId: String, username: String, displayName: String, bio: String?, avatarUrl: String?, websiteLinks: [String]?) async throws {

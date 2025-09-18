@@ -175,10 +175,14 @@ public struct Profile: Identifiable, Codable, Equatable, Hashable {
     }
 
     public var displayName: String? {
+        // Prefer persisted display_name; fall back to legacy first/last only if needed
+        if let dn = display_name, !dn.isEmpty {
+            return dn
+        }
         if let first = first_name, !first.isEmpty {
             return ("\(first) \(last_name ?? "")").trimmingCharacters(in: .whitespaces)
         }
-        return display_name ?? name
+        return name
     }
     public var avatarURL: String? { avatar_url }
     public var favoriteGenre: String? { nil }

@@ -65,9 +65,6 @@ final class AvatarPrefetcher: ObservableObject {
                 guard let self = self else { return }
                 switch result {
                 case .success(let value) where value.image != nil:
-                    #if DEBUG
-                    print("PERF Prefetch hit: user=\(userId) key=\(stableKey) (memory/disk)")
-                    #endif
                     Task { @MainActor in
                         self.inFlight.remove(userId)
                         self.drainQueue(users: users)

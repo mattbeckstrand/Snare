@@ -106,7 +106,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     private var hasLoadedFavorites = false
     private var hasLoadedFollowerInfo = false
     
-    private let profileCacheKey = "profile_cache"
+    private let profileCacheKey = "profile_cache" // legacy; will be cleared on updates
     private let favoritesCacheKey = "favorites_cache"
     private let followerInfoCacheKey = "follower_info_cache"
     private let replyCountCacheKey = "reply_count_cache"
@@ -201,11 +201,11 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     
     /// Preload critical data for faster initial display
     private func preloadCriticalData() async {
-        // Preload user profile from cache if available
-        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: profileCacheKey) {
-            await MainActor.run {
-                self.user = cachedProfile
-            }
+        // Prefer shared manager profile if available
+        if let sharedProfile = await SharedDataManager.shared.getCurrentUserProfile() {
+            await MainActor.run { self.user = sharedProfile }
+        } else if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: profileCacheKey) {
+            await MainActor.run { self.user = cachedProfile }
         }
         
         // Preload favorites from cache if available
@@ -217,34 +217,15 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     }
     
     func fetchUserProfile() async {
-        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: profileCacheKey) {
-            self.user = cachedProfile
-        }
-
         do {
-            // Get current user ID and fetch profile using the same method as AdminService
-            guard let userId = AuthService.shared.session?.user.id.uuidString else {
-                throw NSError(domain: "ProfileViewModel", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
-            }
-            
-            let profile = try await profileService.fetchUserProfile(userId: userId)
-            
-            
-            if profile != self.user {
-                await MainActor.run {
-                    self.user = profile
-                    self.cacheService.save(object: profile, for: self.profileCacheKey)
-                }
-            }
-            
-            // Preload the avatar image if available
-            if let avatarUrl = profile.avatarURL, !avatarUrl.isEmpty {
-
+            // Always use unified current-user fetch
+            let profile = try await profileService.fetchCurrentUserProfileAsync()
+            await MainActor.run {
+                self.user = profile
+                self.cacheService.save(object: profile, for: self.profileCacheKey)
             }
         } catch {
-            await MainActor.run {
-                self._error = error
-            }
+            await MainActor.run { self._error = error }
         }
     }
     
@@ -295,19 +276,16 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
                 throw NSError(domain: "Profile", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
             }
-            // Split incoming name into first/last for persistence, but keep display_name for legacy safety
+            // Backend only persists display_name (no first/last columns)
             let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let components = trimmedName.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
-            let firstName = components.first.map(String.init)
-            let lastName = components.count > 1 ? String(components[1]) : nil
 
             var updatedProfile = currentUser
-            updatedProfile.first_name = firstName
-            updatedProfile.last_name = lastName
             updatedProfile.display_name = trimmedName
             updatedProfile.avatar_url = avatarUrl ?? currentUser.avatar_url
             updatedProfile.bio = bio
             try await profileService.updateProfile(updatedProfile)
+            // Broadcast and let observers update; also refresh directly
+            NotificationCenter.default.post(name: .userProfileUpdated, object: nil)
             await fetchUserProfile()
         } catch {
             self._error = error
@@ -1429,6 +1407,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         isLoading = true
         defer { isLoading = false }
         do {
+            print("[ProfileViewModel] saveProfile called name=\(name) bioLen=\(bio.count) links=\(websiteLinks.count) hasImage=\(profileImage != nil)")
             // Content filtering for bio
             if !bio.isEmpty {
                 let bioFilterResult = ContentFilterService.shared.filterContent(bio)
@@ -1455,27 +1434,23 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 print("[AvatarCache] Cleared old avatar from cache and bumped reload version")
             }
 
-            // Create updated profile with all fields
+            // Create updated profile. Backend only persists display_name (no first/last columns)
             let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            let components = trimmedName.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
-            let firstName = components.first.map(String.init)
-            let lastName = components.count > 1 ? String(components[1]) : nil
 
             var updatedProfile = currentUser
-            updatedProfile.first_name = firstName
-            updatedProfile.last_name = lastName
             updatedProfile.display_name = trimmedName
             updatedProfile.avatar_url = avatarUrl ?? currentUser.avatar_url
             updatedProfile.bio = bio
             updatedProfile.website_links = websiteLinks.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             
+            print("[ProfileViewModel] saveProfile updating display_name=\(trimmedName)")
             try await profileService.updateProfile(updatedProfile)
+            // Notify then refresh local and auth VM
+            NotificationCenter.default.post(name: .userProfileUpdated, object: nil)
             await fetchUserProfile()
             await authViewModel.refreshUser()
-
-            // Notify other view models to refresh
-            NotificationCenter.default.post(name: .userProfileUpdated, object: nil)
         } catch {
+            print("[ProfileViewModel] saveProfile error=\(error.localizedDescription)")
             self._error = error
         }
     }
@@ -1594,6 +1569,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         if current.username == newUsername { return }
 
         // Update only username, preserve other fields
+        print("[ProfileViewModel] changeUsername from=\(current.username ?? "nil") to=\(newUsername)")
         current.username = newUsername
 
         try await profileService.updateProfile(current)
