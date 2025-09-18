@@ -68,6 +68,9 @@ class MusicReelsViewModel: ObservableObject {
     private var unseenCatalogScanOffset: Int = 0
     // Rotate initial order once per session
     private var didApplySessionRotation: Bool = false
+    // Preserve initial head order to avoid jumps when background top-ups reorder the list
+    private var pinnedHeadIds: [UUID] = []
+    private var pinnedHeadCount: Int = 0
     // Per-session repeat tracking for training
     private var timesSeenInSessionBySongId: [UUID: Int] = [:]
     private var firstSeenAtInSessionBySongId: [UUID: Date] = [:]
@@ -518,6 +521,15 @@ class MusicReelsViewModel: ObservableObject {
             let counts = explicitCounts(in: filteredCached)
             print("[Reels][Explicit][Cached] pref=\(showExplicit ? "ON" : "OFF") total=\(filteredCached.count) explicit=\(counts.explicit) clean=\(counts.clean)")
             restoreLastPositionIfAvailable()
+            // Instant-start: if enabled and we have any items, unblock the UI immediately
+            if PerformanceFeatures.enableReelsInstantStart, !filteredCached.isEmpty {
+                isLoading = false
+                // Pin the head order so subsequent reordering doesn't cause visible jumps
+                if pinnedHeadCount == 0 {
+                    pinnedHeadCount = min(filteredCached.count, 8)
+                    pinnedHeadIds = Array(filteredCached.prefix(pinnedHeadCount)).map { $0.id }
+                }
+            }
         }
 
         // Preload exclusion set so we never show repeats (seen or listened)
@@ -530,14 +542,15 @@ class MusicReelsViewModel: ObservableObject {
             let fastFiltered = filterByExplicitPreference(fastBatch).filter { !excluded.contains($0.id) }
             if !fastFiltered.isEmpty {
                 recommendations = mergeUnique(existing: recommendations, incoming: fastFiltered)
-                // Distribute fairly across artists, then space albums
-                recommendations = distributeByArtistFair(recommendations)
-                // Strongly space same-artist items
-                recommendations = spacedByArtistGap(recommendations, minGap: 5)
-                recommendations = spacedByArtistAlbum(recommendations)
-                recommendations = enforceArtistCap(recommendations, cap: 3, scope: 100)
-                // Rotate initial order once per session to avoid same starting set
-                if !didApplySessionRotation {
+                // Pin head if this is the very first batch shown
+                if pinnedHeadCount == 0 && PerformanceFeatures.enableReelsInstantStart {
+                    pinnedHeadCount = min(recommendations.count, 8)
+                    pinnedHeadIds = Array(recommendations.prefix(pinnedHeadCount)).map { $0.id }
+                }
+                // Apply ordering while preserving the pinned head
+                recommendations = applyOrderingPreservingHead(recommendations)
+                // Rotate only when we did not pin the head (to avoid jumps)
+                if !didApplySessionRotation && pinnedHeadCount == 0 {
                     recommendations = rotatedForSessionStart(recommendations)
                     didApplySessionRotation = true
                 }
@@ -546,6 +559,10 @@ class MusicReelsViewModel: ObservableObject {
                 let counts = explicitCounts(in: recommendations)
                 print("[Reels][Explicit][FastBatch] pref=\(showExplicit ? "ON" : "OFF") fetched=\(fastFiltered.count) explicit=\(counts.explicit) clean=\(counts.clean)")
                 restoreLastPositionIfAvailable()
+                // Instant-start: ensure loading ends after first batch so UI renders immediately
+                if PerformanceFeatures.enableReelsInstantStart {
+                    isLoading = false
+                }
             }
             // Top up in background without blocking UI
             Task { [weak self] in
@@ -558,11 +575,8 @@ class MusicReelsViewModel: ObservableObject {
                     let moreFiltered = self.filterByExplicitPreference(more).filter { !excluded.contains($0.id) }
                     await MainActor.run {
                         self.recommendations = self.mergeUnique(existing: self.recommendations, incoming: moreFiltered)
-                        // Maintain diversity after top-up
-                        self.recommendations = self.distributeByArtistFair(self.recommendations)
-                        self.recommendations = self.spacedByArtistGap(self.recommendations, minGap: 5)
-                        self.recommendations = self.spacedByArtistAlbum(self.recommendations)
-                        self.recommendations = self.enforceArtistCap(self.recommendations, cap: 3, scope: 100)
+                        // Maintain diversity after top-up while preserving the pinned head
+                        self.recommendations = self.applyOrderingPreservingHead(self.recommendations)
                         let showExplicit = UserDefaults.standard.bool(forKey: "showExplicitContent")
                         let counts = self.explicitCounts(in: self.recommendations)
                         print("[Reels][Explicit][TopUp] pref=\(showExplicit ? "ON" : "OFF") fetched=\(moreFiltered.count) explicit=\(counts.explicit) clean=\(counts.clean) totalNow=\(self.recommendations.count)")
@@ -1357,6 +1371,36 @@ class MusicReelsViewModel: ObservableObject {
         let head = Array(songs[offset...])
         let tail = Array(songs[..<offset])
         return head + tail
+    }
+
+    // Preserve the first N items (pinned head) while applying diversity ordering to the tail.
+    private func applyOrderingPreservingHead(_ songs: [Song]) -> [Song] {
+        guard !songs.isEmpty else { return songs }
+        let headCount = max(0, min(pinnedHeadCount, songs.count))
+        if headCount == 0 { // no pinning, apply full ordering
+            var ordered = distributeByArtistFair(songs)
+            ordered = spacedByArtistGap(ordered, minGap: 5)
+            ordered = spacedByArtistAlbum(ordered)
+            ordered = enforceArtistCap(ordered, cap: 3, scope: 100)
+            return ordered
+        }
+        // Build head in the original pinned order
+        var head: [Song] = []
+        var seen = Set<UUID>()
+        for id in pinnedHeadIds {
+            if let s = songs.first(where: { $0.id == id }) {
+                head.append(s)
+                seen.insert(id)
+            }
+            if head.count >= headCount { break }
+        }
+        // Tail is everything else
+        let tail = songs.filter { !seen.contains($0.id) }
+        var orderedTail = distributeByArtistFair(tail)
+        orderedTail = spacedByArtistGap(orderedTail, minGap: 5)
+        orderedTail = spacedByArtistAlbum(orderedTail)
+        orderedTail = enforceArtistCap(orderedTail, cap: 3, scope: 100)
+        return head + orderedTail
     }
 }
 

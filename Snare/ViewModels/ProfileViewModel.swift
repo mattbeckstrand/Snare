@@ -295,21 +295,18 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
                 throw NSError(domain: "Profile", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
             }
-            let updatedProfile = Profile(
-                id: currentUser.id,
-                username: currentUser.username,
-                display_name: name,
-                avatar_url: avatarUrl ?? currentUser.avatar_url,
-                bio: bio,
-                created_at: currentUser.created_at,
-                theme_preference: currentUser.theme_preference,
-                notification_settings: currentUser.notification_settings,
-                privacy_settings: currentUser.privacy_settings,
-                website_links: currentUser.website_links,
-                name: currentUser.name,
-                provider: currentUser.provider,
-                password: currentUser.password
-            )
+            // Split incoming name into first/last for persistence, but keep display_name for legacy safety
+            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let components = trimmedName.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+            let firstName = components.first.map(String.init)
+            let lastName = components.count > 1 ? String(components[1]) : nil
+
+            var updatedProfile = currentUser
+            updatedProfile.first_name = firstName
+            updatedProfile.last_name = lastName
+            updatedProfile.display_name = trimmedName
+            updatedProfile.avatar_url = avatarUrl ?? currentUser.avatar_url
+            updatedProfile.bio = bio
             try await profileService.updateProfile(updatedProfile)
             await fetchUserProfile()
         } catch {
@@ -1459,21 +1456,18 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             }
 
             // Create updated profile with all fields
-            let updatedProfile = Profile(
-                id: currentUser.id,
-                username: currentUser.username,
-                display_name: name,
-                avatar_url: avatarUrl ?? currentUser.avatar_url,
-                bio: bio,
-                created_at: currentUser.created_at,
-                theme_preference: currentUser.theme_preference,
-                notification_settings: currentUser.notification_settings,
-                privacy_settings: currentUser.privacy_settings,
-                website_links: websiteLinks.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
-                name: currentUser.name,
-                provider: currentUser.provider,
-                password: currentUser.password
-            )
+            let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let components = trimmedName.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+            let firstName = components.first.map(String.init)
+            let lastName = components.count > 1 ? String(components[1]) : nil
+
+            var updatedProfile = currentUser
+            updatedProfile.first_name = firstName
+            updatedProfile.last_name = lastName
+            updatedProfile.display_name = trimmedName
+            updatedProfile.avatar_url = avatarUrl ?? currentUser.avatar_url
+            updatedProfile.bio = bio
+            updatedProfile.website_links = websiteLinks.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             
             try await profileService.updateProfile(updatedProfile)
             await fetchUserProfile()
@@ -1589,6 +1583,22 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 self._error = error
             }
         }
+    }
+
+    // MARK: - Username Change
+    func changeUsername(to newUsername: String) async throws {
+        guard var current = try? await profileService.fetchCurrentUserProfileAsync() else {
+            throw NSError(domain: "ProfileViewModel", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
+        }
+        // No-op if unchanged
+        if current.username == newUsername { return }
+
+        // Update only username, preserve other fields
+        current.username = newUsername
+
+        try await profileService.updateProfile(current)
+        await fetchUserProfile()
+        NotificationCenter.default.post(name: .userProfileUpdated, object: nil)
     }
     
     // MARK: - Review Operations (Removed - Use UnifiedReviewService directly)

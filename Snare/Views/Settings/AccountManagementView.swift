@@ -14,12 +14,16 @@ struct AccountManagementView: View {
         List {
             // Read-only account identifiers
             Section {
-                SettingsRow(
-                    icon: "person.fill",
-                    title: "Username",
-                    subtitle: profileViewModel.user?.username ?? "Unknown",
-                    hasDisclosure: false
-                )
+                NavigationLink(destination: ChangeUsernameView()
+                    .environmentObject(profileViewModel)
+                    .environmentObject(authViewModel)) {
+                    SettingsRow(
+                        icon: "person.fill",
+                        title: "Username",
+                        subtitle: profileViewModel.user?.username ?? "Unknown",
+                        hasDisclosure: true
+                    )
+                }
                 SettingsRow(
                     icon: "envelope.fill",
                     title: "Email",
