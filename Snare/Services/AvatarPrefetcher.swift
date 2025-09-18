@@ -12,7 +12,8 @@ final class AvatarPrefetcher: ObservableObject {
     private let downloader = KingfisherManager.shared.downloader
 
     // Limit concurrent prefetches to avoid network saturation and to keep slots free for visible images.
-    private let maxConcurrentPrefetches = 2
+    // Slightly higher to warm first screen faster while staying conservative.
+    private let maxConcurrentPrefetches = 4
     private var inFlight: Set<String> = [] // userId keys
     private var queued: [String] = []
     private var cancellables: [String: DownloadTask] = [:]

@@ -2556,6 +2556,41 @@ class SupabaseService: ObservableObject {
 
 }
 
+// MARK: - Batch Last Listen
+extension SupabaseService {
+    struct LastListenRow: Decodable { let user_id: UUID; let last_listen_at: Date? }
+
+    /// Fetch last listen timestamps for a batch of users using the SQL RPC `batch_last_listen_at`.
+    /// - Parameters:
+    ///   - userIds: UUIDs to query
+    ///   - since: Optional lower bound to filter recent plays
+    /// - Returns: Map of userId -> last_listen_at
+    func fetchLastListenAtForUsers(userIds: [UUID], since: Date? = nil) async -> [UUID: Date] {
+        guard !userIds.isEmpty else { return [:] }
+        do {
+            struct Params: Encodable { let p_user_ids: [UUID]; let p_since: Date? }
+            let params = Params(p_user_ids: userIds, p_since: since)
+            let rows: [LastListenRow] = try await client
+                .rpc("batch_last_listen_at", params: params)
+                .execute()
+                .value
+            var result: [UUID: Date] = [:]
+            for row in rows {
+                if let ts = row.last_listen_at { result[row.user_id] = ts }
+            }
+            #if DEBUG
+            print(String(format: "[SupabaseService] batch_last_listen_at users=%d hits=%d", userIds.count, result.count))
+            #endif
+            return result
+        } catch {
+            #if DEBUG
+            print("[SupabaseService][Error] batch_last_listen_at failed: \(error)")
+            #endif
+            return [:]
+        }
+    }
+}
+
 // MARK: - Song Ratings
 extension SupabaseService {
     /// Upsert a song rating for the current user and song.

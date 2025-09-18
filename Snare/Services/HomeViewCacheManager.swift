@@ -93,14 +93,71 @@ class HomeViewCacheManager: ObservableObject {
                     // Remember the current user as last-known for future pre-auth cache restores
                     let uid: String? = await MainActor.run { self.authService.session?.user.id.uuidString }
                     if let uid = uid { await MainActor.run { self.lastKnownUserId = uid } }
-                    // Perform initial refresh when auth becomes available
-                    await self.loadAndSortFollowingUsers(forceRefresh: true)
+                    // Minimal first paint: build and present a lightweight avatar list immediately
+                    await self.buildMinimalPresentedFollowingUsers()
+                    // Begin prefetch of top avatars right away for instant visual readiness
+                    if PerformanceFeatures.enableAvatarPrefetch {
+                        await MainActor.run {
+                            AvatarPrefetcher.shared.prefetchFirst(users: self.presentedFollowingUsers, count: 8)
+                        }
+                    }
+                    // Start the heavy pipeline in background to refine ordering and apply filters
+                    Task.detached(priority: .userInitiated) {
+                        _ = await self.loadAndSortFollowingUsers(forceRefresh: true)
+                        // Debounce any reorder apply shortly after startup to coalesce signals
+                        try? await Task.sleep(nanoseconds: 800_000_000)
+                        await MainActor.run {
+                            // Keep snapshot unless user has manually refreshed; syncing already handled in observers
+                            self.syncPresentedUsersFromCached()
+                        }
+                    }
                     hasInitialRefresh = true
                 } else {
                     // Brief sleep before next check (much shorter than before)
                     try? await Task.sleep(nanoseconds: 500_000_000) // 0.5 seconds
                 }
             }
+        }
+    }
+
+    /// Build a minimal presented avatar list for first paint using only the current user and following profiles.
+    /// This avoids heavy joins, activity lookups, and gating so the UI can render immediately on cold start.
+    private func buildMinimalPresentedFollowingUsers(limit: Int = 0) async {
+        // We are already on the main actor for this class; read session directly
+        guard let currentUserUUID = self.authService.session?.user.id else { return }
+        // Fetch current user and following in parallel, selecting Profiles only
+        do {
+            async let meTask: Profile = profileService.fetchCurrentUserProfileAsync()
+            async let followingTask: [Profile] = relationshipService.fetchFollowing(for: currentUserUUID, currentUserId: currentUserUUID)
+            var me = try await meTask
+            var following = try await followingTask
+            // Ensure current user is present and first
+            var minimal: [Profile] = []
+            // De-dup on lowercase id
+            let followingSet = Set(following.map { $0.id.lowercased() })
+            if !followingSet.contains(me.id.lowercased()) {
+                minimal.append(me)
+            }
+            minimal.append(contentsOf: following)
+            // Optional: apply a soft limit for ultra-fast first paint if requested
+            if limit > 0 && minimal.count > limit {
+                minimal = Array(minimal.prefix(limit))
+            }
+            // Update caches and presented list immediately, but don't override an already-restored snapshot
+            await MainActor.run {
+                self.cachedFollowingUsers = minimal
+                self.lastFollowingUsersFetch = Date()
+                // Persist following cache regardless
+                self.cacheService.save(object: minimal, for: "homeview_following_users_cache_\(currentUserUUID.uuidString)")
+                // Only set presented list if it's currently empty
+                if self.presentedFollowingUsers.isEmpty {
+                    self.presentedFollowingUsers = minimal
+                    self.cacheService.save(object: minimal, for: "homeview_presented_following_users_snapshot_\(currentUserUUID.uuidString)")
+                    NotificationCenter.default.post(name: .followingUsersUpdated, object: nil)
+                }
+            }
+        } catch {
+            // If minimal path fails, do nothing and let the heavy pipeline proceed
         }
     }
 

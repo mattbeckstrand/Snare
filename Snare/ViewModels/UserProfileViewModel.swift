@@ -349,9 +349,10 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             let totalCount = try await supabaseService.getListeningHistoryCount(userId: userID)
             self.totalListeningHistoryCount = totalCount
             
-            // Get recent history for display
-            print("🟦 UserProfileViewModel: Fetching listening history with limit 1000 for user \(userID)")
-            let history = try await supabaseService.fetchListeningHistory(userId: userID, limit: 1000)
+            // Get recent history for display (reduced for performance/UI)
+            let historyLimit = 100
+            print("🟦 UserProfileViewModel: Fetching listening history with limit \(historyLimit) for user \(userID)")
+            let history = try await supabaseService.fetchListeningHistory(userId: userID, limit: historyLimit)
             print("🟦 UserProfileViewModel: Fetched \(history.count) songs from database")
             self.listeningHistory = history
             

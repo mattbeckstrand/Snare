@@ -83,17 +83,35 @@ class NewMusicIndicatorService: ObservableObject {
             
             let followingUsers = try await RelationshipService.shared.fetchFollowing(for: currentUserId)
             let allUserIds = followingUsers.map { $0.id } + [currentUserId.uuidString]
+
+            // Attempt fast-path RPC to get last listen per user in one call
+            let uuids: [UUID] = allUserIds.compactMap { UUID(uuidString: $0) }
+            let sinceCutoff: Date? = nil
+            let lastListenMap: [UUID: Date] = await SupabaseService.shared.fetchLastListenAtForUsers(userIds: uuids, since: sinceCutoff)
             
             // Check each user for new music
             for userId in allUserIds {
                 if let lastViewedTime = lastViewed[userId] {
-                    // Check if user has listened to music since last viewed
+                    // Prefer RPC result if available, fallback to per-user fetch
+                    if let uid = UUID(uuidString: userId), let lastListen = lastListenMap[uid] {
+                        if lastListen > lastViewedTime {
+                            newUsersWithNewMusic.insert(userId)
+                        }
+                        continue
+                    }
                     let hasNewMusic = await checkForNewMusic(userId: userId, since: lastViewedTime)
                     if hasNewMusic {
                         newUsersWithNewMusic.insert(userId)
                     }
                 } else {
                     // First time viewing this user, check if they have any recent music
+                    if let uid = UUID(uuidString: userId), let lastListen = lastListenMap[uid] {
+                        let oneDayAgo = Date().addingTimeInterval(-24 * 60 * 60)
+                        if lastListen > oneDayAgo {
+                            newUsersWithNewMusic.insert(userId)
+                        }
+                        continue
+                    }
                     let hasRecentMusic = await checkForRecentMusic(userId: userId)
                     if hasRecentMusic {
                         newUsersWithNewMusic.insert(userId)
