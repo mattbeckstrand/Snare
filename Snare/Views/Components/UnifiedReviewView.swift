@@ -980,11 +980,11 @@ struct UnifiedReviewView: View {
             return
         }
         
-        // Content filtering
+        // Content filtering (allow profanity; still block severe violations via service)
         if !reviewText.isEmpty {
             let filterResult = ContentFilterService.shared.filterContent(reviewText)
             if !filterResult.isAppropriate {
-                validationMessage = filterResult.errorMessage ?? "Content contains inappropriate material."
+                validationMessage = filterResult.errorMessage ?? "Please revise your review to follow guidelines."
                 return
             }
         }

@@ -23,15 +23,14 @@ class ContentFilterService: ObservableObject {
             return FilterResult(isAppropriate: false, reason: "Content is too long (max 1000 characters)")
         }
         
-        // Check for profanity and inappropriate words
+        // Allow profanity in reviews/comments. We still block hate speech, spam, and direct harassment.
+        // IMPORTANT: Keep this list focused on severe content only.
         let inappropriateWords = [
-            // Profanity
-            "fuck", "shit", "bitch", "asshole", "dick", "pussy", "cock",
-            // Hate speech indicators
-            "kill yourself", "kill yourself", "kys", "kys",
+            // Hate speech / self-harm encouragement
+            "kill yourself", "kys",
             // Spam indicators
             "buy now", "click here", "free money", "make money fast",
-            // Harassment indicators
+            // Direct harassment phrases (keep specific; avoid catching normal criticism)
             "you're stupid", "you're dumb", "shut up", "nobody cares"
         ]
         
