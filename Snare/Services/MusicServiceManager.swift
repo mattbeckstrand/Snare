@@ -259,10 +259,16 @@ class MusicServiceManager: ObservableObject {
             print("[Playback][toggle-pause] id=\(requestId) tag=\(debugTag ?? "-") title=\(song.title)")
             return
         }
+        // Show now playing UI immediately while we resolve playback
+        currentSong = song
+        isPlaying = true  // Show as playing immediately for better UX
         if let played = try await attemptPlaybackWithFallbacks(originalSong: song, requestId: requestId, debugTag: debugTag) {
             print("[Playback][success] id=\(requestId) tag=\(debugTag ?? "-") title=\(played.title) artist=\(played.artist)")
             return
         }
+        // Reset state on failure
+        currentSong = nil
+        isPlaying = false
         print("[Playback][fail] id=\(requestId) tag=\(debugTag ?? "-") title=\(song.title) artist=\(song.artist)")
         throw NSError(domain: "MusicServiceManager", code: 2, userInfo: [NSLocalizedDescriptionKey: "Unable to play this track on connected platforms."])
     }
