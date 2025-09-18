@@ -12,6 +12,7 @@ struct FriendsView: View {
     @State private var searchTask: Task<Void, Never>?
     @State private var selectedTab: FriendsTab = .peopleToFollow
     @State private var selectedProfileForNavigation: UUID? = nil
+    @State private var showInviteShareSheet: Bool = false
     
     enum FriendsTab: String, CaseIterable {
         case peopleToFollow = "Suggested Followers"
@@ -54,6 +55,11 @@ struct FriendsView: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .navigationTitle("Friends")
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    addFriendsButtonView
+                }
+            }
             .refreshable {
                 // PERF OPTIMIZATION: Use force refresh for pull-to-refresh
                 await viewModel.refreshAll(forceRefresh: true)
@@ -124,6 +130,10 @@ struct FriendsView: View {
                     await viewModel.refreshAll(forceRefresh: true)
                 }
             }
+            .sheet(isPresented: $showInviteShareSheet) {
+                ContactsInviteSheet()
+                    .presentationDetents([.large])
+            }
             }
         }
     }
@@ -171,6 +181,20 @@ struct FriendsView: View {
             } else {
                 emptyStateSection
             }
+        }
+    }
+
+    // MARK: - Add Friends Button View
+    @ViewBuilder
+    private var addFriendsButtonView: some View {
+        if FeatureFlags.enableContactsInvite {
+            Button(action: {
+                Analytics.shared.capture(.contactsInviteOpened)
+                showInviteShareSheet = true
+            }) {
+                Image(systemName: "person.badge.plus")
+            }
+            .accessibilityLabel("Add Friends")
         }
     }
     
