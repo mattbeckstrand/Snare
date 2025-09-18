@@ -79,6 +79,12 @@ enum PerformanceFeatures {
         set { UserDefaults.standard.set(newValue, forKey: "perf_enableDMUnreadLogging") }
     }
 
+    // Reels: render cached/fast items immediately for instant first paint
+    static var enableReelsInstantStart: Bool {
+        get { UserDefaults.standard.object(forKey: "perf_enableReelsInstantStart") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "perf_enableReelsInstantStart") }
+    }
+
     // New Releases: Use Apple list as source and map to Spotify
     static var enableSpotifyNewReleasesViaAppleMapping: Bool {
         get { UserDefaults.standard.object(forKey: "perf_enableSpotifyNewReleasesViaAppleMapping") as? Bool ?? true }

@@ -149,8 +149,10 @@ struct MusicReelsView: View {
                 didInitialAppear = true
                 viewModel.resetForNewPresentation()
 
-                // Always compute a fresh slate of 100 taste-based recommendations on tab entry
-                viewModel.recomputeRecommendations(target: 100)
+                // Gate recompute: only fetch if we don't already have items (instant start keeps cached/fast items)
+                if viewModel.recommendations.isEmpty {
+                    viewModel.recomputeRecommendations(target: 100)
+                }
             }
             ensureValidScrollPosition()
             // Resume only if the currently visible page matches the paused song
@@ -188,7 +190,8 @@ struct MusicReelsView: View {
             // Pause when leaving Reels; do not fully cleanup so we can restore
             viewModel.pausePlayback()
             didStartAutoplay = false
-            didInitialAppear = false
+            // Keep didInitialAppear true so we do not force recompute on tab return
+            // didInitialAppear = false
             
         }
     }
@@ -213,15 +216,13 @@ struct MusicReelsView: View {
     
     // MARK: - Loading View
     private var loadingView: some View {
-        VStack {
+        ZStack {
             ProgressView()
-                .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                .scaleEffect(1.5)
-            Text("Loading recommendations...")
-                .foregroundColor(.white)
-                .font(.headline)
-                .padding(.top)
+                .progressViewStyle(CircularProgressViewStyle(tint: Color.white.opacity(0.6)))
+                .scaleEffect(1.1)
+                .opacity(0.8)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     
     // MARK: - Empty State View

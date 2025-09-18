@@ -26,6 +26,7 @@ struct ProfileAvatar: View {
     
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     @State private var showFullScreenPreview = false
+    @StateObject private var imageReloadManager = ImageReloadManager.shared
 
     #if DEBUG
     init(
@@ -123,6 +124,8 @@ struct ProfileAvatar: View {
                     allowEdit: allowEdit
                 )
             }
+            // Force rebuild when global image reload version changes
+            .id(imageReloadManager.version)
             .onAppear {
                 #if DEBUG
                 // Log whether image exists in memory or disk cache for hit/miss analysis
