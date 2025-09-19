@@ -163,6 +163,38 @@ class UnifiedReviewService: ObservableObject {
             try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: ids, reviewTitle: reviewTitle)
         }
     }
+
+    /// Update an artist review with optional attached song IDs (preserves order).
+    /// - Parameters:
+    ///   - artist: Artist name being reviewed (item_id for artist reviews)
+    ///   - review: Optional text
+    ///   - rating: Optional rating
+    ///   - attachedSongIds: Array of canonical song UUIDs to attach under the review
+    func updateReview(for artist: String, review: String?, rating: Double?, attachedSongIds: [UUID], reviewTitle: String? = nil) async throws {
+        try await updateArtistReviewAndRating(artist, review: review, rating: rating, attachedSongIds: attachedSongIds, reviewTitle: reviewTitle)
+    }
+
+    /// Update an artist review ensuring each attached song exists; stores canonical IDs in metadata
+    /// Resilient: if a particular song fails to resolve, it will be skipped so posting still succeeds.
+    func updateReview(for artist: String, review: String?, rating: Double?, attachedSongs: [Song], reviewTitle: String? = nil) async throws {
+        var ids: [UUID] = []
+        for song in attachedSongs {
+            do {
+                let cid = try await ensureSongExists(song)
+                ids.append(cid)
+            } catch {
+                #if DEBUG
+                print("[UnifiedReviewService] Skipping failed song attachment (\(song.title)) for artist=\(artist) error=\(error.localizedDescription)")
+                #endif
+                continue
+            }
+        }
+        if ids.isEmpty {
+            try await updateArtistReviewAndRating(artist, review: review, rating: rating, reviewTitle: reviewTitle)
+        } else {
+            try await updateArtistReviewAndRating(artist, review: review, rating: rating, attachedSongIds: ids, reviewTitle: reviewTitle)
+        }
+    }
     
     func getReview<T>(for item: T) async -> String? {
         guard let client = client else {
@@ -224,22 +256,128 @@ class UnifiedReviewService: ObservableObject {
         guard let client = client else { return [] }
         do {
             let userId = try await client.auth.session.user.id
-            let rows: [UserFavorite] = try await client.database
+            // Find review id
+            struct ReviewRow: Decodable { let id: String; let item_metadata: String? }
+            let reviewRows: [ReviewRow] = try await client.database
                 .from("reviews")
-                .select("item_metadata")
+                .select("id,item_metadata")
                 .eq("user_id", value: userId.uuidString)
                 .eq("item_type", value: "album")
                 .eq("item_id", value: album.id.uuidString)
                 .limit(1)
                 .execute()
                 .value
-            guard let meta = rows.first?.itemMetadata,
-                  let data = meta.data(using: .utf8),
-                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                  let idStrings = json["attachedSongIds"] as? [String] else {
+            guard let reviewId = reviewRows.first?.id else {
                 return []
             }
-            return idStrings.compactMap { UUID(uuidString: $0) }
+            // Prefer child table; if it errors or is empty, fallback to metadata
+            do {
+                struct AttachedRow: Decodable { let song_id: String }
+                let attached: [AttachedRow] = try await client.database
+                    .from("review_attached_songs")
+                    .select("song_id")
+                    .eq("review_id", value: reviewId)
+                    .order("display_order", ascending: true)
+                    .execute()
+                    .value
+                if !attached.isEmpty {
+                    return attached.compactMap { UUID(uuidString: $0.song_id) }
+                }
+            } catch {
+                // ignore and fallback to metadata
+            }
+            if let meta = reviewRows.first?.item_metadata,
+               let data = meta.data(using: .utf8),
+               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let idStrings = json["attachedSongIds"] as? [String] {
+                return idStrings.compactMap { UUID(uuidString: $0) }
+            }
+            return []
+        } catch {
+            return []
+        }
+    }
+
+    /// Load attached song IDs for the current user's artist review - prefers child table, falls back to legacy JSONB
+    func getAttachedSongIds(for artist: String) async -> [UUID] {
+        guard let client = client else { return [] }
+        do {
+            let userId = try await client.auth.session.user.id
+            struct ReviewRow: Decodable { let id: String; let item_metadata: String? }
+            let reviewRows: [ReviewRow] = try await client.database
+                .from("reviews")
+                .select("id,item_metadata")
+                .eq("user_id", value: userId.uuidString)
+                .eq("item_type", value: "artist")
+                .eq("item_id", value: artist)
+                .limit(1)
+                .execute()
+                .value
+            guard let reviewId = reviewRows.first?.id else { return [] }
+            do {
+                struct AttachedRow: Decodable { let song_id: String }
+                let attached: [AttachedRow] = try await client.database
+                    .from("review_attached_songs")
+                    .select("song_id")
+                    .eq("review_id", value: reviewId)
+                    .order("display_order", ascending: true)
+                    .execute()
+                    .value
+                if !attached.isEmpty {
+                    return attached.compactMap { UUID(uuidString: $0.song_id) }
+                }
+            } catch {
+                // ignore and fallback to metadata
+            }
+            if let meta = reviewRows.first?.item_metadata,
+               let data = meta.data(using: .utf8),
+               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let idStrings = json["attachedSongIds"] as? [String] {
+                return idStrings.compactMap { UUID(uuidString: $0) }
+            }
+            return []
+        } catch {
+            return []
+        }
+    }
+
+    /// Fetch attached songs for a review by its id, ordered by display_order.
+    /// Falls back to legacy metadata attachedSongIds when relational rows are missing.
+    func fetchAttachedSongsByReviewId(_ reviewId: UUID) async -> [Song] {
+        guard let client = client else { return [] }
+        do {
+            struct AttachedRow: Decodable { let song_id: String }
+            let attached: [AttachedRow] = try await client.database
+                .from("review_attached_songs")
+                .select("song_id")
+                .eq("review_id", value: reviewId.uuidString)
+                .order("display_order", ascending: true)
+                .execute()
+                .value
+            let ids: [UUID] = attached.compactMap { UUID(uuidString: $0.song_id) }
+            if !ids.isEmpty {
+                let songs = try await SupabaseService.shared.fetchSongsByIdsOrdered(ids)
+                return songs
+            }
+            // Legacy fallback: read attachedSongIds from reviews.item_metadata by id
+            struct ReviewRow: Decodable { let item_metadata: String? }
+            let reviews: [ReviewRow] = try await client.database
+                .from("reviews")
+                .select("item_metadata")
+                .eq("id", value: reviewId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            if let meta = reviews.first?.item_metadata,
+               let data = meta.data(using: .utf8),
+               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let idStrings = json["attachedSongIds"] as? [String] {
+                let legacyIds = idStrings.compactMap { UUID(uuidString: $0) }
+                if !legacyIds.isEmpty {
+                    return try await SupabaseService.shared.fetchSongsByIdsOrdered(legacyIds)
+                }
+            }
+            return []
         } catch {
             return []
         }
@@ -697,30 +835,11 @@ class UnifiedReviewService: ObservableObject {
             artworkUrl = resolved?.absoluteString ?? album.artworkUrl
         }
         
-        var metadata: [String: Any] = [
-            "title": album.title,
-            "artist": album.artist,
-            "artworkUrl": artworkUrl,
-            "spotifyId": album.spotifyId ?? "",
-            "appleMusicId": album.appleMusicId ?? ""
-        ]
-
-        // Store attachments in metadata to avoid schema changes
-        if let attachedSongIds = attachedSongIds {
-            // If provided (even empty), set explicitly to reflect intent; otherwise preserve
-            metadata["attachedSongIds"] = attachedSongIds.map { $0.uuidString }
-        }
-        if let reviewTitle = reviewTitle, !reviewTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            metadata["reviewTitle"] = reviewTitle
-        }
-        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
-        let metadataJson = String(data: metadataData, encoding: .utf8)
-        
-        // Reuse existing review ID if present to avoid breaking relations
-        struct ReviewIdRow: Decodable { let id: String }
-        let existingReviews: [ReviewIdRow] = try await client.database
+        // Reuse existing review ID if present and merge existing metadata to preserve attachments unless explicitly changed
+        struct ReviewRow: Decodable { let id: String; let item_metadata: String? }
+        let existingReviews: [ReviewRow] = try await client.database
             .from("reviews")
-            .select("id,user_id")
+            .select("id,user_id,item_metadata")
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "album")
             .eq("item_id", value: albumId)
@@ -729,6 +848,34 @@ class UnifiedReviewService: ObservableObject {
             .value
 
         let reviewIdToUse = existingReviews.first?.id ?? UUID().uuidString
+
+        // Start with existing metadata if present to avoid dropping keys like attachedSongIds
+        var metadata: [String: Any] = [:]
+        if let metaString = existingReviews.first?.item_metadata,
+           let data = metaString.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            metadata = json
+        }
+
+        // Update core album fields
+        metadata["title"] = album.title
+        metadata["artist"] = album.artist
+        metadata["artworkUrl"] = artworkUrl
+        metadata["spotifyId"] = album.spotifyId ?? ""
+        metadata["appleMusicId"] = album.appleMusicId ?? ""
+
+        // Attachments: only overwrite when explicitly provided; preserve otherwise
+        if let attachedSongIds = attachedSongIds {
+            metadata["attachedSongIds"] = attachedSongIds.map { $0.uuidString }
+        }
+
+        // Review title: set when provided, otherwise preserve any existing value
+        if let reviewTitle = reviewTitle, !reviewTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            metadata["reviewTitle"] = reviewTitle
+        }
+
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
 
         let favorite = UserFavoriteInsert(
             id: reviewIdToUse,
@@ -749,6 +896,11 @@ class UnifiedReviewService: ObservableObject {
             .from("reviews")
             .upsert(favorite, onConflict: "user_id,item_type,item_id")
             .execute()
+
+        // Replace attachments in child table when explicitly provided
+        if let attachedSongIds = attachedSongIds {
+            try await replaceReviewAttachments(reviewId: reviewIdToUse, userId: userId, attachedSongIds: attachedSongIds)
+        }
     }
     
     private func getAlbumReview(_ album: Album) async throws -> String? {
@@ -804,17 +956,17 @@ class UnifiedReviewService: ObservableObject {
     }
     
     // Artist Operations
-    private func updateArtistReviewAndRating(_ artist: String, review: String?, rating: Double?, reviewTitle: String? = nil) async throws {
+    private func updateArtistReviewAndRating(_ artist: String, review: String?, rating: Double?, attachedSongIds: [UUID]? = nil, reviewTitle: String? = nil) async throws {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         let userId = try await client.auth.session.user.id
         
         // Reuse existing review ID if present to avoid breaking relations (likes, comments, reposts)
-        struct ReviewIdRow: Decodable { let id: String }
+        struct ReviewIdRow: Decodable { let id: String; let item_metadata: String? }
         let existingReviews: [ReviewIdRow] = try await client.database
             .from("reviews")
-            .select("id,user_id")
+            .select("id,user_id,item_metadata")
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "artist")
             .eq("item_id", value: artist)
@@ -825,11 +977,24 @@ class UnifiedReviewService: ObservableObject {
         let reviewIdToUse = existingReviews.first?.id ?? UUID().uuidString
         print("[UnifiedReviewService] Updating artist review for \(artist) using id=\(reviewIdToUse)")
 
-        // Build optional metadata for artist (used to store reviewTitle)
-        var metadataJson: String? = nil
+        // Build metadata for artist (store reviewTitle and optionally attachedSongIds), preserving existing metadata when not explicitly changed
+        var metadata: [String: Any] = [:]
+        if let metaString = existingReviews.first?.item_metadata,
+           let data = metaString.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            metadata = json
+        }
+        if let attachedSongIds = attachedSongIds {
+            metadata["attachedSongIds"] = attachedSongIds.map { $0.uuidString }
+        }
         if let reviewTitle = reviewTitle, !reviewTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            let meta: [String: Any] = ["reviewTitle": reviewTitle]
-            let data = try JSONSerialization.data(withJSONObject: meta)
+            metadata["reviewTitle"] = reviewTitle
+        }
+        let metadataJson: String?
+        if metadata.isEmpty {
+            metadataJson = nil
+        } else {
+            let data = try JSONSerialization.data(withJSONObject: metadata)
             metadataJson = String(data: data, encoding: .utf8)
         }
 
@@ -853,10 +1018,42 @@ class UnifiedReviewService: ObservableObject {
                 .from("reviews")
                 .upsert(favorite, onConflict: "user_id,item_type,item_id")
                 .execute()
+            // Replace attachments when explicitly provided
+            if let attachedSongIds = attachedSongIds {
+                try await replaceReviewAttachments(reviewId: reviewIdToUse, userId: userId, attachedSongIds: attachedSongIds)
+            }
         } catch {
             print("[UnifiedReviewService] Failed to upsert artist review for \(artist): \(error.localizedDescription)")
             throw error
         }
+    }
+
+    // Replace attachments for a review in the child table with a new ordered list
+    private func replaceReviewAttachments(reviewId: String, userId: UUID, attachedSongIds: [UUID]) async throws {
+        guard let client = client else { return }
+        // Delete all existing then bulk insert new in order
+        try await client.database
+            .from("review_attached_songs")
+            .delete()
+            .eq("review_id", value: reviewId)
+            .execute()
+
+        if attachedSongIds.isEmpty { return }
+
+        let inserts: [ReviewAttachedSongInsert] = attachedSongIds.enumerated().map { (index, id) in
+            ReviewAttachedSongInsert(
+                review_id: reviewId,
+                user_id: userId.uuidString,
+                song_id: id.uuidString,
+                display_order: index,
+                role: "favorite",
+                confidence: nil
+            )
+        }
+        try await client.database
+            .from("review_attached_songs")
+            .insert(inserts)
+            .execute()
     }
     
     private func getArtistReview(_ artist: String) async throws -> String? {
@@ -981,6 +1178,15 @@ public struct UserFavoriteInsert: Encodable {
     let album: String?
     let review: String?
     let rating: Double?
+}
+
+public struct ReviewAttachedSongInsert: Encodable {
+    let review_id: String
+    let user_id: String
+    let song_id: String
+    let display_order: Int
+    let role: String?
+    let confidence: Double?
 }
 
 enum ReviewError: LocalizedError {

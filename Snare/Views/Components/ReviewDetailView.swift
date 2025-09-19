@@ -430,8 +430,16 @@ struct ReviewDetailView: View {
     }
 
     private func loadAttachments() async {
-        // Only applies to album reviews; attachments stored in metadata under attachedSongIds
-        guard favorite.itemType == "album" else { return }
+        // Applies to album and artist reviews; first try relational table, fallback to legacy JSONB
+        guard favorite.itemType == "album" || favorite.itemType == "artist" else { return }
+        // Prefer new relational attachments (retry once after small delay to account for eventual consistency)
+        var relationalSongs = await reviewService.fetchAttachedSongsByReviewId(favorite.id)
+        if relationalSongs.isEmpty {
+            try? await Task.sleep(nanoseconds: 250_000_000) // 250ms
+            relationalSongs = await reviewService.fetchAttachedSongsByReviewId(favorite.id)
+        }
+        if !relationalSongs.isEmpty { await MainActor.run { self.attachedSongs = relationalSongs }; return }
+        // Legacy fallback: read from item_metadata.attachedSongIds
         guard let meta = favorite.itemMetadata,
               let data = meta.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -450,22 +458,27 @@ struct ReviewDetailView: View {
             do {
                 if let updated = try await reviewService.fetchReviewById(favorite.id) {
                     await MainActor.run { self.favorite = updated }
+                    // Reload attachments in case metadata changed during edit
+                    await loadAttachments()
                 } else {
                     // Fallback: fetch by item identity
                     if favorite.itemType == "song", let song = favorite.toSong() {
                         if let currentUserId = AuthService.shared.session?.user.id.uuidString,
                            let latest = try await reviewService.fetchReviewsForSong(song, limit: 1).first(where: { $0.userId.lowercased() == currentUserId.lowercased() }) {
                             await MainActor.run { self.favorite = latest }
+                            await loadAttachments()
                         }
                     } else if favorite.itemType == "album", let album = favorite.toAlbum() {
                         if let currentUserId = AuthService.shared.session?.user.id.uuidString,
                            let latest = try await reviewService.fetchReviewsForAlbum(album, limit: 1).first(where: { $0.userId.lowercased() == currentUserId.lowercased() }) {
                             await MainActor.run { self.favorite = latest }
+                            await loadAttachments()
                         }
                     } else if favorite.itemType == "artist", let artistName = favorite.title {
                         if let currentUserId = AuthService.shared.session?.user.id.uuidString,
                            let latest = try await reviewService.fetchReviewsForArtist(artistName, limit: 1).first(where: { $0.userId.lowercased() == currentUserId.lowercased() }) {
                             await MainActor.run { self.favorite = latest }
+                            await loadAttachments()
                         }
                     }
                 }
