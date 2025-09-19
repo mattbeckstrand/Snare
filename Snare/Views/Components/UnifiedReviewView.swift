@@ -37,19 +37,24 @@ struct UnifiedReviewView: View {
     // MARK: - State
     @StateObject private var reviewService = UnifiedReviewService.shared
     @State private var reviewText: String = ""
+    @State private var reviewTitle: String = ""
     @State private var rating: Double = 0
     @State private var originalReview: String = ""
     @State private var originalRating: Double = 0
+    @State private var originalTitle: String = ""
     @State private var isSubmitting = false
     @State private var showDeleteAlert = false
     @State private var showFullReview = false
     @State private var validationMessage: String? = nil
     @FocusState private var isTextFieldFocused: Bool
+    @FocusState private var isTitleFieldFocused: Bool
     // Attachments (album reviews)
     @State private var isLoadingTracklist: Bool = false
     @State private var tracklist: [Song] = []
     @State private var showTrackSelector: Bool = false
     @State private var selectedSongIds: [UUID] = [] // preserves order
+    @State private var originalSelectedSongIds: [UUID] = [] // track original attachments to detect changes
+    @State private var trackSearchQuery: String = ""
     // Derived CTA state
     private var ctaCanSubmit: Bool { hasExistingReview ? hasChanges : canSubmit }
     
@@ -98,23 +103,16 @@ struct UnifiedReviewView: View {
             VStack(spacing: 0) {
                 // Content
                 ScrollView {
-                    VStack(spacing: 12) {
-                        // Content display section
-                        modalContentSection
-                            .sectionCard()
-                        
-                        // Rating section
-                        ratingSection
-                            .sectionCard()
-                        
-                        // Review text section
-                        reviewTextSection
-                            .sectionCard()
+                    VStack(spacing: 16) {
+                        // Hero header with artwork and 5-star input
+                        heroHeader
 
-                        // Attachments section (albums only)
-                        if case .album = contentType {
+                        // Review text section (full-bleed, no card)
+                        reviewTextSection
+
+                        // Attachments section (albums and artists)
+                        if supportsAttachments {
                             attachmentsSection
-                                .sectionCard()
                         }
                     }
                     .padding(.horizontal, 24)
@@ -146,8 +144,10 @@ struct UnifiedReviewView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationDetents([.fraction(1.0)])
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(0)
+        .ignoresSafeArea()
         .onAppear {
             setupInitialState()
         }
@@ -161,6 +161,170 @@ struct UnifiedReviewView: View {
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Are you sure you want to delete this review? This action cannot be undone.")
+        }
+    }
+
+    // MARK: - Hero Header
+    private var heroHeader: some View {
+        ZStack(alignment: .bottomLeading) {
+            // Artwork background
+            headerArtwork
+                .frame(maxWidth: .infinity)
+                .frame(height: 280)
+                .clipped()
+                .overlay(
+                    // Gradient for readability
+                    LinearGradient(
+                        gradient: Gradient(colors: [Color.black.opacity(0.0), Color.black.opacity(0.55)]),
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .cornerRadius(20)
+                .shadow(color: Color.black.opacity(0.12), radius: 16, x: 0, y: 8)
+
+            // Title + stars
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(contentTitle)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if let subtitle = contentSubtitle {
+                        Text(subtitle)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.85))
+                            .lineLimit(1)
+                    }
+                }
+
+                FiveStarRatingInput(rating: $rating, size: 28)
+                    .padding(.top, 4)
+
+                if rating > 0 {
+                    Text(String(format: "%.0f of 5", rating))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.9))
+                }
+            }
+            .padding(20)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { isTextFieldFocused = false }
+    }
+
+    @ViewBuilder
+    private var headerArtwork: some View {
+        if let urlString = headerArtworkURL, let url = URL(string: urlString), !urlString.isEmpty {
+            KFImage(url)
+                .resizable()
+                .scaledToFill()
+                .background(Color(.secondarySystemBackground))
+        } else {
+            ZStack {
+                LinearGradient(
+                    gradient: Gradient(colors: [Color.blue.opacity(0.25), Color.purple.opacity(0.25)]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                HStack(spacing: 12) {
+                    artworkView
+                        .frame(width: 120, height: 120)
+                        .cornerRadius(16)
+                        .shadow(radius: 6)
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+    }
+
+    private var headerArtworkURL: String? {
+        switch contentType {
+        case .song(let song):
+            return song.albumArtUrl
+        case .album(let album):
+            return album.artworkUrl
+        case .artist:
+            return nil
+        case .userFavorite(let favorite, _):
+            switch favorite.itemType {
+            case "song":
+                if let song = favorite.toSong() { return song.albumArtUrl }
+                return extractArtUrl(from: favorite.itemMetadata, keys: ["albumArtUrl", "artUrl", "image"])
+            case "album":
+                if let album = favorite.toAlbum() { return album.artworkUrl }
+                return extractArtUrl(from: favorite.itemMetadata, keys: ["albumArtUrl", "artUrl", "image"])
+            case "artist":
+                return extractArtUrl(from: favorite.itemMetadata, keys: ["artistArtUrl", "artUrl", "image"])
+            default:
+                return extractArtUrl(from: favorite.itemMetadata, keys: ["albumArtUrl", "artUrl", "image"]) // best effort
+            }
+        }
+    }
+
+    private func extractArtUrl(from jsonString: String?, keys: [String]) -> String? {
+        guard let jsonString = jsonString, let data = jsonString.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        for key in keys {
+            if let val = json[key] as? String, !val.isEmpty { return val }
+        }
+        return nil
+    }
+
+    // MARK: - Five Star Input
+    struct FiveStarRatingInput: View {
+        @Binding var rating: Double
+        let size: CGFloat
+
+        @State private var isDragging: Bool = false
+
+        var body: some View {
+            HStack(spacing: 8) {
+                ForEach(0..<5, id: \.self) { index in
+                    starView(for: index)
+                        .onTapGesture {
+                            let newValue = Double(index + 1)
+                            rating = newValue
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        isDragging = true
+                        updateRatingFromDrag(locationX: value.location.x)
+                    }
+                    .onEnded { _ in
+                        isDragging = false
+                    }
+            )
+        }
+
+        private func starView(for index: Int) -> some View {
+            let lowerBound = Double(index)
+            let symbol: String = {
+                if rating >= lowerBound + 1.0 { return "star.fill" }
+                if rating >= lowerBound + 0.5 { return "star.leadinghalf.filled" }
+                return "star"
+            }()
+            return Image(systemName: symbol)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .foregroundColor(symbol == "star" ? Color.white.opacity(0.7) : Color.yellow)
+                .shadow(color: Color.black.opacity(0.25), radius: 2, x: 0, y: 1)
+                .accessibilityLabel(Text("Rate \(index + 1) stars"))
+        }
+
+        private func updateRatingFromDrag(locationX: CGFloat) {
+            // Convert drag location to 0..5 scale with 0.5 steps
+            let starWidth = size + 8 // size + spacing approximation
+            let raw = max(0, min(5, Double(locationX / starWidth)))
+            let stepped = (raw * 2).rounded() / 2
+            rating = max(0.5, min(5.0, stepped))
         }
     }
     
@@ -402,43 +566,41 @@ struct UnifiedReviewView: View {
                     .foregroundColor(.red)
                     .padding(.top, 4)
             }
-            Text("Add a comment (optional)")
-                .appTextStyle(.sectionTitle)
-                .foregroundColor(.primary)
-                .padding(.top, 4)
             
-            ZStack(alignment: .topLeading) {
-                // Background with flexible height
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(.systemGray6).opacity(0.5))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(isTextFieldFocused ? Color.blue.opacity(0.6) : Color.clear, lineWidth: 1)
-                    )
+            // Unified editor (title + body). Full width, aligned, no card.
+            VStack(alignment: .leading, spacing: 10) {
+                TextField("Add a title", text: $reviewTitle)
+                    .font(.system(size: 32, weight: .heavy))
+                    .foregroundColor(.primary)
+                    .focused($isTitleFieldFocused)
 
-                // Subtle, aligned placeholder matching TextEditor styling
-                if reviewText.isEmpty && !isTextFieldFocused {
-                    Text("Share your thoughts...")
-                        .appTextStyle(.body)
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 18)
-                        .padding(.top, 14)
-                }
-                
-                TextEditor(text: $reviewText)
-                    .appTextStyle(.body)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.clear)
-                    .scrollContentBackground(.hidden)
-                    .focused($isTextFieldFocused)
-                    .frame(minHeight: 150, maxHeight: 350) // Dynamic height
-                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                        isTextFieldFocused = false
+                ZStack(alignment: .topLeading) {
+                    if reviewText.isEmpty && !isTextFieldFocused {
+                        Text("Write a review…")
+                            .font(.system(size: 16))
+                            .foregroundColor(.secondary)
+                            .padding(.top, 2)
                     }
+                    TextEditor(text: $reviewText)
+                        .font(.system(size: 17))
+                        .foregroundColor(.primary)
+                        .frame(minHeight: 240, maxHeight: 600)
+                        .scrollContentBackground(.hidden)
+                        .focused($isTextFieldFocused)
+                        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                            isTextFieldFocused = false
+                        }
+                }
             }
+            .padding(.horizontal, 0)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, -8)
             .contentShape(Rectangle())
             .onTapGesture { isTextFieldFocused = true }
+
+            // Formatting toolbar
+            formattingToolbar
 
             HStack {
                 Spacer()
@@ -450,64 +612,130 @@ struct UnifiedReviewView: View {
         .padding(.leading, -8)
     }
 
+    // MARK: - Formatting Toolbar
+    private var formattingToolbar: some View {
+        HStack(spacing: 22) {
+            Button(action: { insertBullet() }) {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.blue)
+            }
+            // Replace indent with Tab functionality (insert four spaces)
+            Button(action: { insertTab() }) {
+                Image(systemName: "arrow.right.to.line")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.blue)
+            }
+            Spacer()
+            Button(action: { isTextFieldFocused = false; isTitleFieldFocused = false }) {
+                Image(systemName: "keyboard.chevron.compact.down")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.blue)
+            }
+        }
+        .padding(.horizontal, 0)
+        .padding(.vertical, 10)
+    }
+
+    private func insertBullet() {
+        let bullet = "• "
+        if reviewText.isEmpty || reviewText.hasSuffix("\n") {
+            reviewText.append(bullet)
+        } else {
+            reviewText.append("\n" + bullet)
+        }
+    }
+    private func insertTab() {
+        let tab = "    "
+        if reviewText.isEmpty || reviewText.hasSuffix("\n") {
+            reviewText.append(tab)
+        } else {
+            reviewText.append("\n" + tab)
+        }
+    }
+    private func insertQuote() {
+        let prefix = "> "
+        if reviewText.isEmpty || reviewText.hasSuffix("\n") {
+            reviewText.append(prefix)
+        } else {
+            reviewText.append("\n" + prefix)
+        }
+    }
+
     // MARK: - Attachments Section (Albums)
     @ViewBuilder
     private var attachmentsSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Attach favorite songs (optional)")
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center) {
+                Text("Attach favorite songs")
                     .appTextStyle(.sectionTitle)
                 Spacer()
                 Button(action: { showTrackSelector = true }) {
-                    HStack(spacing: 6) {
+                    ZStack {
                         Image(systemName: "plus.circle.fill")
-                        Text("Pick from tracklist")
+                            .font(.system(size: 24, weight: .bold))
+                            .foregroundColor(.blue)
+                            .shadow(color: Color.black.opacity(0.08), radius: 2, x: 0, y: 1)
+                        if isLoadingTracklist { ProgressView().scaleEffect(0.8) }
                     }
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 12)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.blue.opacity(0.1)))
+                    .frame(width: 32, height: 32)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(PlainButtonStyle())
                 .disabled(isLoadingTracklist)
             }
             if !selectedSongIds.isEmpty {
-                // Show selected songs in order with reorder/remove
-                VStack(spacing: 8) {
+                VStack(spacing: 0) {
                     ForEach(Array(selectedSongIds.enumerated()), id: \.element) { index, songId in
                         if let song = tracklist.first(where: { $0.id == songId }) {
                             HStack(spacing: 12) {
                                 ArtworkView(item: .song(song))
-                                    .frame(width: 44, height: 44)
-                                    .cornerRadius(8)
+                                    .frame(width: 56, height: 56)
+                                    .cornerRadius(12)
+                                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(.separator).opacity(0.12), lineWidth: 0.5))
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(song.title)
-                                        .font(.system(size: 15, weight: .semibold))
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .lineLimit(1)
                                     Text(song.artist)
                                         .appTextStyle(.secondary)
                                         .foregroundColor(.secondary)
+                                        .lineLimit(1)
                                 }
                                 Spacer()
-                                // Reorder controls
-                                VStack(spacing: 8) {
+                                HStack(spacing: 10) {
                                     Button(action: { moveAttachment(from: index, to: max(0, index - 1)) }) {
                                         Image(systemName: "chevron.up")
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundColor(index == 0 ? Color(.tertiaryLabel) : .blue)
                                     }.disabled(index == 0)
                                     Button(action: { moveAttachment(from: index, to: min(selectedSongIds.count - 1, index + 1)) }) {
                                         Image(systemName: "chevron.down")
+                                            .font(.system(size: 14, weight: .bold))
+                                            .foregroundColor(index >= selectedSongIds.count - 1 ? Color(.tertiaryLabel) : .blue)
                                     }.disabled(index >= selectedSongIds.count - 1)
-                                }
-                                Button(role: .destructive, action: { removeAttachment(at: index) }) {
-                                    Image(systemName: "trash")
+                                    Button(action: { removeAttachment(at: index) }) {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundColor(.red)
+                                    }
                                 }
                             }
-                            .padding(8)
-                            .background(RoundedRectangle(cornerRadius: 10).fill(Color(.systemGray6)))
+                            .padding(.vertical, 8)
+                            if index < selectedSongIds.count - 1 {
+                                Divider().padding(.leading, 68)
+                            }
                         }
                     }
                 }
             } else {
-                Text("No songs attached")
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
+                HStack(spacing: 8) {
+                    Image(systemName: "music.note.list")
+                        .foregroundColor(Color(.tertiaryLabel))
+                    Text("No songs attached yet")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.secondary)
+                }
+                .padding(.vertical, 6)
             }
         }
         .padding(.leading, -8)
@@ -527,37 +755,107 @@ struct UnifiedReviewView: View {
 
     // Track selector view
     private var trackSelectorView: some View {
-        VStack {
-            List {
-                ForEach(tracklist, id: \.id) { song in
-                    HStack(spacing: 12) {
-                        ArtworkView(item: .song(song))
-                            .frame(width: 44, height: 44)
-                            .cornerRadius(8)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(song.title).font(.system(size: 15, weight: .semibold))
-                            Text(song.artist).appTextStyle(.secondary).foregroundColor(.secondary)
-                        }
-                        Spacer()
+        VStack(spacing: 0) {
+            // Search field
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundColor(.secondary)
+                TextField("Search songs", text: $trackSearchQuery)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+            }
+            .padding(12)
+            .background(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(.secondarySystemBackground))
+            )
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+
+            // List of tracks
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(filteredTracklist, id: \.id) { song in
                         let isSelected = selectedSongIds.contains(song.id)
-                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                            .foregroundColor(isSelected ? .blue : Color(.tertiaryLabel))
-                    }
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        toggleAttachment(song)
+                        HStack(spacing: 12) {
+                            ArtworkView(item: .song(song))
+                                .frame(width: 52, height: 52)
+                                .cornerRadius(12)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(song.title)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+                                Text(song.artist)
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundColor(isSelected ? .blue : Color(.tertiaryLabel))
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                        .background(Color(.systemBackground))
+                        .onTapGesture { toggleAttachment(song) }
+                        Divider().padding(.leading, 80)
                     }
                 }
             }
             .overlay(alignment: .center) {
                 if isLoadingTracklist { ProgressView("Loading tracklist...") }
+                if !isLoadingTracklist && filteredTracklist.isEmpty {
+                    VStack(spacing: 8) {
+                        Text(trackSearchQuery.isEmpty ? "No songs found." : "No matches for \"\(trackSearchQuery)\"")
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.secondary)
+                        Text("Try a different search or browse the list.")
+                            .appTextStyle(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 8)
+                }
             }
             .navigationTitle("Pick Songs")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) { Button("Close") { showTrackSelector = false } }
-                ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { showTrackSelector = false } }
-            }
+            .navigationBarTitleDisplayMode(.large)
+            .scrollDismissesKeyboard(.interactively)
         }
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Text("\(selectedSongIds.count) selected")
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.secondary)
+                Spacer()
+                Button(action: { showTrackSelector = false }) {
+                    Text("Add")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 10)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(selectedSongIds.isEmpty ? Color.gray.opacity(0.6) : Color.blue))
+                }
+                .disabled(selectedSongIds.isEmpty)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .background(.ultraThinMaterial)
+            .overlay(
+                Rectangle().frame(height: 0.5).foregroundColor(Color(.separator)).opacity(0.5), alignment: .top
+            )
+        }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarLeading) { Button("Close") { showTrackSelector = false } }
+            ToolbarItem(placement: .navigationBarTrailing) { Button("Done") { showTrackSelector = false } }
+        }
+    }
+
+    private var filteredTracklist: [Song] {
+        let q = trackSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return tracklist }
+        let lower = q.lowercased()
+        return tracklist.filter { $0.title.lowercased().contains(lower) || $0.artist.lowercased().contains(lower) }
     }
     private func toggleAttachment(_ song: Song) {
         if let idx = selectedSongIds.firstIndex(of: song.id) {
@@ -723,12 +1021,24 @@ struct UnifiedReviewView: View {
     }
     
     private var canSubmit: Bool {
-        rating > 0 || !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasRatingOrText = rating > 0 || !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if supportsAttachments {
+            return hasRatingOrText || !selectedSongIds.isEmpty
+        }
+        return hasRatingOrText
     }
     
     private var hasChanges: Bool {
-        // A change is either a new rating or a new review text
-        return rating != originalRating || reviewText != originalReview
+        // A change is a new rating, new review text, or attachments change (albums)
+        if supportsAttachments {
+            return rating != originalRating || reviewText != originalReview || reviewTitle != originalTitle || attachmentsChanged
+        }
+        return rating != originalRating || reviewText != originalReview || reviewTitle != originalTitle
+    }
+
+    private var attachmentsChanged: Bool {
+        guard supportsAttachments else { return false }
+        return selectedSongIds != originalSelectedSongIds
     }
     
     private var hasExistingReview: Bool {
@@ -745,6 +1055,15 @@ struct UnifiedReviewView: View {
             return "artist"
         case .userFavorite(let favorite, _):
             return favorite.itemType
+        }
+    }
+
+    private var supportsAttachments: Bool {
+        switch contentType {
+        case .album, .artist:
+            return true
+        default:
+            return false
         }
     }
     
@@ -890,6 +1209,8 @@ struct UnifiedReviewView: View {
                     originalReview = data.review
                     originalRating = data.rating
                 }
+                let title = await reviewService.getReviewTitle(for: song) ?? ""
+                await MainActor.run { reviewTitle = title; originalTitle = title }
             case .album(let album):
                 let data = await reviewService.loadReviewData(for: album)
                 await MainActor.run {
@@ -900,8 +1221,13 @@ struct UnifiedReviewView: View {
                 }
                 // Also load any previously attached songs
                 let existing = await reviewService.getAttachedSongIds(for: album)
-                await MainActor.run { selectedSongIds = existing }
+                await MainActor.run {
+                    selectedSongIds = existing
+                    originalSelectedSongIds = existing
+                }
                 await loadTracklist(for: album)
+                let title = await reviewService.getReviewTitle(for: album) ?? ""
+                await MainActor.run { reviewTitle = title; originalTitle = title }
             case .artist(let artist):
                 let data = await reviewService.loadReviewData(for: artist)
                 await MainActor.run {
@@ -910,6 +1236,15 @@ struct UnifiedReviewView: View {
                     originalReview = data.review
                     originalRating = data.rating
                 }
+                // Load previously attached songs for artist
+                let existing = await reviewService.getAttachedSongIds(for: artist)
+                await MainActor.run {
+                    selectedSongIds = existing
+                    originalSelectedSongIds = existing
+                }
+                await loadTracklist(forArtist: artist)
+                let title = await reviewService.getReviewTitle(for: artist) ?? ""
+                await MainActor.run { reviewTitle = title; originalTitle = title }
             case .userFavorite:
                 // Data already available from the favorite object
                 break
@@ -968,6 +1303,32 @@ struct UnifiedReviewView: View {
             }
         }
     }
+
+    private func loadTracklist(forArtist artist: String) async {
+        guard !isLoadingTracklist else { return }
+        await MainActor.run { isLoadingTracklist = true }
+        do {
+            var tracks: [Song] = []
+            // Prefer Spotify search for top tracks by artist name
+            // We don't have a direct "top tracks" API wrapper; search by artist name and use DB fallback
+            let spotifyResults = (try? await SpotifyService.shared.search(query: artist, limit: 50)) ?? []
+            // Filter to songs where artist list contains the artist name (case-insensitive)
+            let filteredSpotify = spotifyResults.filter { $0.artist.lowercased().contains(artist.lowercased()) || ($0.artistNames ?? []).map { $0.lowercased() }.contains(artist.lowercased()) }
+            tracks = filteredSpotify
+
+            if tracks.isEmpty {
+                // DB fallback
+                let dbTracks = try await MusicService.shared.getSongsByArtist(artist)
+                tracks = dbTracks
+            }
+            await MainActor.run {
+                self.tracklist = tracks
+                self.isLoadingTracklist = false
+            }
+        } catch {
+            await MainActor.run { self.isLoadingTracklist = false }
+        }
+    }
     
     private func submitReview() {
         // Dismiss keyboard immediately when share button is pressed
@@ -1000,7 +1361,7 @@ struct UnifiedReviewView: View {
                 
                 switch contentType {
                 case .song(let song):
-                    try await reviewService.updateReview(for: song, review: reviewToSubmit, rating: ratingToSubmit)
+                    try await reviewService.updateReview(for: song, review: reviewToSubmit, rating: ratingToSubmit, reviewTitle: reviewTitle)
                 case .album(let album):
                     // Persist attachments for albums
                     // Persist ordered attachments. If we have full Song objects from tracklist, map them to match order reliably.
@@ -1008,16 +1369,35 @@ struct UnifiedReviewView: View {
                         // Build Song array in the selected order (if possible)
                         let orderedSongs: [Song] = selectedSongIds.compactMap { id in tracklist.first(where: { $0.id == id }) }
                         if !orderedSongs.isEmpty {
-                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongs: orderedSongs)
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongs: orderedSongs, reviewTitle: reviewTitle)
                         } else {
-                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: selectedSongIds)
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: selectedSongIds, reviewTitle: reviewTitle)
                         }
                     } else {
-                        // Preserve existing attachments by not sending any attachment parameter
-                        try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit)
+                        // If user removed all attachments explicitly, clear them; otherwise preserve
+                        if attachmentsChanged && !originalSelectedSongIds.isEmpty {
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: [], reviewTitle: reviewTitle)
+                        } else {
+                            // Preserve existing attachments by not sending any attachment parameter
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, reviewTitle: reviewTitle)
+                        }
                     }
                 case .artist(let artist):
-                    try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit)
+                    // Persist attachments for artists
+                    if !selectedSongIds.isEmpty {
+                        let orderedSongs: [Song] = selectedSongIds.compactMap { id in tracklist.first(where: { $0.id == id }) }
+                        if !orderedSongs.isEmpty {
+                            try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit, attachedSongs: orderedSongs, reviewTitle: reviewTitle)
+                        } else {
+                            try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: selectedSongIds, reviewTitle: reviewTitle)
+                        }
+                    } else {
+                        if attachmentsChanged && !originalSelectedSongIds.isEmpty {
+                            try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: [], reviewTitle: reviewTitle)
+                        } else {
+                            try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit, reviewTitle: reviewTitle)
+                        }
+                    }
                 case .userFavorite:
                     break
                 }

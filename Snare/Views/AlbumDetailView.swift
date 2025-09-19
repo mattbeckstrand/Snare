@@ -155,7 +155,7 @@ struct AlbumDetailView: View {
         .sheet(isPresented: $showReviewsSheet) {
             AlbumReviewsSheet(album: album)
         }
-        .sheet(isPresented: $showCreateReviewSheet) {
+        .fullScreenCover(isPresented: $showCreateReviewSheet) {
             UnifiedReviewView.create(for: album, isPresented: $showCreateReviewSheet) {
                 loadUserReviewAndRating()
 

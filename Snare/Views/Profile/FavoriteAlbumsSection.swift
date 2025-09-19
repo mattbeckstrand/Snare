@@ -153,7 +153,7 @@ struct FavoriteAlbumsSection: View {
                 secondaryButton: .cancel()
             )
         }
-        .sheet(isPresented: $showReviewModal) {
+        .fullScreenCover(isPresented: $showReviewModal) {
             if let album = albumToReview {
                 UnifiedReviewView.create(
                     for: album,

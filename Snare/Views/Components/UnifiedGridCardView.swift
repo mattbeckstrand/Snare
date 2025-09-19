@@ -72,7 +72,7 @@ struct UnifiedGridCardView: View {
             }
             .hidden()
         )
-        .sheet(isPresented: $showReviewModal) {
+        .fullScreenCover(isPresented: $showReviewModal) {
             handleReviewModal()
         }
         .confirmationDialog("What would you like to do?", isPresented: $showActionDialog, titleVisibility: .visible) {

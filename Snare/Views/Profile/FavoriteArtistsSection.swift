@@ -66,7 +66,7 @@ struct FavoriteArtistsSection: View {
         } message: { artist in
             Text("Are you sure you want to remove \"\(artist)\" from your favorites?")
         }
-        .sheet(isPresented: $showReviewModal) {
+        .fullScreenCover(isPresented: $showReviewModal) {
             if let artist = artistToReview {
                 UnifiedReviewView.create(
                     for: artist,

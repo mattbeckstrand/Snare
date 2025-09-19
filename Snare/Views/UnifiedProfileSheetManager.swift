@@ -204,7 +204,7 @@ struct CurrentUserRecentlyPlayedView: View {
             }
             .hidden()
         )
-        .sheet(isPresented: $showReviewModal) {
+        .fullScreenCover(isPresented: $showReviewModal) {
             if let song = selectedSong {
                 UnifiedReviewView.create(
                     for: song,

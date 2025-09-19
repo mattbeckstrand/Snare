@@ -429,7 +429,7 @@ struct HomeView: View {
                 // Prevent accidental pull-down dismissal while swiping horizontally
                 .interactiveDismissDisabled()
         }
-        .sheet(isPresented: $showReviewModal) {
+        .fullScreenCover(isPresented: $showReviewModal) {
             if let song = selectedSongForReview {
                 UnifiedReviewView.create(
                     for: song,
