@@ -329,11 +329,22 @@ struct FeedReviewCard: View {
                                 .font(.system(size: 16, weight: .bold))
                                 .foregroundColor(.primary)
                         }
-                        Text(isExpanded ? (favorite.review ?? "") : snippet)
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.primary)
-                            .lineLimit(nil)
-                            .multilineTextAlignment(.leading)
+                        do {
+                            let full = favorite.review ?? ""
+                            let textToShow = isExpanded ? full : snippet
+                            if let attributed = try? AttributedString(markdown: textToShow) {
+                                Text(attributed)
+                                    .foregroundColor(.primary)
+                                    .lineLimit(nil)
+                                    .multilineTextAlignment(.leading)
+                            } else {
+                                Text(textToShow)
+                                    .appTextStyle(.secondary)
+                                    .foregroundColor(.primary)
+                                    .lineLimit(nil)
+                                    .multilineTextAlignment(.leading)
+                            }
+                        }
                         
                         // Show more/less button
                         if let fullReview = favorite.review, fullReview.count > 280 {

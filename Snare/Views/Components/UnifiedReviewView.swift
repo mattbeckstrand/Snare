@@ -1,5 +1,6 @@
 import SwiftUI
 import Kingfisher
+import UIKit
 
 // MARK: - Unified Review View (Simplified)
 // Single component for all review scenarios - reduced from 941 to ~400 lines
@@ -37,6 +38,7 @@ struct UnifiedReviewView: View {
     // MARK: - State
     @StateObject private var reviewService = UnifiedReviewService.shared
     @State private var reviewText: String = ""
+    @State private var reviewAttributedText: NSAttributedString = NSAttributedString(string: "")
     @State private var reviewTitle: String = ""
     @State private var rating: Double = 0
     @State private var originalReview: String = ""
@@ -143,7 +145,7 @@ struct UnifiedReviewView: View {
                 }
             }
         }
-        .scrollDismissesKeyboard(.interactively)
+        .scrollDismissesKeyboard(.never)
         .presentationDetents([.fraction(1.0)])
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(0)
@@ -456,11 +458,18 @@ struct UnifiedReviewView: View {
     // MARK: - Review Text View
     private func reviewTextView(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(displayReviewText(text))
-                .appTextStyle(.body)
-                .foregroundColor(.secondary)
+            if let attributed = try? AttributedString(markdown: displayReviewText(text)) {
+                Text(attributed)
+                    .foregroundColor(.secondary)
                     .lineLimit(reviewTextLineLimit)
                     .multilineTextAlignment(.leading)
+            } else {
+                Text(displayReviewText(text))
+                    .appTextStyle(.body)
+                    .foregroundColor(.secondary)
+                    .lineLimit(reviewTextLineLimit)
+                    .multilineTextAlignment(.leading)
+            }
                 
                 // if shouldShowReadMore(text) {
                 //     Button(showFullReview ? "Show Less" : "Read More") {
@@ -575,21 +584,30 @@ struct UnifiedReviewView: View {
                     .focused($isTitleFieldFocused)
 
                 ZStack(alignment: .topLeading) {
-                    if reviewText.isEmpty && !isTextFieldFocused {
+                    if reviewAttributedText.string.isEmpty && !isTextFieldFocused {
                         Text("Write a review…")
                             .font(.system(size: 16))
                             .foregroundColor(.secondary)
                             .padding(.top, 2)
                     }
-                    TextEditor(text: $reviewText)
-                        .font(.system(size: 17))
-                        .foregroundColor(.primary)
-                        .frame(minHeight: 240, maxHeight: 600)
-                        .scrollContentBackground(.hidden)
-                        .focused($isTextFieldFocused)
-                        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                            isTextFieldFocused = false
+                    RichTextView(
+                        attributedText: $reviewAttributedText,
+                        isFocused: Binding<Bool>(
+                            get: { isTextFieldFocused },
+                            set: { isTextFieldFocused = $0 }
+                        ),
+                        command: $editorCommand,
+                        onTextChange: { updated in
+                            // Keep markdown in sync for saving and change detection
+                            reviewText = attributedToMarkdown(updated)
+                        },
+                        onSelectionAttributesChanged: { isBold, isItalic in
+                            isBoldActive = isBold
+                            isItalicActive = isItalic
                         }
+                    )
+                    .frame(minHeight: 240, maxHeight: 600)
+                    .background(Color.clear)
                 }
             }
             .padding(.horizontal, 0)
@@ -604,7 +622,7 @@ struct UnifiedReviewView: View {
 
             HStack {
                 Spacer()
-                Text("\(reviewText.count) characters")
+                Text("\(reviewAttributedText.string.count) characters")
                     .appTextStyle(.caption)
                     .foregroundColor(.secondary)
             }
@@ -613,21 +631,42 @@ struct UnifiedReviewView: View {
     }
 
     // MARK: - Formatting Toolbar
+    enum EditorCommand { case bold, italic, bullet, tab }
+    @State private var editorCommand: EditorCommand? = nil
+    @State private var isBoldActive: Bool = false
+    @State private var isItalicActive: Bool = false
+
     private var formattingToolbar: some View {
         HStack(spacing: 22) {
-            Button(action: { insertBullet() }) {
+            Button(action: { editorCommand = .bold }) {
+                Image(systemName: "bold")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(isBoldActive ? .white : .blue)
+                    .padding(6)
+                    .background(isBoldActive ? Color.blue : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            Button(action: { editorCommand = .italic }) {
+                Image(systemName: "italic")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(isItalicActive ? .white : .blue)
+                    .padding(6)
+                    .background(isItalicActive ? Color.blue : Color.clear)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            Button(action: { editorCommand = .bullet }) {
                 Image(systemName: "list.bullet")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundColor(.blue)
             }
             // Replace indent with Tab functionality (insert four spaces)
-            Button(action: { insertTab() }) {
+            Button(action: { editorCommand = .tab }) {
                 Image(systemName: "arrow.right.to.line")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundColor(.blue)
             }
             Spacer()
-            Button(action: { isTextFieldFocused = false; isTitleFieldFocused = false }) {
+            Button(action: { dismissKeyboard(); isTextFieldFocused = false; isTitleFieldFocused = false }) {
                 Image(systemName: "keyboard.chevron.compact.down")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundColor(.blue)
@@ -637,22 +676,7 @@ struct UnifiedReviewView: View {
         .padding(.vertical, 10)
     }
 
-    private func insertBullet() {
-        let bullet = "• "
-        if reviewText.isEmpty || reviewText.hasSuffix("\n") {
-            reviewText.append(bullet)
-        } else {
-            reviewText.append("\n" + bullet)
-        }
-    }
-    private func insertTab() {
-        let tab = "    "
-        if reviewText.isEmpty || reviewText.hasSuffix("\n") {
-            reviewText.append(tab)
-        } else {
-            reviewText.append("\n" + tab)
-        }
-    }
+    // String inserters no longer used when RichTextView is active; commands are sent instead
     private func insertQuote() {
         let prefix = "> "
         if reviewText.isEmpty || reviewText.hasSuffix("\n") {
@@ -660,6 +684,10 @@ struct UnifiedReviewView: View {
         } else {
             reviewText.append("\n" + prefix)
         }
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     // MARK: - Attachments Section (Albums)
@@ -1181,6 +1209,52 @@ struct UnifiedReviewView: View {
         
         return text.count > 100
     }
+
+    // MARK: - Markdown <-> AttributedString helpers
+    private func markdownToAttributed(_ markdown: String) -> NSAttributedString {
+        if markdown.isEmpty { return NSAttributedString(string: "") }
+        if let attributed = try? AttributedString(markdown: markdown) {
+            return NSAttributedString(attributed)
+        }
+        return NSAttributedString(string: markdown)
+    }
+
+    private func attributedToMarkdown(_ attributed: NSAttributedString) -> String {
+        if attributed.string.isEmpty { return "" }
+        let result = NSMutableString()
+        attributed.enumerateAttributes(in: NSRange(location: 0, length: attributed.length), options: []) { attrs, range, _ in
+            let substring = (attributed.string as NSString).substring(with: range)
+            guard let font = attrs[.font] as? UIFont else {
+                result.append(substring)
+                return
+            }
+            let traits = font.fontDescriptor.symbolicTraits
+            let isBold = traits.contains(.traitBold)
+            let isItalic = traits.contains(.traitItalic)
+            let markers: String = isBold && isItalic ? "***" : (isBold ? "**" : (isItalic ? "*" : ""))
+            if markers.isEmpty {
+                result.append(substring)
+            } else {
+                let wrapped = wrapMarkdownTight(substring, markers: markers)
+                result.append(wrapped)
+            }
+        }
+        return result as String
+    }
+
+    // Wrap emphasis markers tightly around non-whitespace content
+    private func wrapMarkdownTight(_ text: String, markers: String) -> String {
+        guard !text.isEmpty, !markers.isEmpty else { return text }
+        var start = text.startIndex
+        var end = text.endIndex
+        while start < end, text[start].isWhitespace { start = text.index(after: start) }
+        while end > start, text[text.index(before: end)].isWhitespace { end = text.index(before: end) }
+        let leading = String(text[..<start])
+        let core = String(text[start..<end])
+        let trailing = String(text[end..<text.endIndex])
+        guard !core.isEmpty else { return text }
+        return leading + markers + core + markers + trailing
+    }
     
     private var ratingDescription: String {
         switch Int(round(rating)) {
@@ -1208,6 +1282,7 @@ struct UnifiedReviewView: View {
                     rating = data.rating
                     originalReview = data.review
                     originalRating = data.rating
+                    reviewAttributedText = markdownToAttributed(data.review)
                 }
                 let title = await reviewService.getReviewTitle(for: song) ?? ""
                 await MainActor.run { reviewTitle = title; originalTitle = title }
@@ -1218,6 +1293,7 @@ struct UnifiedReviewView: View {
                     rating = data.rating
                     originalReview = data.review
                     originalRating = data.rating
+                    reviewAttributedText = markdownToAttributed(data.review)
                 }
                 // Also load any previously attached songs
                 let existing = await reviewService.getAttachedSongIds(for: album)
@@ -1235,6 +1311,7 @@ struct UnifiedReviewView: View {
                     rating = data.rating
                     originalReview = data.review
                     originalRating = data.rating
+                    reviewAttributedText = markdownToAttributed(data.review)
                 }
                 // Load previously attached songs for artist
                 let existing = await reviewService.getAttachedSongIds(for: artist)
@@ -1355,8 +1432,10 @@ struct UnifiedReviewView: View {
                 isSubmitting = true
             }
             
-            do {
-                let reviewToSubmit = reviewText.isEmpty ? nil : reviewText
+                do {
+                    // Convert rich text back to markdown for saving
+                    let markdownString = attributedToMarkdown(reviewAttributedText)
+                    let reviewToSubmit = markdownString.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : markdownString
                 let ratingToSubmit = rating > 0 ? rating : nil
                 
                 switch contentType {
@@ -1532,6 +1611,219 @@ extension UnifiedReviewView {
             onCardTapped: onCardTapped,
             onAlbumArtTapped: onAlbumArtTapped
         )
+    }
+}
+
+// MARK: - UIKit-backed RichTextView
+struct RichTextView: UIViewRepresentable {
+    @Binding var attributedText: NSAttributedString
+    @Binding var isFocused: Bool
+    @Binding var command: UnifiedReviewView.EditorCommand?
+    var onTextChange: (NSAttributedString) -> Void
+    var onSelectionAttributesChanged: ((Bool, Bool) -> Void)? = nil
+
+    func makeUIView(context: Context) -> UITextView {
+        let tv = UITextView()
+        tv.isScrollEnabled = true
+        tv.delegate = context.coordinator
+        tv.backgroundColor = .clear
+        let bodyFont = UIFont.preferredFont(forTextStyle: .body)
+        tv.font = bodyFont
+        tv.textColor = .label
+        tv.typingAttributes = [
+            .font: bodyFont,
+            .foregroundColor: UIColor.label
+        ]
+        tv.adjustsFontForContentSizeCategory = true
+        tv.textContainer.lineFragmentPadding = 0
+        tv.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+        tv.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        tv.attributedText = context.coordinator.normalized(attributedText, baseFont: bodyFont)
+        return tv
+    }
+
+    func updateUIView(_ uiView: UITextView, context: Context) {
+        if uiView.attributedText != attributedText {
+            let bodyFont = (uiView.font ?? UIFont.preferredFont(forTextStyle: .body))
+            let normalized = context.coordinator.normalized(attributedText, baseFont: bodyFont)
+            let currentSelection = uiView.selectedRange
+            uiView.attributedText = normalized
+            uiView.selectedRange = currentSelection
+        }
+
+        if isFocused && !uiView.isFirstResponder {
+            uiView.becomeFirstResponder()
+        }
+
+        if let cmd = command {
+            switch cmd {
+            case .bold: context.coordinator.toggleBold(uiView)
+            case .italic: context.coordinator.toggleItalic(uiView)
+            case .bullet: context.coordinator.insertBullet(uiView)
+            case .tab: context.coordinator.insertTab(uiView)
+            }
+            DispatchQueue.main.async { self.command = nil }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(parent: self)
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: RichTextView
+
+        init(parent: RichTextView) { self.parent = parent }
+
+        func textViewDidChange(_ textView: UITextView) {
+            let baseFont = (textView.font ?? UIFont.preferredFont(forTextStyle: .body))
+            let normalized = normalized(textView.attributedText, baseFont: baseFont)
+            if textView.attributedText != normalized {
+                let sel = textView.selectedRange
+                textView.attributedText = normalized
+                textView.selectedRange = sel
+            }
+            parent.attributedText = normalized
+            parent.onTextChange(normalized)
+        }
+
+        func textViewDidBeginEditing(_ textView: UITextView) {
+            parent.isFocused = true
+            notifySelectionTraits(textView)
+        }
+
+        func textViewDidEndEditing(_ textView: UITextView) {
+            parent.isFocused = false
+        }
+
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            notifySelectionTraits(textView)
+        }
+
+        private func applyTrait(_ trait: UIFontDescriptor.SymbolicTraits, to textView: UITextView) {
+            let selectedRange = textView.selectedRange
+            guard selectedRange.length > 0 else {
+                // Toggle typing attributes
+                var attrs = textView.typingAttributes
+                let currentFont = (attrs[.font] as? UIFont) ?? UIFont.preferredFont(forTextStyle: .body)
+                var traits = currentFont.fontDescriptor.symbolicTraits
+                if traits.contains(trait) {
+                    traits.remove(trait)
+                } else {
+                    traits.insert(trait)
+                }
+                if let newDescriptor = currentFont.fontDescriptor.withSymbolicTraits(traits) {
+                    attrs[.font] = UIFont(descriptor: newDescriptor, size: 0)
+                    textView.typingAttributes = attrs
+                }
+                return
+            }
+
+            let mutable = NSMutableAttributedString(attributedString: textView.attributedText)
+            mutable.enumerateAttribute(.font, in: NSRange(location: selectedRange.location, length: selectedRange.length), options: []) { value, range, _ in
+                let baseFont = (value as? UIFont) ?? UIFont.preferredFont(forTextStyle: .body)
+                var traits = baseFont.fontDescriptor.symbolicTraits
+                if traits.contains(trait) {
+                    traits.remove(trait)
+                } else {
+                    traits.insert(trait)
+                }
+                if let newDescriptor = baseFont.fontDescriptor.withSymbolicTraits(traits) {
+                    let preferredSize = UIFont.preferredFont(forTextStyle: .body).pointSize
+                    let newFont = UIFont(descriptor: newDescriptor, size: preferredSize)
+                    mutable.addAttribute(.font, value: newFont, range: range)
+                }
+            }
+            textView.attributedText = mutable
+            textView.selectedRange = selectedRange
+            parent.attributedText = mutable
+            parent.onTextChange(mutable)
+        }
+
+        func toggleBold(_ textView: UITextView) { applyTrait(.traitBold, to: textView) }
+        func toggleItalic(_ textView: UITextView) { applyTrait(.traitItalic, to: textView) }
+
+        func insertBullet(_ textView: UITextView) {
+            let bullet = "• "
+            insertText(bullet, into: textView, newLineIfNeeded: true)
+        }
+
+        func insertTab(_ textView: UITextView) {
+            insertText("    ", into: textView, newLineIfNeeded: false)
+        }
+
+        private func insertText(_ text: String, into textView: UITextView, newLineIfNeeded: Bool) {
+            let mutable = NSMutableAttributedString(attributedString: textView.attributedText)
+            var insertText = text
+            if newLineIfNeeded {
+                if textView.selectedRange.location == 0 {
+                    // no-op
+                } else {
+                    let prevCharRange = NSRange(location: textView.selectedRange.location - 1, length: 1)
+                    if let prev = Range(prevCharRange, in: mutable.string), mutable.string[prev] != "\n" {
+                        insertText = "\n" + text
+                    }
+                }
+            }
+            var attrs = textView.typingAttributes
+            if attrs[.font] == nil { attrs[.font] = UIFont.preferredFont(forTextStyle: .body) }
+            if attrs[.foregroundColor] == nil { attrs[.foregroundColor] = UIColor.label }
+            let insertAttributed = NSAttributedString(string: insertText, attributes: attrs)
+            mutable.replaceCharacters(in: textView.selectedRange, with: insertAttributed)
+            let newCursor = NSRange(location: textView.selectedRange.location + insertAttributed.length, length: 0)
+            textView.attributedText = mutable
+            textView.selectedRange = newCursor
+            parent.attributedText = mutable
+            parent.onTextChange(mutable)
+            notifySelectionTraits(textView)
+            notifySelectionTraits(textView)
+        }
+
+        // Normalize all runs to body font size while preserving bold/italic traits
+        func normalized(_ attributed: NSAttributedString, baseFont: UIFont) -> NSAttributedString {
+            let mutable = NSMutableAttributedString(attributedString: attributed)
+            let full = NSRange(location: 0, length: mutable.length)
+            mutable.enumerateAttribute(.font, in: full, options: []) { value, range, _ in
+                let runFont = (value as? UIFont) ?? baseFont
+                let traits = runFont.fontDescriptor.symbolicTraits
+                let baseDescriptor = baseFont.fontDescriptor
+                if let newDescriptor = baseDescriptor.withSymbolicTraits(traits) {
+                    let newFont = UIFont(descriptor: newDescriptor, size: baseFont.pointSize)
+                    mutable.addAttribute(.font, value: newFont, range: range)
+                } else {
+                    mutable.addAttribute(.font, value: baseFont, range: range)
+                }
+            }
+            // Ensure color is label if missing
+            mutable.enumerateAttribute(.foregroundColor, in: full, options: []) { value, range, _ in
+                if value == nil {
+                    mutable.addAttribute(.foregroundColor, value: UIColor.label, range: range)
+                }
+            }
+            return mutable
+        }
+
+        private func notifySelectionTraits(_ textView: UITextView) {
+            let selectedRange = textView.selectedRange
+            var isBold = false
+            var isItalic = false
+            if selectedRange.length > 0 {
+                let attrs = textView.attributedText.attributes(at: selectedRange.location, effectiveRange: nil)
+                if let font = attrs[.font] as? UIFont {
+                    let traits = font.fontDescriptor.symbolicTraits
+                    isBold = traits.contains(.traitBold)
+                    isItalic = traits.contains(.traitItalic)
+                }
+            } else {
+                let attrs = textView.typingAttributes
+                if let font = attrs[.font] as? UIFont {
+                    let traits = font.fontDescriptor.symbolicTraits
+                    isBold = traits.contains(.traitBold)
+                    isItalic = traits.contains(.traitItalic)
+                }
+            }
+            parent.onSelectionAttributesChanged?(isBold, isItalic)
+        }
     }
 }
 
