@@ -100,6 +100,8 @@ struct PostDetailSheet: View {
             UnifiedReviewView.display(favorite: favorite, profile: profile, showShadow: false, showBackground: false) // No shadow/background in sheet
         case .discovery:
             EmptyView()
+        case .scenario(let scenarioWithStats):
+            ScenarioCard(scenarioWithStats: scenarioWithStats)
         case .repost(let repost):
             // Show embedded content
             if let review = repost.content, let origProfile = review.user {
@@ -184,6 +186,8 @@ struct PostDetailSheet: View {
             pillView(text: "Review", color: .orange)
         case .discovery:
             pillView(text: "Discovery", color: .purple)
+        case .scenario:
+            pillView(text: "Scenario", color: .blue)
         case .repost:
             pillView(text: "Repost", color: .blue)
         }
@@ -223,6 +227,9 @@ struct PostDetailSheet: View {
             }
         case .discovery:
             // No favorite action for discovery
+            break
+        case .scenario:
+            // No favorite action for scenario posts
             break
         case .repost(let repost):
             if let review = repost.content {
@@ -285,6 +292,8 @@ struct PostDetailSheet: View {
                 isFavorited = false
             }
         case .discovery:
+            isFavorited = false
+        case .scenario:
             isFavorited = false
         case .repost(let repost):
             if let review = repost.content {

@@ -9,6 +9,11 @@ struct Scenario: Identifiable, Codable {
     let createdAt: Date
     let expiresAt: Date
     let isActive: Bool
+    // New: user-owned scenario fields
+    let type: ScenarioType?
+    let ownerId: String?
+    let visibility: ScenarioVisibility?
+    let winnerSubmissionId: UUID?
     
     enum CodingKeys: String, CodingKey {
         case id
@@ -17,6 +22,10 @@ struct Scenario: Identifiable, Codable {
         case createdAt = "created_at"
         case expiresAt = "expires_at"
         case isActive = "is_active"
+        case type
+        case ownerId = "owner_id"
+        case visibility
+        case winnerSubmissionId = "winner_submission_id"
     }
 }
 
@@ -144,6 +153,18 @@ struct RankedSubmission {
     let voteCount: Int
     let rank: Int // 1-based ranking
     let percentage: Double // Percentage of total votes
+}
+
+// MARK: - Enums
+
+enum ScenarioType: String, Codable {
+    case system
+    case user
+}
+
+enum ScenarioVisibility: String, Codable {
+    case `public`
+    case friends
 }
 
 

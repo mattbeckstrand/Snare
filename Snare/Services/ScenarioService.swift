@@ -152,6 +152,29 @@ class ScenarioService: ObservableObject {
         
         print("[ScenarioService] User ID: \(userId)")
         
+        // Check if this is a user scenario and prevent owner from submitting
+        do {
+            struct OwnerCheck: Decodable { let type: String?; let owner_id: String? }
+            let ownerData: [OwnerCheck] = try await client.database
+                .from("scenarios")
+                .select("type,owner_id")
+                .eq("id", value: scenarioId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            if let data = ownerData.first,
+               data.type == "user",
+               let ownerId = data.owner_id,
+               ownerId.lowercased() == userId.lowercased() {
+                print("[ScenarioService] ERROR: Owner cannot submit to their own scenario")
+                throw ScenarioError.ownerCannotSubmit
+            }
+        } catch ScenarioError.ownerCannotSubmit {
+            throw ScenarioError.ownerCannotSubmit
+        } catch {
+            // Continue if ownership check fails for other reasons
+        }
+        
         // Ensure song exists in database
         print("[ScenarioService] Storing song in database...")
         try await musicService.storeSong(song)
@@ -670,6 +693,39 @@ class ScenarioService: ObservableObject {
             .execute()
     }
     
+    /// Delete a user-owned scenario (owner only). Also cascades submissions/votes via FK.
+    func deleteUserScenario(id: UUID) async throws {
+        guard let currentUser = authService.session?.user.id else {
+            throw ScenarioError.notAuthenticated
+        }
+        // Verify ownership and that it is a user scenario
+        let scenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .eq("id", value: id.uuidString)
+            .limit(1)
+            .execute()
+            .value
+        guard let scenario = scenarios.first else { throw ScenarioError.scenarioNotFound }
+        guard scenario.type == .user, scenario.ownerId?.lowercased() == currentUser.uuidString.lowercased() else {
+            throw ScenarioError.scenarioNotFound
+        }
+        // Perform delete (FK ON DELETE CASCADE cleans up submissions/votes)
+        try await client.database
+            .from("scenarios")
+            .delete()
+            .eq("id", value: id.uuidString)
+            .execute()
+        // Remove from cached timeline/current if present
+        await MainActor.run {
+            if let current = self.currentScenario, current.scenario.id == id {
+                self.currentScenario = nil
+            }
+            self.scenarioTimeline.removeAll { $0.scenario.id == id }
+        }
+        print("[ScenarioService] Deleted user scenario id=\(id.uuidString)")
+    }
+    
     // MARK: - Admin Functions
     
     /// Create a new scenario (admin function)
@@ -797,6 +853,182 @@ class ScenarioService: ObservableObject {
             .lt("expires_at", value: Date().iso8601)
             .execute()
     }
+
+    // MARK: - User Scenario Posts
+
+    /// Create a user-owned scenario post for friends
+    func createUserScenario(description: String, duration: TimeInterval = 24 * 3600, visibility: ScenarioVisibility = .friends) async throws -> Scenario {
+        guard let userUUID = authService.session?.user.id else {
+            throw ScenarioError.notAuthenticated
+        }
+
+        let now = Date()
+        let expiresAt = now.addingTimeInterval(duration)
+        let id = UUID().uuidString
+        let title = "Scenario Post"
+        
+        struct InsertRow: Codable {
+            let id: String
+            let title: String
+            let description: String
+            let created_at: String
+            let expires_at: String
+            let is_active: Bool
+            let type: String
+            let owner_id: String
+            let visibility: String
+        }
+        
+        let row = InsertRow(
+            id: id,
+            title: title,
+            description: description,
+            created_at: now.iso8601,
+            expires_at: expiresAt.iso8601,
+            is_active: true,
+            type: "user",
+            owner_id: userUUID.uuidString,
+            visibility: visibility.rawValue
+        )
+        
+        try await client.database
+            .from("scenarios")
+            .insert(row)
+            .execute()
+        
+        // Return the inserted scenario row
+        let scenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .eq("id", value: id)
+            .limit(1)
+            .execute()
+            .value
+        
+        guard let scenario = scenarios.first else { throw ScenarioError.scenarioNotFound }
+        return scenario
+    }
+
+    /// Fetch user scenarios from friends (and self). Sorted by newest first.
+    func fetchFriendScenarios(limit: Int = 20) async throws -> [ScenarioWithStats] {
+        await MainActor.run { isLoading = true }
+        defer { Task { await MainActor.run { isLoading = false } } }
+
+        guard let currentUser = authService.session?.user.id else {
+            throw ScenarioError.notAuthenticated
+        }
+
+        // Build owner list = following ∪ self
+        var ownerIds: [UUID] = [currentUser]
+        do {
+            let following = try await RelationshipService.shared.fetchFollowing(for: currentUser)
+            for p in following {
+                if let uid = UUID(uuidString: p.id) { ownerIds.append(uid) }
+            }
+        } catch {
+            // If relationships fail, fall back to self-only
+        }
+
+        let ownerIdStrings = ownerIds.map { $0.uuidString }
+
+        // Pull user-type scenarios from owners
+        let scenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .eq("type", value: "user")
+            .in("owner_id", value: ownerIdStrings)
+            .order("created_at", ascending: false)
+            .limit(limit)
+            .execute()
+            .value
+
+        if scenarios.isEmpty {
+            return []
+        }
+
+        // Preload submissions summary for stats
+        let scenarioIds = scenarios.map { $0.id.uuidString }
+        struct MinimalSub: Decodable { let id: UUID; let scenario_id: UUID; let user_id: String }
+        let subs: [MinimalSub] = try await client.database
+            .from("scenario_submissions")
+            .select("id,scenario_id,user_id")
+            .in("scenario_id", value: scenarioIds)
+            .execute()
+            .value
+
+        var byScenario: [String: [MinimalSub]] = [:]
+        for s in subs { byScenario[s.scenario_id.uuidString, default: []].append(s) }
+
+        let currentUserIdLower = currentUser.uuidString.lowercased()
+        let timeline: [ScenarioWithStats] = scenarios.map { sc in
+            let subsFor = byScenario[sc.id.uuidString] ?? []
+            let hasUser = subsFor.contains { $0.user_id.lowercased() == currentUserIdLower }
+            let remaining = sc.expiresAt.timeIntervalSinceNow
+            return ScenarioWithStats(
+                scenario: sc,
+                submissionCount: subsFor.count,
+                userHasSubmitted: hasUser,
+                userSubmission: nil,
+                timeRemaining: max(0, remaining)
+            )
+        }
+
+        return timeline
+    }
+
+    /// Owner selects a winner for a user scenario and ends it
+    func selectWinner(scenarioId: UUID, submissionId: UUID) async throws {
+        guard let currentUser = authService.session?.user.id else {
+            throw ScenarioError.notAuthenticated
+        }
+
+        // Verify ownership
+        let scenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .eq("id", value: scenarioId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+
+        guard let scenario = scenarios.first else { throw ScenarioError.scenarioNotFound }
+        guard scenario.type == .user, scenario.ownerId?.lowercased() == currentUser.uuidString.lowercased() else {
+            throw ScenarioError.scenarioNotFound
+        }
+
+        // Update winner and end now
+        try await client.database
+            .from("scenarios")
+            .update([
+                "winner_submission_id": AnyEncodable(submissionId.uuidString),
+                "expires_at": AnyEncodable(Date().iso8601)
+            ])
+            .eq("id", value: scenarioId.uuidString)
+            .execute()
+
+        // Notify participants (reuse scenario results notification)
+        do {
+            struct UserIdOnly: Decodable { let user_id: String }
+            let submitters: [UserIdOnly] = try await client.database
+                .from("scenario_submissions")
+                .select("user_id")
+                .eq("scenario_id", value: scenarioId.uuidString)
+                .execute()
+                .value
+            let userIds = Set(submitters.map { $0.user_id.lowercased() })
+
+            let title = scenario.title
+            for uid in userIds {
+                await SocialNotificationService.shared.sendScenarioResultsNotification(
+                    to: uid,
+                    scenarioId: scenarioId.uuidString,
+                    scenarioTitle: title
+                )
+            }
+        } catch {
+            // ignore notify failures
+        }
+    }
 }
 
 // MARK: - Supporting Types
@@ -825,6 +1057,7 @@ enum ScenarioError: Error, LocalizedError {
     case tooManyVotes
     case alreadySubmitted
     case submissionClosed
+    case ownerCannotSubmit
     
     var errorDescription: String? {
         switch self {
@@ -838,6 +1071,8 @@ enum ScenarioError: Error, LocalizedError {
             return "You have already submitted a song for this scenario"
         case .submissionClosed:
             return "Submission period has ended"
+        case .ownerCannotSubmit:
+            return "You cannot submit to your own scenario post"
         }
     }
 }

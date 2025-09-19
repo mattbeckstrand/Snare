@@ -3,23 +3,36 @@ import SwiftUI
 struct ScenarioCard: View {
     let scenarioWithStats: ScenarioWithStats
     var onViewResults: ((Scenario) -> Void)? = nil
+    var onOwnerTapped: ((String) -> Void)? = nil
+    var showCTA: Bool = true
+    var emphasizeText: Bool = false
+    var compact: Bool = false
+    var fixedHeight: CGFloat? = nil
     @ObservedObject private var scenarioService = ScenarioService.shared
     
     @State private var showingSubmissionSheet = false
     @State private var showingVotingView = false
     @State private var showingResultsView = false
+    @State private var showingOwnerReview = false
     @State private var recentSubmitters: [Profile] = []
     @State private var isLoadingSubmitters = false
+    // Visual interaction state
+    @State private var isPressingCard = false
+    @State private var animateBorder = false
+    // Owner profile state
+    @State private var ownerProfile: Profile? = nil
+    @State private var isLoadingOwner = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: compact ? 4 : 10) {
             // Header
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .center) {
-                    Text(scenarioWithStats.isExpired ? "Recent Scenario" : "Today's Scenario")
-                        .appTextStyle(.caption)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.secondary)
+            VStack(alignment: .leading, spacing: compact ? 4 : 6) {
+                HStack(alignment: .center, spacing: 6) {
+                    OwnerInlineInfo(profile: ownerProfile) {
+                        if let id = scenarioWithStats.scenario.ownerId {
+                            onOwnerTapped?(id)
+                        }
+                    }
                     Spacer()
                     if scenarioWithStats.timeRemaining > 0 {
                         CountdownChip(timeRemaining: scenarioWithStats.timeRemaining)
@@ -29,32 +42,100 @@ struct ScenarioCard: View {
                 }
 
                 Text(scenarioWithStats.scenario.description)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
+                    .font(
+                        emphasizeText
+                        ? .system(size: 18, weight: .semibold, design: .serif)
+                        : .system(size: 16, weight: .semibold, design: .serif)
+                    )
+                    .foregroundColor(.primary)
+                    .lineSpacing(compact ? 0 : 2)
                     .lineLimit(3)
+                    .truncationMode(.tail)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: compact ? 72 : (emphasizeText ? 84 : 72), alignment: .topLeading)
             }
 
-            // Participation + avatars
-            HStack(spacing: 10) {
-                StatLine(icon: "music.note", text: "\(scenarioWithStats.submissionCount) submitted today")
-                if !recentSubmitters.isEmpty {
+            // Participation avatars only (removed submissions count)
+            if !compact && !recentSubmitters.isEmpty {
+                HStack(spacing: 10) {
                     AvatarStack(profiles: recentSubmitters)
+                    Spacer()
                 }
-                Spacer()
             }
 
             // Primary CTA
-            actionButton
-                .padding(.top, 4)
-                .padding(.bottom, 16)
+            if showCTA {
+                actionButton
+                    .padding(.top, 4)
+                    .padding(.bottom, 16)
+            }
         }
-        .padding(16)
+        .padding(.vertical, compact ? 8 : 12)
+        .padding(.horizontal, compact ? 12 : 12)
+        .frame(height: fixedHeight)
         .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(.secondarySystemBackground))
-                .shadow(color: .black.opacity(0.06), radius: 6, x: 0, y: 4)
+            GlassCardBackground(cornerRadius: 16, animateBorder: animateBorder)
         )
+        .contentShape(Rectangle())
+        .overlay(alignment: .bottomTrailing) {
+            // Add Song button for compact cards in carousel
+            if compact && !scenarioWithStats.isExpired && scenarioWithStats.canSubmit {
+                Button(action: {
+                    #if canImport(UIKit)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    #endif
+                    showingSubmissionSheet = true
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: "plus")
+                            .font(.caption.weight(.semibold))
+                        Text("Add Song")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundColor(.blue)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .padding(10)
+            }
+            // Original button for non-compact cards
+            else if !compact && !showCTA && !scenarioWithStats.isExpired && scenarioWithStats.canSubmit {
+                Button(action: {
+                    #if canImport(UIKit)
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    #endif
+                    showingSubmissionSheet = true
+                }) {
+                    HStack(spacing: 3) {
+                        Image(systemName: "plus")
+                            .font(.caption2)
+                        Text("Add Song")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundColor(.blue)
+                }
+                .buttonStyle(PlainButtonStyle())
+                .padding(8)
+            }
+        }
+        .onTapGesture {
+            #if canImport(UIKit)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            #endif
+            showingResultsView = false
+            showingSubmissionSheet = false
+            showingVotingView = false
+            showingOwnerReview = false
+            showingDetail = true
+        }
+        .scaleEffect(isPressingCard ? 0.995 : 1.0)
+        .rotation3DEffect(.degrees(isPressingCard ? 2.0 : 0.0), axis: (x: 1.0, y: 0.6, z: 0.0))
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: isPressingCard)
+        .onLongPressGesture(minimumDuration: 0.001, maximumDistance: 50, pressing: { pressing in
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+                isPressingCard = pressing
+            }
+        }, perform: {})
+        .onAppear { }
         .sheet(isPresented: $showingSubmissionSheet) {
             ScenarioSubmissionSheet(scenario: scenarioWithStats.scenario)
         }
@@ -64,10 +145,17 @@ struct ScenarioCard: View {
         .sheet(isPresented: $showingResultsView) {
             ScenarioResultsView(scenario: scenarioWithStats.scenario)
         }
+        .sheet(isPresented: $showingOwnerReview) {
+            ScenarioOwnerReviewView(scenario: scenarioWithStats.scenario)
+        }
+        .sheet(isPresented: $showingDetail) {
+            ScenarioDetailView(scenarioWithStats: scenarioWithStats)
+        }
         .task {
             print("[Scenario][ScenarioCard] loadRecentSubmitters starting...")
             await loadRecentSubmitters()
             print("[Scenario][ScenarioCard] loadRecentSubmitters finished. recentSubmitters=\(recentSubmitters.count)")
+            await loadOwnerProfileIfNeeded()
         }
         // Do not auto-open voting; UI updates just flip CTA
     }
@@ -99,33 +187,62 @@ struct ScenarioCard: View {
     
     @ViewBuilder
     private var actionButton: some View {
+        let isUserPost = scenarioWithStats.scenario.type == .user
+        let currentUserId = AuthService.shared.session?.user.id.uuidString.lowercased()
+        let isOwner = currentUserId != nil && scenarioWithStats.scenario.ownerId?.lowercased() == currentUserId
+
         if scenarioWithStats.isExpired {
-            Button("🏆 View Results") { openResults() }
+            if isUserPost, isOwner, scenarioWithStats.scenario.winnerSubmissionId == nil {
+                Button("Pick Winner") {
+                    #if canImport(UIKit)
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    #endif
+                    showingOwnerReview = true
+                }
+                .buttonStyle(ScenarioButtonStyle(color: AppColors.accent))
+            } else {
+            Button("🏆 View Results") {
+                #if canImport(UIKit)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                #endif
+                openResults()
+            }
             .buttonStyle(ScenarioButtonStyle(color: AppColors.accent))
             .contentShape(Rectangle())
             .highPriorityGesture(
                 TapGesture().onEnded { openResults() }
             )
+            }
         } else if scenarioWithStats.canSubmit {
             Button("Submit Song") {
+                #if canImport(UIKit)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                #endif
                 showingSubmissionSheet = true
                 print("[Scenario][ScenarioCard] Submit tapped")
             }
-            .buttonStyle(ScenarioButtonStyle(color: .blue))
-        } else if scenarioWithStats.canVote {
+            .buttonStyle(ScenarioButtonStyle(color: .black, textColor: .gray))
+        } else if scenarioWithStats.canVote && scenarioWithStats.scenario.type != .user {
             Button("Vote & View Songs") {
+                #if canImport(UIKit)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                #endif
                 showingVotingView = true
                 print("[Scenario][ScenarioCard] Vote tapped")
             }
             .buttonStyle(ScenarioButtonStyle(color: .blue))
         } else {
             Button("View Songs") {
+                #if canImport(UIKit)
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                #endif
                 showingVotingView = true
                 print("[Scenario][ScenarioCard] View Songs tapped")
             }
             .buttonStyle(ScenarioButtonStyle(color: .gray))
         }
     }
+    @State private var showingDetail = false
 }
 
 private extension ScenarioCard {
@@ -136,9 +253,108 @@ private extension ScenarioCard {
             showingResultsView = true
         }
     }
+    
+    func loadOwnerProfileIfNeeded() async {
+        guard !isLoadingOwner else { return }
+        let scenario = scenarioWithStats.scenario
+        guard scenario.type == .user, let ownerId = scenario.ownerId, !ownerId.isEmpty else { return }
+        isLoadingOwner = true
+        defer { isLoadingOwner = false }
+        do {
+            let profile = try await ProfileService.shared.fetchUserProfile(userId: ownerId)
+            await MainActor.run { self.ownerProfile = profile }
+        } catch {
+            // Silently ignore; profile is decorative for the card
+            print("[ScenarioCard] Failed to load owner profile: \(error)")
+        }
+    }
 }
 
 // MARK: - Subviews (first-pass redesign)
+
+// Frosted glass card with animated gradient border and soft glow
+private struct GlassCardBackground: View {
+    let cornerRadius: CGFloat
+    let animateBorder: Bool
+    @State private var animate = false
+    
+    var body: some View {
+        ZStack {
+            // Subtle glow behind the card
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.06), Color.white.opacity(0.02)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .blur(radius: 8)
+                .opacity(0.25)
+            
+            // Frosted glass surface
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Color.white.opacity(0.04))
+                .background(
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                )
+                .overlay(
+                    // Soft internal highlight
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.12), Color.clear],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                )
+                .overlay(
+                    // Animated gradient border
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .stroke(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.45),
+                                    Color.white.opacity(0.15)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 1
+                        )
+                        .opacity(0.7)
+                )
+                // Keep shadows extremely subtle for a lighter glass look
+                .shadow(color: Color.black.opacity(0.04), radius: 8, x: 0, y: 6)
+        }
+        .onAppear { }
+        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+    }
+}
+
+// Inline owner info: avatar + display name (top-right)
+private struct OwnerInlineInfo: View {
+    let profile: Profile?
+    var onTap: (() -> Void)? = nil
+    
+    var body: some View {
+        Group {
+            if let profile = profile {
+                Button(action: { onTap?() }) {
+                    HStack(spacing: 8) {
+                        ProfileAvatar(avatarUrl: profile.avatar_url, size: 24)
+                        Text(profile.displayName ?? profile.username ?? "")
+                            .appTextStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(PlainButtonStyle())
+                // Removed chip background and stroke for cleaner look on glass
+            }
+        }
+    }
+}
 
 struct ScenarioCardSkeleton: View {
     var body: some View {
@@ -162,9 +378,18 @@ struct ScenarioCardSkeleton: View {
         }
         .padding(16)
         .background(
-            RoundedRectangle(cornerRadius: 20)
-                .fill(Color(.secondarySystemBackground))
-                .shadow(color: .black.opacity(0.08), radius: 10, x: 0, y: 6)
+            ZStack(alignment: .leading) {
+                RoundedRectangle(cornerRadius: 16)
+                    .fill(Color(.secondarySystemBackground))
+                LinearGradient(colors: [Color.indigo.opacity(0.9), Color.blue.opacity(0.9)], startPoint: .top, endPoint: .bottom)
+                    .frame(width: 3)
+                    .clipShape(RoundedRectangle(cornerRadius: 1))
+                    .padding(.vertical, 10)
+            }
+            .overlay(
+                RoundedRectangle(cornerRadius: 16)
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            )
         )
     }
     private func skeleton(width: CGFloat? = nil, height: CGFloat) -> some View {
@@ -190,7 +415,7 @@ private struct StatLine: View {
     }
 }
 
-private struct Chip: View {
+struct Chip: View {
     let text: String
     let color: Color
     let foreground: Color
@@ -204,7 +429,7 @@ private struct Chip: View {
     }
 }
 
-private struct CountdownChip: View {
+struct CountdownChip: View {
     let timeRemaining: TimeInterval
     private var timeText: String {
         let hours = Int(timeRemaining) / 3600
@@ -218,10 +443,10 @@ private struct CountdownChip: View {
             Image(systemName: "clock").font(.caption2)
             Text(timeText).font(.caption).fontWeight(.medium)
         }
-        .foregroundColor(.orange)
+        .foregroundColor(.secondary)
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.12)))
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.12)))
     }
 }
 
@@ -284,12 +509,13 @@ struct CountdownTimer: View {
 
 struct ScenarioButtonStyle: ButtonStyle {
     let color: Color
+    var textColor: Color = .white
     
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .appTextStyle(.body)
             .fontWeight(.semibold)
-            .foregroundColor(.white)
+            .foregroundColor(textColor)
             .frame(maxWidth: .infinity)
             .frame(height: 44)
             .background(
@@ -309,7 +535,11 @@ struct ScenarioButtonStyle: ButtonStyle {
         description: "You're driving cross-country with your best friends. The sun is setting, windows are down, and you need the perfect song to capture this moment of freedom.",
         createdAt: Date(),
         expiresAt: Date().addingTimeInterval(3600 * 8), // 8 hours from now
-        isActive: true
+        isActive: true,
+        type: .system,
+        ownerId: nil,
+        visibility: .public,
+        winnerSubmissionId: nil
     )
     
     let sampleStats = ScenarioWithStats(
@@ -320,7 +550,7 @@ struct ScenarioButtonStyle: ButtonStyle {
         timeRemaining: 3600 * 8 // 8 hours
     )
     
-    return ScenarioCard(scenarioWithStats: sampleStats)
+    ScenarioCard(scenarioWithStats: sampleStats, compact: true)
         .padding()
         .background(Color(.systemGroupedBackground))
 }

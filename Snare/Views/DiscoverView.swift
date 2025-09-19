@@ -14,6 +14,7 @@ struct DiscoverView: View {
     @State private var showAllPopularAlbums = false
     @State private var showAllTopSongs = false
     @State private var showAllScenarios = false
+    @State private var showComposeScenario = false
     @State private var selectedProfileForNavigation: UUID? = nil
     @State private var selectedScenarioForResults: Scenario? = nil
     @State private var scenarioPage: Int = 0
@@ -318,6 +319,12 @@ struct DiscoverView: View {
                 
                 Spacer()
                 
+                Button("New Post") {
+                    showComposeScenario = true
+                }
+                .appTextStyle(.secondary)
+                .foregroundColor(AppColors.accent)
+                
                 Button("See all") {
                     showAllScenarios = true
                 }
@@ -341,30 +348,20 @@ struct DiscoverView: View {
                                 selectedScenarioForResults = scenario
                             }
                         )
-                        .padding(.horizontal, 20)
+                        .frame(width: UIScreen.main.bounds.width - 60) // narrow cards to show peek
+                        .clipped()
                         .tag(idx)
                     }
                 }
                 .frame(height: 300)
                 .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
-
-                // Enhanced page indicators
-                if scenarioService.scenarioTimeline.count > 1 {
-                    HStack(spacing: 8) {
-                        let count = min(3, scenarioService.scenarioTimeline.count)
-                        ForEach(0..<count, id: \.self) { i in
-                            RoundedRectangle(cornerRadius: 2)
-                                .fill(i == scenarioPage ? AppColors.accent : Color.secondary.opacity(0.3))
-                                .frame(width: i == scenarioPage ? 16 : 6, height: 3)
-                                .animation(.easeInOut(duration: 0.2), value: scenarioPage)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                }
             }
         }
         .onAppear {
             Task { _ = try? await scenarioService.fetchScenarioTimeline(limit: 3, windowDays: 3) }
+        }
+        .sheet(isPresented: $showComposeScenario) {
+            ScenarioComposeSheet()
         }
     }
 
@@ -504,6 +501,8 @@ struct DiscoverView: View {
                                         selectedScenarioForResults = scenario
                                     }
                                 )
+                                .frame(width: UIScreen.main.bounds.width - 60) // narrow cards to show peek
+                                .clipped()
                                 .tag(idx)
                             }
                         }

@@ -930,6 +930,17 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         // Discovery items removed from feed (reviews-only)
 
         processedFeed.append(contentsOf: reposts.map { FeedItem.repost($0) })
+
+        // Include scenario posts from friends/self to keep parity with HomeViewCacheManager
+        do {
+            let friendScenarios = try await ScenarioService.shared.fetchFriendScenarios(limit: 30)
+            for sc in friendScenarios {
+                processedFeed.append(.scenario(sc))
+            }
+        } catch {
+            // Keep feed resilient on scenario fetch failure
+            print("[HomeViewModel] fetchFriendScenarios failed: \(error)")
+        }
         
         // Sort by timestamp
         let sorted = processedFeed.sorted { $0.timestamp > $1.timestamp }

@@ -8,6 +8,13 @@ enum FeatureFlags {
         get { UserDefaults.standard.object(forKey: "feature_enableContactsInvite") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "feature_enableContactsInvite") }
     }
+
+    // Home feed avatar carousel visibility
+    // Set to false to hide the avatar carousel on Home; true to show it
+    static var enableHomeAvatarCarousel: Bool {
+        get { UserDefaults.standard.object(forKey: "feature_enableHomeAvatarCarousel") as? Bool ?? false }
+        set { UserDefaults.standard.set(newValue, forKey: "feature_enableHomeAvatarCarousel") }
+    }
 }
 
 
