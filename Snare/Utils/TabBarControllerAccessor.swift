@@ -53,6 +53,9 @@ struct TabBarControllerAccessor: UIViewControllerRepresentable {
         coordinator.tabBarController = resolved
         // Ensure initial appearance matches current selected tab
         coordinator.applyAppearance(for: resolved.selectedIndex, in: resolved)
+        // Publish tab bar height for SwiftUI overlays that must sit above it
+        let height = resolved.tabBar.frame.size.height
+        NotificationCenter.default.post(name: NSNotification.Name("TabBarHeightDidChange"), object: nil, userInfo: ["height": height])
     }
 
     private func findTabBarController(from root: UIViewController) -> UITabBarController? {
@@ -111,6 +114,9 @@ struct TabBarControllerAccessor: UIViewControllerRepresentable {
             let index = tabBarController.selectedIndex
             // Apply instance-level appearance based on selected tab
             applyAppearance(for: index, in: tabBarController)
+            // Re-publish height in case it changed (rotation, device, etc.)
+            let height = tabBarController.tabBar.frame.size.height
+            NotificationCenter.default.post(name: NSNotification.Name("TabBarHeightDidChange"), object: nil, userInfo: ["height": height])
             // Additional safety: emit reselection if same index selected again
             if let last = lastSelectedIndex, last == index {
                 print("[TabBarAccessor] didSelect re-tap detected on index=\(index)")

@@ -86,6 +86,13 @@ struct ScenarioResultsView: View {
                     .scaleEffect(animateElements ? 1 : 0.9)
                     .animation(.spring(response: 0.8, dampingFraction: 0.7).delay(0.1), value: animateElements)
                 
+                // If owner-chosen winner exists, show it prominently
+                if let winnerId = scenario.winnerSubmissionId,
+                   let winner = results.rankedSubmissions.first(where: { $0.submission.id == winnerId }) {
+                    WinnerHighlightCard(winner: winner)
+                        .padding(.horizontal, 20)
+                }
+                
                 // Enhanced podium
                 podiumSection(results)
                 
@@ -563,6 +570,50 @@ struct EnhancedResultCard: View {
                             Color.secondary.opacity(0.15),
                             lineWidth: isUserSubmission ? 1 : 0.5
                         )
+                )
+        )
+    }
+}
+
+struct WinnerHighlightCard: View {
+    let winner: RankedSubmission
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "crown.fill").foregroundColor(.yellow)
+                Text("Owner's Pick")
+                    .appTextStyle(.secondary)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
+            }
+            HStack(spacing: 12) {
+                if let song = winner.submission.song {
+                    ArtworkView(item: .song(song))
+                        .frame(width: 56, height: 56)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(winner.submission.song?.title ?? "Unknown")
+                        .appTextStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                        .lineLimit(2)
+                    Text(winner.submission.song?.artist ?? "Unknown Artist")
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(.secondarySystemBackground))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(Color.yellow.opacity(0.4), lineWidth: 1)
                 )
         )
     }

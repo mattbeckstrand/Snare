@@ -30,9 +30,12 @@ struct HomeView: View {
     @State private var selectedSongForDetail: Song? = nil
     @State private var selectedAlbumForDetail: Album? = nil
     @State private var selectedArtistForDetail: String? = nil
+    @State private var selectedScenarioForResults: Scenario? = nil
     @State private var showDiscoverySheet = false
     @State private var discoveryToShare: (type: String, song: Song?, album: Album?, artist: String?)? = nil
     @State private var showSongSelectionForReview = false
+    @State private var showScenarioCompose = false
+    @State private var showCreateChooser = false
     @State private var showRefreshError = false
     
     @State private var showMusicReels = false
@@ -51,84 +54,86 @@ struct HomeView: View {
     @State private var didLogAvatarUsersReady = false
     #endif
     var body: some View {
-        homeViewContent
+        viewWithSheetsAndCovers
     }
 
     private var homeViewContent: some View {
         NavigationView {
             ScrollViewReader { proxy in
-            ZStack {
-                AppColors.background.ignoresSafeArea(edges: .top)
-                
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        headerSection
-                            .id("home_top_anchor")
-                            .offset(y: -scrollOffset * 0.05)
-                        
-                        content
-                        
-                    }
-                }
-                .background(Color.clear) // Prevent gray overlay during refresh
-                .coordinateSpace(name: "scroll")
-                .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
-                    scrollOffset = value
-                }
-                .refreshable {
-                    await performRefresh()
-                }
-                .onReceive(NotificationCenter.default.publisher(for: .HomeTabReselected)) { _ in
-                    withAnimation(.easeInOut(duration: 0.3)) {
-                        proxy.scrollTo("home_top_anchor", anchor: .top)
-                    }
-                }
-#if canImport(UIKit)
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
-                    Task {
-                        await viewModel.refreshForYouDelta()
-                        // Recompute following users and freeze the avatar order on app foreground
-                        _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
-                        await HomeViewCacheManager.shared.freezeCarouselOrder()
-                        await refreshMessagesUnreadCount()
-                    }
-                }
-#endif
-                
-                // Floating Review Button with Tutorial Hint
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
-                        HStack(alignment: .bottom, spacing: 8) {
+                ZStack {
+                    AppColors.background.ignoresSafeArea(edges: .top)
+                    
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            headerSection
+                                .id("home_top_anchor")
+                                .offset(y: -scrollOffset * 0.05)
                             
+                            content
                             
-                            // The plus button (stays in original position)
-                            FrostedCircleButton(systemName: "plus") {
-                                showSongSelectionForReview = true
-                            }
-                            .zIndex(6)
                         }
-                        .padding(.trailing, 16)
-                        .padding(.bottom, 16)
                     }
-                }
-                // Tutorial overlays are now integrated into feed content
-                if showRefreshError {
+                    .background(Color.clear) // Prevent gray overlay during refresh
+                    .coordinateSpace(name: "scroll")
+                    .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
+                        scrollOffset = value
+                    }
+                    .refreshable {
+                        await performRefresh()
+                    }
+                    .onReceive(NotificationCenter.default.publisher(for: .HomeTabReselected)) { _ in
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            proxy.scrollTo("home_top_anchor", anchor: .top)
+                        }
+                    }
+    #if canImport(UIKit)
+                    .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                        Task {
+                            await viewModel.refreshForYouDelta()
+                            // Recompute following users when avatar carousel is enabled
+                            if FeatureFlags.enableHomeAvatarCarousel {
+                                _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
+                                await HomeViewCacheManager.shared.freezeCarouselOrder()
+                            }
+                            await refreshMessagesUnreadCount()
+                        }
+                    }
+    #endif
+                    
+                    // Floating Review Button with Tutorial Hint
                     VStack {
                         Spacer()
-                        Text(viewModel.homeFeedError ?? "An unknown error occurred.")
-                            .foregroundColor(.white)
-                            .padding()
-                            .background(Color.black.opacity(0.7))
-                            .cornerRadius(10)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                            .padding(.bottom, 50)
+                        HStack {
+                            Spacer()
+                            HStack(alignment: .bottom, spacing: 8) {
+                                
+                                
+                                // The plus button (stays in original position)
+                                FrostedCircleButton(systemName: "plus") {
+                                    showCreateChooser = true
+                                }
+                                .zIndex(6)
+                            }
+                            .padding(.trailing, 16)
+                            .padding(.bottom, 16)
+                        }
                     }
-                }
-                
+                    // Tutorial overlays are now integrated into feed content
+                    if showRefreshError {
+                        VStack {
+                            Spacer()
+                            Text(viewModel.homeFeedError ?? "An unknown error occurred.")
+                                .foregroundColor(.white)
+                                .padding()
+                                .background(Color.black.opacity(0.7))
+                                .cornerRadius(10)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                                .padding(.bottom, 50)
+                        }
+                    }
+                    
 
-            }
+                }
             }
             .coordinateSpace(name: "homeOverlay")
             .navigationBarHidden(true)
@@ -189,8 +194,10 @@ struct HomeView: View {
                         let __perf_ms = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
                         print(String(format: "PERF HomeView.onAppear.preload: %.1f ms", __perf_ms))
                         #endif
-                        // One-time: freeze the avatar order after initial population
-                        await HomeViewCacheManager.shared.freezeCarouselOrder()
+                        // One-time: freeze the avatar order after initial population (only if carousel is enabled)
+                        if FeatureFlags.enableHomeAvatarCarousel {
+                            await HomeViewCacheManager.shared.freezeCarouselOrder()
+                        }
                     }
                 }
             }
@@ -260,139 +267,8 @@ struct HomeView: View {
             }
         }
         .navigationViewStyle(StackNavigationViewStyle())
-
-        .sheet(item: $selectedFeedItem) { item in
-            switch item {
-            case .discovery(let discovery, let profile):
-                DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
-                    .environmentObject(authViewModel)
-            default:
-                PostDetailSheet(feedItem: item)
-                    .environmentObject(authViewModel)
-            }
-        }
-        // Full review detail view in Reels style
-        .fullScreenCover(item: $selectedReviewItem, onDismiss: { autoFocusComposer = false }) { item in
-            Group {
-                switch item {
-                case .review(let review, let profile):
-                    NavigationView {
-                        ReviewDetailView(favorite: review, profile: profile, autoFocus: autoFocusComposer, targetCommentId: nil)
-                            .environmentObject(authViewModel)
-                    }
-                case .discovery(let discovery, let profile):
-                    NavigationView {
-                        DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
-                            .environmentObject(authViewModel)
-                    }
-                default:
-                    EmptyView()
-                }
-            }
-        }
-        // Profile navigation only - let ContentView handle review/discovery navigation
-        // .fullScreenCover(item: $activeReviewForDetail) { review in
-        //     NavigationView {
-        //         ReviewDetailView(favorite: review, profile: review.user, targetCommentId: deepLinkService.targetCommentId)
-        //         .environmentObject(authViewModel)
-        //     }
-        // }
-
-        .fullScreenCover(item: $activeProfileIdForDetail) { userId in
-            UserProfileView(
-                userID: userId, 
-                showCustomNavBar: true, 
-                sourceTab: 3 // 3 = Profile/Notifications tab
-            )
-            .environmentObject(authViewModel)
-            .onDisappear {
-                // Detect early dismissal (presentation conflict) and auto-retry once
-                let elapsed = self.activeProfilePresentedAt.map { Date().timeIntervalSince($0) } ?? 999
-                if elapsed < 0.5 {
-                    print("[DeepLink][Bounce] UserProfileView dismissed after \(String(format: "%.2f", elapsed))s. Retrying presentation...")
-                    // Retry presentation after a slightly longer delay to avoid conflicts
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                        self.activeProfileIdForDetail = userId
-                        self.activeProfilePresentedAt = Date()
-                        print("[DeepLink][Bounce] Re-presenting UserProfileView for id=\(userId.uuidString)")
-                    }
-                    return
-                }
-
-                // Normal cleanup when user dismissed intentionally or after stable presentation
-                print("[DeepLink] UserProfileView onDisappear, clearing state")
-                deepLinkService.resetAllState()
-                deepLinkService.isInSheetContext = false
-
-                // Ensure the profile ID is cleared when the view disappears
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    if self.activeProfileIdForDetail == userId {
-                        self.activeProfileIdForDetail = nil
-                        print("[DeepLink] Cleared activeProfileIdForDetail")
-                    }
-                }
-            }
-            .onAppear {
-                // Mark that we're in a profile view to prevent conflicts
-                print("[DeepLink] Presenting UserProfileView for id=\(userId.uuidString)")
-                deepLinkService.isInSheetContext = true
-            }
-        }
-        .background(
-            ZStack {
-                NavigationLink(
-                    destination: Group {
-                        if let song = selectedSongForDetail {
-                            NewSongDetailView(song: song)
-                                .environmentObject(authViewModel)
-                        } else {
-                            EmptyView()
-                        }
-                    },
-                    isActive: Binding(
-                        get: { selectedSongForDetail != nil },
-                        set: { if !$0 { print("[HomeView] Song detail nav popped; clearing selectedSongForDetail"); selectedSongForDetail = nil } }
-                    )
-                ) {
-                    EmptyView()
-                }
-                
-                NavigationLink(
-                    destination: Group {
-                        if let album = selectedAlbumForDetail {
-                            AlbumDetailView(album: album)
-                                .environmentObject(authViewModel)
-                        } else {
-                            EmptyView()
-                        }
-                    },
-                    isActive: Binding(
-                        get: { selectedAlbumForDetail != nil },
-                        set: { if !$0 { print("[HomeView] Album detail nav popped; clearing selectedAlbumForDetail"); selectedAlbumForDetail = nil } }
-                    )
-                ) {
-                    EmptyView()
-                }
-                
-                NavigationLink(
-                    destination: Group {
-                        if let artist = selectedArtistForDetail {
-                            ArtistDetailView(artistName: artist)
-                                .environmentObject(authViewModel)
-                        } else {
-                            EmptyView()
-                        }
-                    },
-                    isActive: Binding(
-                        get: { selectedArtistForDetail != nil },
-                        set: { if !$0 { print("[HomeView] Artist detail nav popped; clearing selectedArtistForDetail"); selectedArtistForDetail = nil } }
-                    )
-                ) {
-                    EmptyView()
-                }
-            }
-            .hidden()
-        )
+        
+        .background(navigationLinks)
         // Let ContentView handle review navigation to avoid presentation conflicts
         // .onReceive(deepLinkService.$activeReview) { reviewInfo in
         //     guard let (reviewId, profile) = reviewInfo else { return }
@@ -402,7 +278,6 @@ struct HomeView: View {
         //         }
         //     }
         // }
-
         .onReceive(deepLinkService.$pendingProfileNavigation) { profileId in
             if let profileId = profileId {
                 // This handles navigation from within sheets
@@ -418,32 +293,6 @@ struct HomeView: View {
                 }
             }
         }
-        // Full-screen cover for the swipeable Recent Plays "story" experience
-        .fullScreenCover(item: Binding(
-            get: { followingMusicVM.selectedUser },
-            set: { followingMusicVM.selectedUser = $0 }
-        )) { profile in
-            let avatarUsers = homeViewCache.presentedFollowingUsers.isEmpty ? homeViewCache.cachedFollowingUsers : homeViewCache.presentedFollowingUsers
-            RecentPlaysStoryView(initialProfile: profile, followingUsers: avatarUsers)
-                .environmentObject(authViewModel)
-                // Prevent accidental pull-down dismissal while swiping horizontally
-                .interactiveDismissDisabled()
-        }
-        .fullScreenCover(isPresented: $showReviewModal) {
-            if let song = selectedSongForReview {
-                UnifiedReviewView.create(
-                    for: song,
-                    isPresented: $showReviewModal,
-                    onSuccess: {
-                        // Refresh the home view after review is added
-                        Task {
-                            await viewModel.refresh(force: true)
-                        }
-                    }
-                )
-            }
-        }
-        // Discovery sheet removed (reviews-only)
         // Handle direct profile navigation requests (e.g., mentions tapped in feed)
         .onReceive(deepLinkService.$activeProfileID) { profileId in
             if let profileId = profileId {
@@ -457,20 +306,11 @@ struct HomeView: View {
                 }
             }
         }
-        .sheet(isPresented: $showSongSelectionForReview) {
-            ReviewYourMusicView(viewModel: ProfileViewModel.shared)
-                .environmentObject(authViewModel)
+        .confirmationDialog("Create", isPresented: $showCreateChooser, titleVisibility: .visible) {
+            Button("Write a Review") { showSongSelectionForReview = true }
+            Button("Start Scenario Post") { showScenarioCompose = true }
+            Button("Cancel", role: .cancel) { }
         }
-        .fullScreenCover(isPresented: $showMusicReels) {
-            MusicReelsView(viewModel: reelsViewModel)
-                .onAppear { print("[HomeView][ReelsCover] onAppear") }
-                .onDisappear { print("[HomeView][ReelsCover] onDisappear") }
-                .interactiveDismissDisabled()
-        }
-        .sheet(isPresented: $showMessages) {
-            MessagesView()
-        }
-        
         .onAppear {
             Task { await refreshMessagesUnreadCount() }
         }
@@ -481,44 +321,197 @@ struct HomeView: View {
         }
     }
     
-    private var headerSection: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Text("Snare")
-                    .font(.system(size: 32, weight: .bold, design: .serif))
-                    .foregroundColor(.primary)
-                    .accessibilityLabel("Anthology")
-
-                Spacer()
-                
-                // Messages Button
-                Button(action: {
-                    showMessages = true
-                }) {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "paperplane")
-                            .font(.title2)
-                            .foregroundColor(.primary)
-                        if messagesUnreadCount > 0 {
-                            Text(messagesUnreadCount > 99 ? "99+" : "\(messagesUnreadCount)")
-                                .font(.system(size: 10, weight: .bold))
-                                .foregroundColor(.white)
-                                .padding(.vertical, 2)
-                                .padding(.horizontal, 4)
-                                .background(
-                                    Capsule().fill(Color.red)
-                                )
-                                .offset(x: 8, y: -8)
+    @ViewBuilder
+    private var viewWithSheetsAndCovers: some View {
+        homeViewContent
+            .sheet(item: $selectedFeedItem) { item in
+                switch item {
+                case .discovery(let discovery, let profile):
+                    DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
+                        .environmentObject(authViewModel)
+                default:
+                    PostDetailSheet(feedItem: item)
+                        .environmentObject(authViewModel)
+                }
+            }
+            .sheet(item: $selectedScenarioForResults) { scenario in
+                ScenarioResultsView(scenario: scenario)
+            }
+            // Full review detail view in Reels style
+            .fullScreenCover(item: $selectedReviewItem, onDismiss: { autoFocusComposer = false }) { item in
+                Group {
+                    switch item {
+                    case .review(let review, let profile):
+                        NavigationView {
+                            ReviewDetailView(favorite: review, profile: profile, autoFocus: autoFocusComposer, targetCommentId: nil)
+                                .environmentObject(authViewModel)
                         }
+                    case .discovery(let discovery, let profile):
+                        NavigationView {
+                            DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
+                                .environmentObject(authViewModel)
+                        }
+                    default:
+                        EmptyView()
                     }
                 }
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 0)
-            .background(AppColors.background)
+            // Profile navigation only - let ContentView handle review/discovery navigation
+            // .fullScreenCover(item: $activeReviewForDetail) { review in
+            //     NavigationView {
+            //         ReviewDetailView(favorite: review, profile: review.user, targetCommentId: deepLinkService.targetCommentId)
+            //         .environmentObject(authViewModel)
+            //     }
+            // }
+            .fullScreenCover(item: $activeProfileIdForDetail) { userId in
+                UserProfileView(
+                    userID: userId,
+                    showCustomNavBar: true,
+                    sourceTab: 3 // 3 = Profile/Notifications tab
+                )
+                .environmentObject(authViewModel)
+                .onDisappear {
+                    // Detect early dismissal (presentation conflict) and auto-retry once
+                    let elapsed = self.activeProfilePresentedAt.map { Date().timeIntervalSince($0) } ?? 999
+                    if elapsed < 0.5 {
+                        print("[DeepLink][Bounce] UserProfileView dismissed after \(String(format: "%.2f", elapsed))s. Retrying presentation...")
+                        // Retry presentation after a slightly longer delay to avoid conflicts
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                            self.activeProfileIdForDetail = userId
+                            self.activeProfilePresentedAt = Date()
+                            print("[DeepLink][Bounce] Re-presenting UserProfileView for id=\(userId.uuidString)")
+                        }
+                        return
+                    }
+                    
+                    // Normal cleanup when user dismissed intentionally or after stable presentation
+                    print("[DeepLink] UserProfileView onDisappear, clearing state")
+                    deepLinkService.resetAllState()
+                    deepLinkService.isInSheetContext = false
+                    
+                    // Ensure the profile ID is cleared when the view disappears
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                        if self.activeProfileIdForDetail == userId {
+                            self.activeProfileIdForDetail = nil
+                            print("[DeepLink] Cleared activeProfileIdForDetail")
+                        }
+                    }
+                }
+                .onAppear {
+                    // Mark that we're in a profile view to prevent conflicts
+                    print("[DeepLink] Presenting UserProfileView for id=\(userId.uuidString)")
+                    deepLinkService.isInSheetContext = true
+                }
+            }
+            // Full-screen cover for the swipeable Recent Plays "story" experience
+            .fullScreenCover(item: Binding(
+                get: { followingMusicVM.selectedUser },
+                set: { followingMusicVM.selectedUser = $0 }
+            )) { profile in
+                let avatarUsers = homeViewCache.presentedFollowingUsers.isEmpty ? homeViewCache.cachedFollowingUsers : homeViewCache.presentedFollowingUsers
+                RecentPlaysStoryView(initialProfile: profile, followingUsers: avatarUsers)
+                    .environmentObject(authViewModel)
+                    // Prevent accidental pull-down dismissal while swiping horizontally
+                    .interactiveDismissDisabled()
+            }
+            .sheet(isPresented: $showReviewModal) {
+                if let song = selectedSongForReview {
+                    UnifiedReviewView.create(
+                        for: song,
+                        isPresented: $showReviewModal,
+                        onSuccess: {
+                            // Refresh the home view after review is added
+                            Task {
+                                await viewModel.refresh(force: true)
+                            }
+                        }
+                    )
+                }
+            }
+            // Discovery sheet removed (reviews-only)
+            // Handle direct profile navigation requests (e.g., mentions tapped in feed)
+            .sheet(isPresented: $showSongSelectionForReview) {
+                ReviewYourMusicView(viewModel: ProfileViewModel.shared)
+                    .environmentObject(authViewModel)
+            }
+            .sheet(isPresented: $showScenarioCompose) {
+                ScenarioComposeSheet()
+                    .environmentObject(authViewModel)
+            }
+            .fullScreenCover(isPresented: $showMusicReels) {
+                MusicReelsView(viewModel: reelsViewModel)
+                    .onAppear { print("[HomeView][ReelsCover] onAppear") }
+                    .onDisappear { print("[HomeView][ReelsCover] onDisappear") }
+                    .interactiveDismissDisabled()
+            }
+            .sheet(isPresented: $showMessages) {
+                MessagesView()
+            }
+    }
+    
+    @ViewBuilder
+    private var navigationLinks: some View {
+        ZStack {
+            NavigationLink(
+                destination: Group {
+                    if let song = selectedSongForDetail {
+                        NewSongDetailView(song: song)
+                            .environmentObject(authViewModel)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedSongForDetail != nil },
+                    set: { if !$0 { print("[HomeView] Song detail nav popped; clearing selectedSongForDetail"); selectedSongForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
             
+            NavigationLink(
+                destination: Group {
+                    if let album = selectedAlbumForDetail {
+                        AlbumDetailView(album: album)
+                            .environmentObject(authViewModel)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedAlbumForDetail != nil },
+                    set: { if !$0 { print("[HomeView] Album detail nav popped; clearing selectedAlbumForDetail"); selectedAlbumForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
             
+            NavigationLink(
+                destination: Group {
+                    if let artist = selectedArtistForDetail {
+                        ArtistDetailView(artistName: artist)
+                            .environmentObject(authViewModel)
+                    } else {
+                        EmptyView()
+                    }
+                },
+                isActive: Binding(
+                    get: { selectedArtistForDetail != nil },
+                    set: { if !$0 { print("[HomeView] Artist detail nav popped; clearing selectedArtistForDetail"); selectedArtistForDetail = nil } }
+                )
+            ) {
+                EmptyView()
+            }
         }
+        .hidden()
+    }
+    
+    
+    private var headerSection: some View {
+        HomeHeaderView(
+            messagesUnreadCount: messagesUnreadCount,
+            onTapMessages: { showMessages = true }
+        )
     }
     
     @ViewBuilder
@@ -530,7 +523,7 @@ struct HomeView: View {
                         VStack {
                             // Use the skeleton for the feed as well
                             ForEach(0..<3) { _ in
-                                feedCardSkeleton
+                                FeedCardSkeleton()
                             }
                             Spacer()
                         }
@@ -539,129 +532,12 @@ struct HomeView: View {
                 VStack(spacing: 0) {
                     // Header removed per design request
                     
-                    // PHASE 3 OPTIMIZATION: Use cached data for instant display
-                    if homeViewCache.presentedFollowingUsers.isEmpty && homeViewCache.isFeedLoading && !homeViewCache.hasAnyCachedData {
-                        avatarCarouselSkeleton
-                    } else if homeViewCache.presentedFollowingUsers.isEmpty {
-                        // Show skeleton until the following users list is ready (prevents single-avatar flash)
-                        avatarCarouselSkeleton
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack(spacing: 16) {
-                                let avatarUsers = homeViewCache.presentedFollowingUsers.isEmpty ? homeViewCache.cachedFollowingUsers : homeViewCache.presentedFollowingUsers
-                                ForEach(Array(avatarUsers.enumerated()), id: \.element.id) { index, user in
-                                    Button(action: {
-                                        // ULTRA-FAST: Preload listening history in background (non-blocking)
-                                        Task.detached(priority: .background) {
-                                            if let userId = UUID(uuidString: user.id) {
-                                                try? await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
-                                            }
-                                        }
-                                        
-                                        // If tapping our own profile, trigger a force resync in background
-                                        if let currentUserId = authViewModel.user?.id, currentUserId == user.id {
-                                            Task.detached(priority: .background) {
-                                                await ProfileViewModel.shared.forceRefreshAll()
-                                            }
-                                        }
-                                        
-                                        // Freeze avatar order until manual refresh to prevent flashing due to reordering
-                                        Task { await HomeViewCacheManager.shared.freezeCarouselOrder() }
-                                        
-                                        // ULTRA-FAST: Use cached following users for instant sheet opening
-                                        Task { await followingMusicVM.selectUser(user) }
-                                    }) {
-                                            VStack(spacing: 4) {
-                                                                                         carouselAvatar(user: user, index: index)
-                                                .onAppear {
-                                                    #if DEBUG
-                                                    if index == 0 { print("PERF Avatar carousel LazyHStack first render (idx=0)") }
-                                                    if index == 7 { print("PERF Avatar carousel first8 rendered (idx=7)") }
-                                                    #endif
-                                                }
-                                                Text(user.display_name ?? user.username ?? "Unknown")
-                                                    .font(.caption)
-                                                    .lineLimit(1)
-                                                    .truncationMode(.tail)
-                                                    .frame(maxWidth: 70)
-                                                    .foregroundColor(.primary)
-                                            }
-                                            .frame(width: 70)
-                                        }
-                                        .buttonStyle(PlainButtonStyle())
-                                    }
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.top, 8)
-                            }
-                        }
-                    }
-                    .onAppear {
-                        // Prefetch top avatars early (flagged)
-                        if PerformanceFeatures.enableAvatarPrefetch {
-                            AvatarPrefetcher.shared.prefetchFirst(users: homeViewCache.cachedFollowingUsers, count: 8)
-                        }
-                        #if DEBUG
-                        if !homeViewCache.cachedFollowingUsers.isEmpty {
-                            print("PERF Avatar section ready: users=\(homeViewCache.cachedFollowingUsers.count)")
-                        }
-                        #endif
-                        if PerformanceFeatures.staggerFollowingUsersAfterFirstPaint {
-                            let delayMs = PerformanceFeatures.followingUsersStaggerMs
-                            Task { @MainActor in
-                                try? await Task.sleep(nanoseconds: UInt64(delayMs) * 1_000_000)
-                                _ = await homeViewCache.getFollowingUsers()
-                            }
-                        }
-                        // ULTRA-FAST: Preload listening history for first 3 users in background (non-blocking)
-                        Task.detached(priority: .background) {
-                            // Capture the users on the main actor before moving to background
-                            let usersToPreload = await MainActor.run {
-                                return Array(homeViewCache.cachedFollowingUsers.prefix(3))
-                            }
-                            
-                            // Preload in background without blocking UI
-                            for user in usersToPreload {
-                                if let userId = UUID(uuidString: user.id) {
-                                    try? await SupabaseService.shared.fetchListeningHistory(userId: userId, limit: 25)
-                                }
-                            }
-                        }
-                    }
-                    .onDisappear {
-                        // Cancel any remaining avatar prefetches when leaving
-                        AvatarPrefetcher.shared.cancelAll()
+                    if FeatureFlags.enableHomeAvatarCarousel {
+                        HomeAvatarCarousel(homeViewCache: homeViewCache, newMusicService: newMusicService, followingMusicVM: followingMusicVM)
                     }
                 
                 // Feed selector: For You / Following (below avatars)
-                HStack(spacing: 6) {
-                    Button(action: {
-                        selectedFeedSegment = 1
-                    }) {
-                        Text("For You")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(selectedFeedSegment == 1 ? .blue : .secondary)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    
-                    Text("/")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.secondary)
-                    
-                    Button(action: {
-                        selectedFeedSegment = 0
-                    }) {
-                        Text("Following")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundColor(selectedFeedSegment == 0 ? .blue : .secondary)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    
-                    Spacer()
-                }
-                .padding(.horizontal, 20)
-                .padding(.bottom, -4)
-                .padding(.top, -4)
+                HomeFeedSelector(selectedFeedSegment: $selectedFeedSegment)
                 
                 
                 
@@ -697,80 +573,7 @@ struct HomeView: View {
                 // Removed segmented control; dropdown added in header
                 
                 // Feed Section (Following or For You)
-                VStack(alignment: .leading, spacing: 16) {
-                    if selectedFeedSegment == 0 {
-                        // FOLLOWING FEED (existing behavior using cached data)
-                        if !homeViewCache.cachedFollowingActivity.isEmpty {
-                            LazyVStack(spacing: 4) {
-                                ForEach(Array(homeViewCache.cachedFollowingActivity.enumerated()), id: \.element.id) { index, activity in
-                                    followingActivityRow(for: activity)
-                                        .onAppear { 
-                                            if index == 0 {
-                                                let count = homeViewCache.cachedFollowingActivity.count
-                                                let itemId = activity.id
-                                                print("[HomeView] UI: Following feed rendered with \(count) items, first item: \(itemId)")
-                                            }
-                                            viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity) 
-                                        }
-                                    
-                                }
-                                if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
-                                    ProgressView().padding()
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                        } else if homeViewCache.isFeedLoading {
-                            VStack(spacing: 8) {
-                                if let feedError = homeViewCache.feedError {
-                                    HStack(spacing: 8) {
-                                        Image(systemName: "wifi.exclamationmark").foregroundColor(.orange)
-                                        Text(feedError).appTextStyle(.secondary).foregroundColor(.orange)
-                                    }
-                                    .padding(.vertical, 8)
-                                }
-                                ForEach(0..<3) { _ in feedCardSkeleton }
-                                Spacer()
-                            }
-                        } else {
-                            Text("No activity yet. Follow some people to see what they're listening to!")
-                                .appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
-                        }
-                    } else {
-                        // FOR YOU FEED (global posts excluding reposts)
-                        Group {
-                            if !viewModel.displayedForYouActivity.isEmpty {
-                                LazyVStack(spacing: 4) {
-                                    ForEach(Array(viewModel.displayedForYouActivity.enumerated()), id: \.element.id) { _, activity in
-                                        followingActivityRow(for: activity)
-                                            .onAppear { viewModel.loadMoreForYouActivityIfNeeded(currentItem: activity) }
-                                    }
-                                    if viewModel.displayedForYouActivity.count < viewModel.forYouActivity.count {
-                                        ProgressView().padding()
-                                    }
-                                }
-                                .padding(.horizontal, 12)
-                            } else if viewModel.isForYouLoading {
-                                VStack(spacing: 8) {
-                                    ForEach(0..<3) { _ in feedCardSkeleton }
-                                    Spacer()
-                                }
-                            } else if let err = viewModel.forYouFeedError {
-                                HStack(spacing: 8) {
-                                    Image(systemName: "wifi.exclamationmark").foregroundColor(.orange)
-                                    Text(err).appTextStyle(.secondary).foregroundColor(.orange)
-                                }
-                                .padding(.horizontal, 20)
-                            }
-                        }
-                        // Prefetch avatars for top authors in For You when list is available
-                        .onAppear {
-                            if PerformanceFeatures.enableAvatarPrefetch {
-                                let authors = viewModel.displayedForYouActivity
-                                    .compactMap { $0.user }
-                                AvatarPrefetcher.shared.prefetchFirst(users: authors, count: 8)
-                            }
-                        }
-                    }
+                HomeFeedView(viewModel: viewModel, homeViewCache: homeViewCache, selectedFeedSegment: $selectedFeedSegment, selectedScenarioForResults: $selectedScenarioForResults, selectedProfileId: $selectedProfileId, selectedReviewItem: $selectedReviewItem, autoFocusComposer: $autoFocusComposer)
                 }
             }
         }
@@ -788,188 +591,9 @@ struct HomeView: View {
         }
     }
 
-    @ViewBuilder
-    private func carouselAvatar(user: Profile, index: Int) -> some View {
-        #if DEBUG
-        ProfileAvatar(
-            avatarUrl: user.avatar_url,
-            size: 70,
-            showNewMusicIndicator: newMusicService.hasNewMusic(for: user.id),
-            userId: user.id,
-            debugIndex: index
-        )
-        #else
-        ProfileAvatar(
-            avatarUrl: user.avatar_url,
-            size: 70,
-            showNewMusicIndicator: newMusicService.hasNewMusic(for: user.id),
-            userId: user.id
-        )
-        #endif
-    }
     
-    private var feedCardSkeleton: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                SkeletonView()
-                    .frame(width: 40, height: 40)
-                    .clipShape(Circle())
-                VStack(alignment: .leading) {
-                    SkeletonView()
-                        .frame(width: 120, height: 16)
-                        .cornerRadius(4)
-                    SkeletonView()
-                        .frame(width: 80, height: 12)
-                        .cornerRadius(4)
-                }
-                Spacer()
-            }
-            
-            SkeletonView()
-                .frame(height: 200)
-                .cornerRadius(8)
-            
-            SkeletonView()
-                .frame(width: 250, height: 18)
-                .cornerRadius(4)
-        }
-        .padding()
-    }
-
-    private var avatarCarouselSkeleton: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 16) {
-                ForEach(0..<5) { _ in
-                    VStack(spacing: 4) {
-                        SkeletonView()
-                            .frame(width: 70, height: 70)
-                            .clipShape(Circle())
-                        SkeletonView()
-                            .frame(width: 60, height: 12)
-                            .cornerRadius(4)
-                    }
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 8)
-        }
-    }
     
-    @ViewBuilder
-    private func followingActivityRow(for activity: FeedItem) -> some View {
-        switch activity {
-        case .listening:
-            // No direct UnifiedReviewView for listening activity, fallback or custom view
-            EmptyView()
-        case .review(let review, let profile):
-            FeedReviewCard(
-                favorite: review,
-                profile: profile,
-                onUserTapped: {
-                    selectedProfileId = profile.id
-                },
-                onCardTapped: {
-                    print("[HomeView] Card onCardTapped reviewId=\(review.id.uuidString)")
-                    // Prefetch comments to speed up detail view (Tip #1)
-                    if case .review(let fav, _) = activity {
-                        Task.detached {
-                            try? await ReviewCommentService.shared.prefetchComments(for: fav.id.uuidString)
-                        }
-                    }
-                    autoFocusComposer = false
-                    selectedReviewItem = activity
-                },
-                onAlbumArtTapped: {
-                    print("[HomeView] onAlbumArtTapped reviewId=\(review.id.uuidString) type=\(review.itemType)")
-                    handleAlbumArtTap(for: review)
-                },
-                onCommentTapped: {
-                    autoFocusComposer = true
-                    selectedReviewItem = activity
-                },
-                onDelete: {
-                    deleteReview(review)
-                }
-            )
-            .buttonStyle(PlainButtonStyle())
-        case .discovery(let discovery, let profile):
-            FeedDiscoveryCompactCard(
-                discovery: discovery,
-                profile: profile,
-                onUserTapped: { selectedProfileId = profile.id },
-                onCardTapped: {
-                    // Prefetch discovery comments
-                    Task.detached {
-                        try? await DiscoveryCommentService.shared.prefetchComments(for: discovery.id.uuidString)
-                    }
-                    autoFocusComposer = false
-                    selectedReviewItem = activity
-                },
-                onAlbumArtTapped: {
-                    handleAlbumArtTap(for: discovery)
-                },
-                onDelete: {
-                    deleteDiscovery(discovery)
-                }
-            )
-        case .repost(let repost):
-            switch repost.contentType {
-            case .review:
-                if let review = repost.content, let origProfile = review.user {
-                    FeedReviewCard(
-                        favorite: review,
-                        profile: origProfile,
-                        onUserTapped: { 
-                            selectedProfileId = origProfile.id 
-                        },
-                        onCardTapped: {
-                            // Prefetch comments for reposted review
-                            Task.detached {
-                                try? await ReviewCommentService.shared.prefetchComments(for: review.id.uuidString)
-                            }
-                            autoFocusComposer = false
-                            selectedReviewItem = .review(review, origProfile)
-                        },
-                        onAlbumArtTapped: {
-                            handleAlbumArtTap(for: review)
-                        },
-                        onDelete: {
-                            deleteReview(review)
-                        },
-                        reposter: repost.user
-                    )
-                    .buttonStyle(PlainButtonStyle())
-                }
-            case .discovery:
-                if let disc = repost.discovery, let origProfile = disc.user {
-                    FeedDiscoveryCompactCard(
-                        discovery: disc,
-                        profile: origProfile,
-                        onUserTapped: { 
-                            selectedProfileId = origProfile.id 
-                        },
-                        onCardTapped: {
-                            // Prefetch discovery comments for reposted discovery
-                            Task.detached {
-                                try? await DiscoveryCommentService.shared.prefetchComments(for: disc.id.uuidString)
-                            }
-                            autoFocusComposer = false
-                            selectedReviewItem = .discovery(disc, origProfile)
-                        },
-                        onAlbumArtTapped: {
-                            handleAlbumArtTap(for: disc)
-                        },
-                        onDelete: {
-                            deleteDiscovery(disc)
-                        },
-                        reposter: repost.user
-                    )
-                }
-            case .comment:
-                EmptyView()
-            }
-        }
-    }
+    
     
     private func deleteDiscovery(_ discovery: Discovery) {
         
@@ -1259,6 +883,7 @@ struct HomeView: View {
     }
 }
 
+
 struct ScrollOffsetPreferenceKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -1272,6 +897,3 @@ struct HomeView_Previews: PreviewProvider {
     }
 } 
 
-
-
-extension UUID: Identifiable { public var id: UUID { self } } 

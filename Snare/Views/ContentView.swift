@@ -50,16 +50,41 @@ struct ContentView: View {
     @StateObject private var navigationCoordinator = NavigationCoordinator.shared
     @State private var isSheetDismissing = false
     @StateObject private var reelsTabViewModel = MusicReelsViewModel()
+    @StateObject private var musicPlayer = MusicServiceManager.shared
+    @State private var hideNowPlayingBar: Bool = false
+    @State private var tabBarHeight: CGFloat = 83
     
     var body: some View {
         mainTabView
+        .safeAreaInset(edge: .bottom) {
+            if let song = musicPlayer.currentSong, hideNowPlayingBar == false {
+                NowPlayingBar(
+                    song: song,
+                    isPlaying: musicPlayer.isPlaying,
+                    onTogglePlay: {
+                        Task { if musicPlayer.isPlaying { _ = try? await musicPlayer.pausePlayback() } else { _ = try? await musicPlayer.resumePlayback() } }
+                    },
+                    onDismiss: { hideNowPlayingBar = true }
+                )
+                .padding(.horizontal, 8)
+                .padding(.bottom, max(tabBarHeight - 36, 0))
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
         .environmentObject(platformAuthViewModel)
         .onAppear(perform: handleOnAppear)
         .onDisappear(perform: handleOnDisappear)
         .task { await refreshMessagesUnreadBadge() }
         .onChange(of: selectedTab, perform: handleTabChange)
+        .onChange(of: musicPlayer.currentSong) { _, _ in hideNowPlayingBar = false }
+        .onChange(of: musicPlayer.isPlaying) { _, _ in hideNowPlayingBar = false }
         .onReceive(navigationCoordinator.$currentRequest) { request in
             handleNavigationCoordinatorChange(request)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("TabBarHeightDidChange"))) { output in
+            if let info = output.userInfo, let h = info["height"] as? CGFloat {
+                tabBarHeight = h
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SwitchToTab")), perform: handleSwitchToTabNotification)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowNotifications")), perform: handleShowNotificationsNotification)
@@ -756,6 +781,50 @@ struct ContentView: View {
         } catch {
             await MainActor.run { messagesUnreadCount = 0 }
         }
+    }
+}
+
+// MARK: - Now Playing Bar
+private struct NowPlayingBar: View {
+    let song: Song
+    let isPlaying: Bool
+    let onTogglePlay: () -> Void
+    let onDismiss: () -> Void
+    var body: some View {
+        HStack(spacing: 10) {
+            ArtworkView(item: .song(song))
+                .frame(width: 36, height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            Text(song.title)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .foregroundColor(.primary)
+            Spacer(minLength: 8)
+            Button(action: onTogglePlay) {
+                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(Color.black.opacity(0.8)))
+            }
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.secondary)
+                    .frame(width: 28, height: 28)
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(.thinMaterial)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+        )
+        .shadow(color: Color.black.opacity(0.15), radius: 6, x: 0, y: 3)
     }
 }
 

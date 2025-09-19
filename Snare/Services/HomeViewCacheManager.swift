@@ -368,6 +368,32 @@ class HomeViewCacheManager: ObservableObject {
                     processedFeed = uniqueRecent + processedFeed
                 }
             }
+
+            // Preserve previously-visible scenario posts if the new fetch omitted them (transient errors/RLS timing)
+            // Keep within a reasonable window so stale scenarios don't vanish and reappear.
+            do {
+                let previousScenarioItems: [FeedItem] = self.cachedFollowingActivity.compactMap { item in
+                    if case .scenario = item { return item } else { return nil }
+                }
+                if !previousScenarioItems.isEmpty {
+                    let newScenarioIds = Set(processedFeed.compactMap { item -> String? in
+                        if case .scenario(let sws) = item { return sws.scenario.id.uuidString.lowercased() }
+                        return nil
+                    })
+                    let missingScenarios = previousScenarioItems.filter { item in
+                        if case .scenario(let sws) = item {
+                            return !newScenarioIds.contains(sws.scenario.id.uuidString.lowercased())
+                        }
+                        return false
+                    }
+                    if !missingScenarios.isEmpty {
+                        print("[Following] Preserving \(missingScenarios.count) scenario items from previous cache to avoid flicker")
+                        processedFeed.append(contentsOf: missingScenarios)
+                        // Resort after merge
+                        processedFeed.sort { a, b in self.getTimestamp(for: a) > self.getTimestamp(for: b) }
+                    }
+                }
+            }
             
             // If processed feed is empty but we already have cached data, keep existing cache.
             // This avoids wiping the feed during temporary network issues/timeouts.
@@ -1243,6 +1269,8 @@ class HomeViewCacheManager: ObservableObject {
                 return review.id.uuidString == id
             case .discovery(let discovery, _):
                 return discovery.id.uuidString == id
+            case .scenario(let scenarioWithStats):
+                return scenarioWithStats.scenario.id.uuidString == id
             case .repost(let repost):
                 // For reposts, we need to check the content ID and user ID
                 // This will be handled by the view model with more specific logic
@@ -1921,6 +1949,16 @@ class HomeViewCacheManager: ObservableObject {
         
         // Discovery items removed (reviews-only)
         
+        // Add scenario posts from friends/self
+        do {
+            let scenarios = try await ScenarioService.shared.fetchFriendScenarios(limit: 30)
+            for sc in scenarios {
+                feedItems.append(.scenario(sc))
+            }
+        } catch {
+            // Ignore scenario failures to keep feed resilient
+        }
+        
         // Add reposts
         for repost in reposts {
             feedItems.append(.repost(repost))
@@ -1946,6 +1984,8 @@ class HomeViewCacheManager: ObservableObject {
             return review.createdAt
         case .discovery(let discovery, _):
             return discovery.createdAt
+        case .scenario(let scenarioWithStats):
+            return scenarioWithStats.scenario.createdAt
         case .repost(let repost):
             return repost.createdAt
         }

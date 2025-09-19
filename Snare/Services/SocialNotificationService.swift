@@ -334,6 +334,32 @@ class SocialNotificationService: ObservableObject {
         )
     }
 
+    /// Notify friends of a new user scenario post
+    func sendNewScenarioPostNotification(
+        to userIds: [String],
+        ownerName: String,
+        scenarioId: String
+    ) async {
+        let title = "New Scenario Post"
+        let body = "\(ownerName) started a new scenario. Add your song!"
+        let type = "scenario_results" // reuse category for now; can add a dedicated type later
+        let data: [String: Any] = [
+            "type": type,
+            "contentType": "scenario",
+            "contentId": scenarioId,
+            "scenarioId": scenarioId
+        ]
+        for uid in userIds {
+            await sendNotificationToUser(
+                userId: uid,
+                title: title,
+                body: body,
+                type: type,
+                data: data
+            )
+        }
+    }
+
     /// Send push notification via Supabase
     private func sendNotificationToUser(
         userId: String,

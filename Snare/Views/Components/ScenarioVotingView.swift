@@ -322,8 +322,12 @@ struct SubmissionVoteRow: View {
         description: "You're driving cross-country with your best friends. The sun is setting, windows are down, and you need the perfect song to capture this moment of freedom.",
         createdAt: Date(),
         expiresAt: Date().addingTimeInterval(3600 * 8),
-        isActive: true
+        isActive: true,
+        type: .system,
+        ownerId: nil,
+        visibility: .public,
+        winnerSubmissionId: nil
     )
     
-    return ScenarioVotingView(scenario: sampleScenario)
+    ScenarioVotingView(scenario: sampleScenario)
 }

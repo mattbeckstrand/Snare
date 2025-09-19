@@ -5,6 +5,7 @@ enum FeedItem: Identifiable, Equatable, Codable {
     case review(UserFavorite, Profile)
     case discovery(Discovery, Profile)
     case repost(Repost)
+    case scenario(ScenarioWithStats)
     
     var id: String {
         switch self {
@@ -16,6 +17,8 @@ enum FeedItem: Identifiable, Equatable, Codable {
             return discovery.id.uuidString
         case .repost(let repost):
             return repost.id.uuidString
+        case .scenario(let scenarioWithStats):
+            return scenarioWithStats.scenario.id.uuidString
         }
     }
     
@@ -29,6 +32,8 @@ enum FeedItem: Identifiable, Equatable, Codable {
             return discovery.createdAt
         case .repost(let repost):
             return repost.createdAt
+        case .scenario(let scenarioWithStats):
+            return scenarioWithStats.scenario.createdAt
         }
     }
     
@@ -42,6 +47,8 @@ enum FeedItem: Identifiable, Equatable, Codable {
             return discovery.userId
         case .repost(let repost):
             return repost.userId.uuidString
+        case .scenario(let scenarioWithStats):
+            return scenarioWithStats.scenario.ownerId ?? ""
         }
     }
     
@@ -55,6 +62,8 @@ enum FeedItem: Identifiable, Equatable, Codable {
             return profile
         case .repost(let repost):
             return repost.user
+        case .scenario:
+            return nil
         }
     }
     
