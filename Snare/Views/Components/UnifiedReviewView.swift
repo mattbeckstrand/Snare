@@ -50,6 +50,7 @@ struct UnifiedReviewView: View {
     @State private var tracklist: [Song] = []
     @State private var showTrackSelector: Bool = false
     @State private var selectedSongIds: [UUID] = [] // preserves order
+    @State private var originalSelectedSongIds: [UUID] = [] // track original attachments to detect changes
     // Derived CTA state
     private var ctaCanSubmit: Bool { hasExistingReview ? hasChanges : canSubmit }
     
@@ -712,6 +713,17 @@ struct UnifiedReviewView: View {
             }
             .overlay(alignment: .center) {
                 if isLoadingTracklist { ProgressView("Loading tracklist...") }
+                if !isLoadingTracklist && tracklist.isEmpty {
+                    VStack(spacing: 8) {
+                        Text("Couldn't load tracklist automatically.")
+                            .appTextStyle(.secondary)
+                            .foregroundColor(.secondary)
+                        Text("You can still post with your selected songs.")
+                            .appTextStyle(.caption)
+                            .foregroundColor(.secondary)
+                    }
+                    .padding(.vertical, 8)
+                }
             }
             .navigationTitle("Pick Songs")
             .toolbar {
@@ -884,12 +896,24 @@ struct UnifiedReviewView: View {
     }
     
     private var canSubmit: Bool {
-        rating > 0 || !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let hasRatingOrText = rating > 0 || !reviewText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if case .album = contentType {
+            return hasRatingOrText || !selectedSongIds.isEmpty
+        }
+        return hasRatingOrText
     }
     
     private var hasChanges: Bool {
-        // A change is either a new rating or a new review text
+        // A change is a new rating, new review text, or attachments change (albums)
+        if case .album = contentType {
+            return rating != originalRating || reviewText != originalReview || attachmentsChanged
+        }
         return rating != originalRating || reviewText != originalReview
+    }
+
+    private var attachmentsChanged: Bool {
+        guard case .album = contentType else { return false }
+        return selectedSongIds != originalSelectedSongIds
     }
     
     private var hasExistingReview: Bool {
@@ -1061,7 +1085,10 @@ struct UnifiedReviewView: View {
                 }
                 // Also load any previously attached songs
                 let existing = await reviewService.getAttachedSongIds(for: album)
-                await MainActor.run { selectedSongIds = existing }
+                await MainActor.run {
+                    selectedSongIds = existing
+                    originalSelectedSongIds = existing
+                }
                 await loadTracklist(for: album)
             case .artist(let artist):
                 let data = await reviewService.loadReviewData(for: artist)
@@ -1174,8 +1201,13 @@ struct UnifiedReviewView: View {
                             try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: selectedSongIds)
                         }
                     } else {
-                        // Preserve existing attachments by not sending any attachment parameter
-                        try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit)
+                        // If user removed all attachments explicitly, clear them; otherwise preserve
+                        if attachmentsChanged && !originalSelectedSongIds.isEmpty {
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: [])
+                        } else {
+                            // Preserve existing attachments by not sending any attachment parameter
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit)
+                        }
                     }
                 case .artist(let artist):
                     try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit)

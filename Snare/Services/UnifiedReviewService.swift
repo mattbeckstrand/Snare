@@ -143,14 +143,25 @@ class UnifiedReviewService: ObservableObject {
     }
 
     /// Update an album review ensuring each attached song exists; stores canonical IDs in metadata
+    /// Resilient: if a particular song fails to resolve, it will be skipped so posting still succeeds.
     func updateReview(for album: Album, review: String?, rating: Double?, attachedSongs: [Song]) async throws {
-        // Ensure songs exist and collect canonical UUIDs in the selected order
         var ids: [UUID] = []
         for song in attachedSongs {
-            let cid = try await ensureSongExists(song)
-            ids.append(cid)
+            do {
+                let cid = try await ensureSongExists(song)
+                ids.append(cid)
+            } catch {
+                #if DEBUG
+                print("[UnifiedReviewService] Skipping failed song attachment (\(song.title)) error=\(error.localizedDescription)")
+                #endif
+                continue
+            }
         }
-        try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: ids)
+        if ids.isEmpty {
+            try await updateAlbumReviewAndRating(album, review: review, rating: rating)
+        } else {
+            try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: ids)
+        }
     }
     
     func getReview<T>(for item: T) async -> String? {
