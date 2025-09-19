@@ -588,9 +588,14 @@ struct ReviewDetailView: View {
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.primary)
                 }
-                Text(reviewText)
-                    .appTextStyle(.secondary)
-                    .lineSpacing(4)
+                if let attributed = try? AttributedString(markdown: reviewText) {
+                    Text(attributed)
+                        .lineSpacing(4)
+                } else {
+                    Text(reviewText)
+                        .appTextStyle(.secondary)
+                        .lineSpacing(4)
+                }
             }
             // Mentions of attached songs below commentary
             if !attachedSongs.isEmpty {
