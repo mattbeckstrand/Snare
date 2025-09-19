@@ -41,7 +41,7 @@ class UnifiedReviewService: ObservableObject {
     
     // MARK: - Unified Review Operations
     
-    func updateReview<T>(for item: T, review: String?, rating: Double?) async throws {
+    func updateReview<T>(for item: T, review: String?, rating: Double?, reviewTitle: String? = nil) async throws {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
@@ -61,11 +61,11 @@ class UnifiedReviewService: ObservableObject {
         do {
             switch item {
             case let song as Song:
-                try await updateSongReviewAndRating(song, review: review, rating: rating)
+                try await updateSongReviewAndRating(song, review: review, rating: rating, reviewTitle: reviewTitle)
             case let album as Album:
-                try await updateAlbumReviewAndRating(album, review: review, rating: rating)
+                try await updateAlbumReviewAndRating(album, review: review, rating: rating, reviewTitle: reviewTitle)
             case let artist as String:
-                try await updateArtistReviewAndRating(artist, review: review, rating: rating)
+                try await updateArtistReviewAndRating(artist, review: review, rating: rating, reviewTitle: reviewTitle)
             default:
                 throw ReviewError.unsupportedType
             }
@@ -138,13 +138,13 @@ class UnifiedReviewService: ObservableObject {
     ///   - review: Optional text
     ///   - rating: Optional rating
     ///   - attachedSongIds: Array of canonical song UUIDs to attach under the review
-    func updateReview(for album: Album, review: String?, rating: Double?, attachedSongIds: [UUID]) async throws {
-        try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: attachedSongIds)
+    func updateReview(for album: Album, review: String?, rating: Double?, attachedSongIds: [UUID], reviewTitle: String? = nil) async throws {
+        try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: attachedSongIds, reviewTitle: reviewTitle)
     }
 
     /// Update an album review ensuring each attached song exists; stores canonical IDs in metadata
     /// Resilient: if a particular song fails to resolve, it will be skipped so posting still succeeds.
-    func updateReview(for album: Album, review: String?, rating: Double?, attachedSongs: [Song]) async throws {
+    func updateReview(for album: Album, review: String?, rating: Double?, attachedSongs: [Song], reviewTitle: String? = nil) async throws {
         var ids: [UUID] = []
         for song in attachedSongs {
             do {
@@ -158,9 +158,9 @@ class UnifiedReviewService: ObservableObject {
             }
         }
         if ids.isEmpty {
-            try await updateAlbumReviewAndRating(album, review: review, rating: rating)
+            try await updateAlbumReviewAndRating(album, review: review, rating: rating, reviewTitle: reviewTitle)
         } else {
-            try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: ids)
+            try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: ids, reviewTitle: reviewTitle)
         }
     }
     
@@ -561,7 +561,7 @@ class UnifiedReviewService: ObservableObject {
     // MARK: - Private Implementation Methods
     
     // Song Operations
-    private func updateSongReviewAndRating(_ song: Song, review: String?, rating: Double?) async throws {
+    private func updateSongReviewAndRating(_ song: Song, review: String?, rating: Double?, reviewTitle: String? = nil) async throws {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
@@ -575,7 +575,7 @@ class UnifiedReviewService: ObservableObject {
         // This preserves the correct artwork from Apple Music/Spotify APIs
         var albumArtUrl = song.albumArtUrl
         
-        let metadata: [String: Any] = [
+        var metadata: [String: Any] = [
             "title": song.title,
             "artist": song.artist,
             "album": song.album,
@@ -583,6 +583,9 @@ class UnifiedReviewService: ObservableObject {
             "spotifyId": song.spotifyId ?? "",
             "appleMusicId": song.appleMusicId ?? ""
         ]
+        if let reviewTitle = reviewTitle, !reviewTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            metadata["reviewTitle"] = reviewTitle
+        }
         let metadataData = try JSONSerialization.data(withJSONObject: metadata)
         let metadataJson = String(data: metadataData, encoding: .utf8)
         
@@ -676,7 +679,7 @@ class UnifiedReviewService: ObservableObject {
     }
     
     // Album Operations
-    private func updateAlbumReviewAndRating(_ album: Album, review: String?, rating: Double?, attachedSongIds: [UUID]? = nil) async throws {
+    private func updateAlbumReviewAndRating(_ album: Album, review: String?, rating: Double?, attachedSongIds: [UUID]? = nil, reviewTitle: String? = nil) async throws {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
@@ -706,6 +709,9 @@ class UnifiedReviewService: ObservableObject {
         if let attachedSongIds = attachedSongIds {
             // If provided (even empty), set explicitly to reflect intent; otherwise preserve
             metadata["attachedSongIds"] = attachedSongIds.map { $0.uuidString }
+        }
+        if let reviewTitle = reviewTitle, !reviewTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            metadata["reviewTitle"] = reviewTitle
         }
         let metadataData = try JSONSerialization.data(withJSONObject: metadata)
         let metadataJson = String(data: metadataData, encoding: .utf8)
@@ -798,7 +804,7 @@ class UnifiedReviewService: ObservableObject {
     }
     
     // Artist Operations
-    private func updateArtistReviewAndRating(_ artist: String, review: String?, rating: Double?) async throws {
+    private func updateArtistReviewAndRating(_ artist: String, review: String?, rating: Double?, reviewTitle: String? = nil) async throws {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
@@ -819,6 +825,14 @@ class UnifiedReviewService: ObservableObject {
         let reviewIdToUse = existingReviews.first?.id ?? UUID().uuidString
         print("[UnifiedReviewService] Updating artist review for \(artist) using id=\(reviewIdToUse)")
 
+        // Build optional metadata for artist (used to store reviewTitle)
+        var metadataJson: String? = nil
+        if let reviewTitle = reviewTitle, !reviewTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let meta: [String: Any] = ["reviewTitle": reviewTitle]
+            let data = try JSONSerialization.data(withJSONObject: meta)
+            metadataJson = String(data: data, encoding: .utf8)
+        }
+
         let favorite = UserFavoriteInsert(
             id: reviewIdToUse,
             user_id: userId.uuidString,
@@ -826,7 +840,7 @@ class UnifiedReviewService: ObservableObject {
             item_id: artist,
             display_order: 0,
             created_at: Date().iso8601String,
-            item_metadata: nil as String?,
+            item_metadata: metadataJson,
             title: artist,
             artist: artist,
             album: nil,
@@ -860,6 +874,63 @@ class UnifiedReviewService: ObservableObject {
             .value
         
         return favorites.first?.review
+    }
+
+    // MARK: - Review Title Loaders
+    func getReviewTitle<T>(for item: T) async -> String? {
+        guard let client = client else { return nil }
+        do {
+            switch item {
+            case let song as Song:
+                let userId = try await client.auth.session.user.id
+                let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
+                let rows: [UserFavorite] = try await client.database
+                    .from("reviews")
+                    .select("item_metadata")
+                    .eq("user_id", value: userId.uuidString)
+                    .eq("item_type", value: "song")
+                    .eq("item_id", value: canonicalSongId.uuidString)
+                    .limit(1)
+                    .execute()
+                    .value
+                return Self.extractReviewTitle(from: rows.first?.itemMetadata)
+            case let album as Album:
+                let userId = try await client.auth.session.user.id
+                let rows: [UserFavorite] = try await client.database
+                    .from("reviews")
+                    .select("item_metadata")
+                    .eq("user_id", value: userId.uuidString)
+                    .eq("item_type", value: "album")
+                    .eq("item_id", value: album.id.uuidString)
+                    .limit(1)
+                    .execute()
+                    .value
+                return Self.extractReviewTitle(from: rows.first?.itemMetadata)
+            case let artist as String:
+                let userId = try await client.auth.session.user.id
+                let rows: [UserFavorite] = try await client.database
+                    .from("reviews")
+                    .select("item_metadata")
+                    .eq("user_id", value: userId.uuidString)
+                    .eq("item_type", value: "artist")
+                    .eq("item_id", value: artist)
+                    .limit(1)
+                    .execute()
+                    .value
+                return Self.extractReviewTitle(from: rows.first?.itemMetadata)
+            default:
+                return nil
+            }
+        } catch {
+            return nil
+        }
+    }
+
+    private static func extractReviewTitle(from jsonString: String?) -> String? {
+        guard let jsonString = jsonString, let data = jsonString.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let t = json["reviewTitle"] as? String, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return t }
+        return nil
     }
     
     private func getArtistRating(_ artist: String) async throws -> Double? {

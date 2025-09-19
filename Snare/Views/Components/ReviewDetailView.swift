@@ -56,6 +56,12 @@ struct ReviewDetailView: View {
     @StateObject private var socialStateManager = SocialStateManager.shared
 
     private let isDiscovery: Bool
+    private var customReviewTitle: String? {
+        guard let meta = favorite.itemMetadata, let data = meta.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let t = json["reviewTitle"] as? String, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return t
+    }
 
     init(favorite: UserFavorite, profile: Profile?, autoFocus: Bool = false, targetCommentId: UUID? = nil) {
         self._favorite = State(initialValue: favorite)
@@ -258,7 +264,7 @@ struct ReviewDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .sheet(isPresented: $isEditing) {
+        .fullScreenCover(isPresented: $isEditing) {
             Group {
                 if favorite.itemType == "song", let song = favorite.toSong() {
                     UnifiedReviewView.create(for: song, isPresented: $isEditing, onSuccess: {
@@ -523,7 +529,7 @@ struct ReviewDetailView: View {
                     // Show album title and artist only
                     if let albumTitle = favorite.title, !albumTitle.isEmpty {
                         Text(albumTitle)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 20, weight: .bold))
                     }
                     if let artist = favorite.artist, !artist.isEmpty {
                         Text(artist)
@@ -533,13 +539,13 @@ struct ReviewDetailView: View {
                     // Show only the artist name
                     if let artistName = favorite.artist ?? favorite.title, !artistName.isEmpty {
                         Text(artistName)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 20, weight: .bold))
                     }
                 } else {
                     // Default (song) – show title, artist, and album
                     if let title = favorite.title, !title.isEmpty {
                         Text(title)
-                            .font(.system(size: 20, weight: .semibold))
+                            .font(.system(size: 20, weight: .bold))
                     }
                     if let artist = favorite.artist, !artist.isEmpty {
                         Text(artist)
@@ -564,6 +570,11 @@ struct ReviewDetailView: View {
             
             // Review text
             if let reviewText = favorite.review, !reviewText.isEmpty {
+                if let t = customReviewTitle {
+                    Text(t)
+                        .font(.system(size: 18, weight: .bold))
+                        .foregroundColor(.primary)
+                }
                 Text(reviewText)
                     .appTextStyle(.secondary)
                     .lineSpacing(4)

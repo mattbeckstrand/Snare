@@ -37,14 +37,17 @@ struct UnifiedReviewView: View {
     // MARK: - State
     @StateObject private var reviewService = UnifiedReviewService.shared
     @State private var reviewText: String = ""
+    @State private var reviewTitle: String = ""
     @State private var rating: Double = 0
     @State private var originalReview: String = ""
     @State private var originalRating: Double = 0
+    @State private var originalTitle: String = ""
     @State private var isSubmitting = false
     @State private var showDeleteAlert = false
     @State private var showFullReview = false
     @State private var validationMessage: String? = nil
     @FocusState private var isTextFieldFocused: Bool
+    @FocusState private var isTitleFieldFocused: Bool
     // Attachments (album reviews)
     @State private var isLoadingTracklist: Bool = false
     @State private var tracklist: [Song] = []
@@ -103,9 +106,8 @@ struct UnifiedReviewView: View {
                         // Hero header with artwork and 5-star input
                         heroHeader
 
-                        // Review text section
+                        // Review text section (full-bleed, no card)
                         reviewTextSection
-                            .sectionCard()
 
                         // Attachments section (albums only)
                         if case .album = contentType {
@@ -564,43 +566,41 @@ struct UnifiedReviewView: View {
                     .foregroundColor(.red)
                     .padding(.top, 4)
             }
-            Text("Write a review")
-                .appTextStyle(.sectionTitle)
-                .foregroundColor(.primary)
-                .padding(.top, 4)
             
-            ZStack(alignment: .topLeading) {
-                // Background with flexible height
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(.systemGray6).opacity(0.5))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .stroke(isTextFieldFocused ? Color.blue.opacity(0.6) : Color.clear, lineWidth: 1)
-                    )
+            // Unified editor (title + body). Full width, aligned, no card.
+            VStack(alignment: .leading, spacing: 10) {
+                TextField("Add a title", text: $reviewTitle)
+                    .font(.system(size: 32, weight: .heavy))
+                    .foregroundColor(.primary)
+                    .focused($isTitleFieldFocused)
 
-                // Subtle, aligned placeholder matching TextEditor styling
-                if reviewText.isEmpty && !isTextFieldFocused {
-                    Text("Share your thoughts...")
-                        .appTextStyle(.body)
-                        .foregroundColor(.secondary)
-                        .padding(.horizontal, 18)
-                        .padding(.top, 14)
-                }
-                
-                TextEditor(text: $reviewText)
-                    .appTextStyle(.body)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.clear)
-                    .scrollContentBackground(.hidden)
-                    .focused($isTextFieldFocused)
-                    .frame(minHeight: 150, maxHeight: 350) // Dynamic height
-                    .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                        isTextFieldFocused = false
+                ZStack(alignment: .topLeading) {
+                    if reviewText.isEmpty && !isTextFieldFocused {
+                        Text("Write a review…")
+                            .font(.system(size: 16))
+                            .foregroundColor(.secondary)
+                            .padding(.top, 2)
                     }
+                    TextEditor(text: $reviewText)
+                        .font(.system(size: 17))
+                        .foregroundColor(.primary)
+                        .frame(minHeight: 240, maxHeight: 600)
+                        .scrollContentBackground(.hidden)
+                        .focused($isTextFieldFocused)
+                        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                            isTextFieldFocused = false
+                        }
+                }
             }
+            .padding(.horizontal, 0)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, -8)
             .contentShape(Rectangle())
             .onTapGesture { isTextFieldFocused = true }
+
+            // Formatting toolbar
+            formattingToolbar
 
             HStack {
                 Spacer()
@@ -610,6 +610,56 @@ struct UnifiedReviewView: View {
             }
         }
         .padding(.leading, -8)
+    }
+
+    // MARK: - Formatting Toolbar
+    private var formattingToolbar: some View {
+        HStack(spacing: 22) {
+            Button(action: { insertBullet() }) {
+                Image(systemName: "list.bullet")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.blue)
+            }
+            // Replace indent with Tab functionality (insert four spaces)
+            Button(action: { insertTab() }) {
+                Image(systemName: "arrow.right.to.line")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.blue)
+            }
+            Spacer()
+            Button(action: { isTextFieldFocused = false; isTitleFieldFocused = false }) {
+                Image(systemName: "keyboard.chevron.compact.down")
+                    .font(.system(size: 18, weight: .bold))
+                    .foregroundColor(.blue)
+            }
+        }
+        .padding(.horizontal, 0)
+        .padding(.vertical, 10)
+    }
+
+    private func insertBullet() {
+        let bullet = "• "
+        if reviewText.isEmpty || reviewText.hasSuffix("\n") {
+            reviewText.append(bullet)
+        } else {
+            reviewText.append("\n" + bullet)
+        }
+    }
+    private func insertTab() {
+        let tab = "    "
+        if reviewText.isEmpty || reviewText.hasSuffix("\n") {
+            reviewText.append(tab)
+        } else {
+            reviewText.append("\n" + tab)
+        }
+    }
+    private func insertQuote() {
+        let prefix = "> "
+        if reviewText.isEmpty || reviewText.hasSuffix("\n") {
+            reviewText.append(prefix)
+        } else {
+            reviewText.append("\n" + prefix)
+        }
     }
 
     // MARK: - Attachments Section (Albums)
@@ -906,9 +956,9 @@ struct UnifiedReviewView: View {
     private var hasChanges: Bool {
         // A change is a new rating, new review text, or attachments change (albums)
         if case .album = contentType {
-            return rating != originalRating || reviewText != originalReview || attachmentsChanged
+            return rating != originalRating || reviewText != originalReview || reviewTitle != originalTitle || attachmentsChanged
         }
-        return rating != originalRating || reviewText != originalReview
+        return rating != originalRating || reviewText != originalReview || reviewTitle != originalTitle
     }
 
     private var attachmentsChanged: Bool {
@@ -1075,6 +1125,8 @@ struct UnifiedReviewView: View {
                     originalReview = data.review
                     originalRating = data.rating
                 }
+                let title = await reviewService.getReviewTitle(for: song) ?? ""
+                await MainActor.run { reviewTitle = title; originalTitle = title }
             case .album(let album):
                 let data = await reviewService.loadReviewData(for: album)
                 await MainActor.run {
@@ -1090,6 +1142,8 @@ struct UnifiedReviewView: View {
                     originalSelectedSongIds = existing
                 }
                 await loadTracklist(for: album)
+                let title = await reviewService.getReviewTitle(for: album) ?? ""
+                await MainActor.run { reviewTitle = title; originalTitle = title }
             case .artist(let artist):
                 let data = await reviewService.loadReviewData(for: artist)
                 await MainActor.run {
@@ -1098,6 +1152,8 @@ struct UnifiedReviewView: View {
                     originalReview = data.review
                     originalRating = data.rating
                 }
+                let title = await reviewService.getReviewTitle(for: artist) ?? ""
+                await MainActor.run { reviewTitle = title; originalTitle = title }
             case .userFavorite:
                 // Data already available from the favorite object
                 break
@@ -1188,7 +1244,7 @@ struct UnifiedReviewView: View {
                 
                 switch contentType {
                 case .song(let song):
-                    try await reviewService.updateReview(for: song, review: reviewToSubmit, rating: ratingToSubmit)
+                    try await reviewService.updateReview(for: song, review: reviewToSubmit, rating: ratingToSubmit, reviewTitle: reviewTitle)
                 case .album(let album):
                     // Persist attachments for albums
                     // Persist ordered attachments. If we have full Song objects from tracklist, map them to match order reliably.
@@ -1196,21 +1252,21 @@ struct UnifiedReviewView: View {
                         // Build Song array in the selected order (if possible)
                         let orderedSongs: [Song] = selectedSongIds.compactMap { id in tracklist.first(where: { $0.id == id }) }
                         if !orderedSongs.isEmpty {
-                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongs: orderedSongs)
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongs: orderedSongs, reviewTitle: reviewTitle)
                         } else {
-                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: selectedSongIds)
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: selectedSongIds, reviewTitle: reviewTitle)
                         }
                     } else {
                         // If user removed all attachments explicitly, clear them; otherwise preserve
                         if attachmentsChanged && !originalSelectedSongIds.isEmpty {
-                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: [])
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: [], reviewTitle: reviewTitle)
                         } else {
                             // Preserve existing attachments by not sending any attachment parameter
-                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit)
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, reviewTitle: reviewTitle)
                         }
                     }
                 case .artist(let artist):
-                    try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit)
+                    try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit, reviewTitle: reviewTitle)
                 case .userFavorite:
                     break
                 }
