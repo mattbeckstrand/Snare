@@ -98,15 +98,10 @@ struct UnifiedReviewView: View {
             VStack(spacing: 0) {
                 // Content
                 ScrollView {
-                    VStack(spacing: 12) {
-                        // Content display section
-                        modalContentSection
-                            .sectionCard()
-                        
-                        // Rating section
-                        ratingSection
-                            .sectionCard()
-                        
+                    VStack(spacing: 16) {
+                        // Hero header with artwork and 5-star input
+                        heroHeader
+
                         // Review text section
                         reviewTextSection
                             .sectionCard()
@@ -146,8 +141,10 @@ struct UnifiedReviewView: View {
             }
         }
         .scrollDismissesKeyboard(.interactively)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationDetents([.fraction(1.0)])
+        .presentationDragIndicator(.hidden)
+        .presentationCornerRadius(0)
+        .ignoresSafeArea()
         .onAppear {
             setupInitialState()
         }
@@ -161,6 +158,170 @@ struct UnifiedReviewView: View {
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Are you sure you want to delete this review? This action cannot be undone.")
+        }
+    }
+
+    // MARK: - Hero Header
+    private var heroHeader: some View {
+        ZStack(alignment: .bottomLeading) {
+            // Artwork background
+            headerArtwork
+                .frame(maxWidth: .infinity)
+                .frame(height: 280)
+                .clipped()
+                .overlay(
+                    // Gradient for readability
+                    LinearGradient(
+                        gradient: Gradient(colors: [Color.black.opacity(0.0), Color.black.opacity(0.55)]),
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .cornerRadius(20)
+                .shadow(color: Color.black.opacity(0.12), radius: 16, x: 0, y: 8)
+
+            // Title + stars
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(contentTitle)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundColor(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if let subtitle = contentSubtitle {
+                        Text(subtitle)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.85))
+                            .lineLimit(1)
+                    }
+                }
+
+                FiveStarRatingInput(rating: $rating, size: 28)
+                    .padding(.top, 4)
+
+                if rating > 0 {
+                    Text(String(format: "%.0f of 5", rating))
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.9))
+                }
+            }
+            .padding(20)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { isTextFieldFocused = false }
+    }
+
+    @ViewBuilder
+    private var headerArtwork: some View {
+        if let urlString = headerArtworkURL, let url = URL(string: urlString), !urlString.isEmpty {
+            KFImage(url)
+                .resizable()
+                .scaledToFill()
+                .background(Color(.secondarySystemBackground))
+        } else {
+            ZStack {
+                LinearGradient(
+                    gradient: Gradient(colors: [Color.blue.opacity(0.25), Color.purple.opacity(0.25)]),
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                HStack(spacing: 12) {
+                    artworkView
+                        .frame(width: 120, height: 120)
+                        .cornerRadius(16)
+                        .shadow(radius: 6)
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+            }
+        }
+    }
+
+    private var headerArtworkURL: String? {
+        switch contentType {
+        case .song(let song):
+            return song.albumArtUrl
+        case .album(let album):
+            return album.artworkUrl
+        case .artist:
+            return nil
+        case .userFavorite(let favorite, _):
+            switch favorite.itemType {
+            case "song":
+                if let song = favorite.toSong() { return song.albumArtUrl }
+                return extractArtUrl(from: favorite.itemMetadata, keys: ["albumArtUrl", "artUrl", "image"])
+            case "album":
+                if let album = favorite.toAlbum() { return album.artworkUrl }
+                return extractArtUrl(from: favorite.itemMetadata, keys: ["albumArtUrl", "artUrl", "image"])
+            case "artist":
+                return extractArtUrl(from: favorite.itemMetadata, keys: ["artistArtUrl", "artUrl", "image"])
+            default:
+                return extractArtUrl(from: favorite.itemMetadata, keys: ["albumArtUrl", "artUrl", "image"]) // best effort
+            }
+        }
+    }
+
+    private func extractArtUrl(from jsonString: String?, keys: [String]) -> String? {
+        guard let jsonString = jsonString, let data = jsonString.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        for key in keys {
+            if let val = json[key] as? String, !val.isEmpty { return val }
+        }
+        return nil
+    }
+
+    // MARK: - Five Star Input
+    struct FiveStarRatingInput: View {
+        @Binding var rating: Double
+        let size: CGFloat
+
+        @State private var isDragging: Bool = false
+
+        var body: some View {
+            HStack(spacing: 8) {
+                ForEach(0..<5, id: \.self) { index in
+                    starView(for: index)
+                        .onTapGesture {
+                            let newValue = Double(index + 1)
+                            rating = newValue
+                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        }
+                }
+            }
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        isDragging = true
+                        updateRatingFromDrag(locationX: value.location.x)
+                    }
+                    .onEnded { _ in
+                        isDragging = false
+                    }
+            )
+        }
+
+        private func starView(for index: Int) -> some View {
+            let lowerBound = Double(index)
+            let symbol: String = {
+                if rating >= lowerBound + 1.0 { return "star.fill" }
+                if rating >= lowerBound + 0.5 { return "star.leadinghalf.filled" }
+                return "star"
+            }()
+            return Image(systemName: symbol)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size, height: size)
+                .foregroundColor(symbol == "star" ? Color.white.opacity(0.7) : Color.yellow)
+                .shadow(color: Color.black.opacity(0.25), radius: 2, x: 0, y: 1)
+                .accessibilityLabel(Text("Rate \(index + 1) stars"))
+        }
+
+        private func updateRatingFromDrag(locationX: CGFloat) {
+            // Convert drag location to 0..5 scale with 0.5 steps
+            let starWidth = size + 8 // size + spacing approximation
+            let raw = max(0, min(5, Double(locationX / starWidth)))
+            let stepped = (raw * 2).rounded() / 2
+            rating = max(0.5, min(5.0, stepped))
         }
     }
     
@@ -402,7 +563,7 @@ struct UnifiedReviewView: View {
                     .foregroundColor(.red)
                     .padding(.top, 4)
             }
-            Text("Add a comment (optional)")
+            Text("Write a review")
                 .appTextStyle(.sectionTitle)
                 .foregroundColor(.primary)
                 .padding(.top, 4)

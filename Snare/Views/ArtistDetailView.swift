@@ -200,7 +200,7 @@ struct ArtistDetailView: View {
         .sheet(isPresented: $showReviewsSheet) {
             ArtistReviewsSheet(artistName: artistName)
         }
-        .sheet(isPresented: $showCreateReviewSheet) {
+        .fullScreenCover(isPresented: $showCreateReviewSheet) {
             UnifiedReviewView.create(for: artistName, isPresented: $showCreateReviewSheet) {
                 // Refresh local state
                 loadUserReviewAndRating()

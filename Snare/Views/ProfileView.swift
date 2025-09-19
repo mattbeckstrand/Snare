@@ -1310,7 +1310,7 @@ struct UnifiedReviewsView: View {
                 Text("Are you sure you want to delete your review of '\(review.title ?? "Unknown")'? This action cannot be undone.")
             }
         }
-        .sheet(isPresented: $showReviewModal) {
+        .fullScreenCover(isPresented: $showReviewModal) {
             if let item = selectedItem {
                 Group {
                     switch item {

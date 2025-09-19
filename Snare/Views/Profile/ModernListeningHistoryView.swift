@@ -88,7 +88,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
             )
         }
         .sheet(isPresented: $showShareSheet) { EmptyView() }
-        .sheet(isPresented: $showReviewModal) {
+        .fullScreenCover(isPresented: $showReviewModal) {
             if let song = selectedSong {
                 UnifiedReviewView.create(
                     for: song,
