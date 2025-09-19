@@ -154,6 +154,12 @@ struct FeedReviewCard: View {
     private var subtitle: String {
         favorite.artist ?? ""
     }
+    private var customReviewTitle: String? {
+        guard let meta = favorite.itemMetadata, let data = meta.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let t = json["reviewTitle"] as? String, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return t
+    }
     
     // Check if current user is the creator
     private var isCurrentUserCreator: Bool {
@@ -259,7 +265,7 @@ struct FeedReviewCard: View {
                         HStack(spacing: 6) {
                             Text(title)
                                 .appTextStyle(.headline)
-                                .fontWeight(.semibold)
+                                .fontWeight(.bold)
                                 .lineLimit(2)
                                 .multilineTextAlignment(.leading)
                             if favorite.itemType == "song", (favorite.song?.isExplicit ?? false) {
@@ -318,6 +324,11 @@ struct FeedReviewCard: View {
                 // Review text
                 if let snippet = reviewSnippet {
                     VStack(alignment: .leading, spacing: 4) {
+                        if let t = customReviewTitle {
+                            Text(t)
+                                .font(.system(size: 16, weight: .bold))
+                                .foregroundColor(.primary)
+                        }
                         Text(isExpanded ? (favorite.review ?? "") : snippet)
                             .appTextStyle(.secondary)
                             .foregroundColor(.primary)

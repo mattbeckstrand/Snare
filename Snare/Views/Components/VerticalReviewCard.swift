@@ -80,7 +80,7 @@ struct VerticalReviewCard: View {
             .onTapGesture(perform: onCardTapped)
             .onAppear(perform: loadSocialData)
             .sheet(isPresented: $showFullReview) { fullReviewSheet }
-            .sheet(isPresented: $isEditing) { editSheet }
+            .fullScreenCover(isPresented: $isEditing) { editSheet }
             .sheet(isPresented: $showComments) { commentsSheet }
             .sheet(isPresented: $showShareSheet) { shareSheet }
         }

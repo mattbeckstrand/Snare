@@ -189,7 +189,7 @@ struct FavoriteSongsSection: View {
                 secondaryButton: .cancel()
             )
         }
-        .sheet(isPresented: $showReviewModal, onDismiss: { lastAddedSongId = nil }) {
+        .fullScreenCover(isPresented: $showReviewModal, onDismiss: { lastAddedSongId = nil }) {
             if let song = songToReview {
                 UnifiedReviewView.create(
                     for: song,

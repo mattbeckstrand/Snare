@@ -63,7 +63,7 @@ struct PopularSongCard: View {
             }
             .hidden()
         )
-        .sheet(isPresented: $showReviewModal) {
+        .fullScreenCover(isPresented: $showReviewModal) {
             UnifiedReviewView.create(
                 for: popularSong.song,
                 isPresented: $showReviewModal,
