@@ -139,7 +139,55 @@ class UnifiedReviewService: ObservableObject {
     ///   - rating: Optional rating
     ///   - attachedSongIds: Array of canonical song UUIDs to attach under the review
     func updateReview(for album: Album, review: String?, rating: Double?, attachedSongIds: [UUID], reviewTitle: String? = nil) async throws {
-        try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: attachedSongIds, reviewTitle: reviewTitle)
+        guard let client = client else {
+            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        // Align behavior with generic updateReview: emit start, success, and background detailed update notifications
+        let reviewId = UUID().uuidString
+        await MainActor.run {
+            NotificationCenter.default.post(name: .reviewPostingStarted, object: reviewId)
+        }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: attachedSongIds, reviewTitle: reviewTitle)
+            self.error = nil
+            await MainActor.run {
+                NotificationCenter.default.post(name: .reviewCreated, object: nil)
+                Analytics.shared.capture(.reviewCreated, properties: [
+                    "item_type": "album",
+                    "has_review_text": (review?.isEmpty == false),
+                    "has_rating": (rating != nil)
+                ])
+            }
+            Task.detached(priority: .background) {
+                do {
+                    try await Task.sleep(nanoseconds: 1_000_000_000)
+                    let currentUserId = try await client.auth.session.user.id.uuidString
+                    let latestReview = try await self.fetchReviewsForAlbum(album, limit: 10).first { $0.userId.lowercased() == currentUserId.lowercased() }
+                    if let fav = latestReview {
+                        await MainActor.run {
+                            NotificationCenter.default.post(name: .reviewUpdated, object: fav)
+                        }
+                    } else {
+                        await MainActor.run {
+                            NotificationCenter.default.post(name: .reviewPostingFailed, object: nil)
+                        }
+                    }
+                } catch {
+                    await MainActor.run {
+                        NotificationCenter.default.post(name: .reviewPostingFailed, object: error)
+                    }
+                }
+            }
+        } catch {
+            let errorMessage = "Failed to update review: \(error.localizedDescription)"
+            self.error = errorMessage
+            await MainActor.run {
+                NotificationCenter.default.post(name: .reviewPostingFailed, object: error)
+            }
+            throw error
+        }
     }
 
     /// Update an album review ensuring each attached song exists; stores canonical IDs in metadata
@@ -158,9 +206,10 @@ class UnifiedReviewService: ObservableObject {
             }
         }
         if ids.isEmpty {
-            try await updateAlbumReviewAndRating(album, review: review, rating: rating, reviewTitle: reviewTitle)
+            // No resolved attachments; preserve any existing attachments and still emit notifications via generic flow
+            try await updateReview(for: album as Album, review: review, rating: rating, reviewTitle: reviewTitle)
         } else {
-            try await updateAlbumReviewAndRating(album, review: review, rating: rating, attachedSongIds: ids, reviewTitle: reviewTitle)
+            try await updateReview(for: album, review: review, rating: rating, attachedSongIds: ids, reviewTitle: reviewTitle)
         }
     }
 
@@ -171,7 +220,54 @@ class UnifiedReviewService: ObservableObject {
     ///   - rating: Optional rating
     ///   - attachedSongIds: Array of canonical song UUIDs to attach under the review
     func updateReview(for artist: String, review: String?, rating: Double?, attachedSongIds: [UUID], reviewTitle: String? = nil) async throws {
-        try await updateArtistReviewAndRating(artist, review: review, rating: rating, attachedSongIds: attachedSongIds, reviewTitle: reviewTitle)
+        guard let client = client else {
+            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        let reviewId = UUID().uuidString
+        await MainActor.run {
+            NotificationCenter.default.post(name: .reviewPostingStarted, object: reviewId)
+        }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            try await updateArtistReviewAndRating(artist, review: review, rating: rating, attachedSongIds: attachedSongIds, reviewTitle: reviewTitle)
+            self.error = nil
+            await MainActor.run {
+                NotificationCenter.default.post(name: .reviewCreated, object: nil)
+                Analytics.shared.capture(.reviewCreated, properties: [
+                    "item_type": "artist",
+                    "has_review_text": (review?.isEmpty == false),
+                    "has_rating": (rating != nil)
+                ])
+            }
+            Task.detached(priority: .background) {
+                do {
+                    try await Task.sleep(nanoseconds: 1_000_000_000)
+                    let currentUserId = try await client.auth.session.user.id.uuidString
+                    let latestReview = try await self.fetchReviewsForArtist(artist, limit: 10).first { $0.userId.lowercased() == currentUserId.lowercased() }
+                    if let fav = latestReview {
+                        await MainActor.run {
+                            NotificationCenter.default.post(name: .reviewUpdated, object: fav)
+                        }
+                    } else {
+                        await MainActor.run {
+                            NotificationCenter.default.post(name: .reviewPostingFailed, object: nil)
+                        }
+                    }
+                } catch {
+                    await MainActor.run {
+                        NotificationCenter.default.post(name: .reviewPostingFailed, object: error)
+                    }
+                }
+            }
+        } catch {
+            let errorMessage = "Failed to update review: \(error.localizedDescription)"
+            self.error = errorMessage
+            await MainActor.run {
+                NotificationCenter.default.post(name: .reviewPostingFailed, object: error)
+            }
+            throw error
+        }
     }
 
     /// Update an artist review ensuring each attached song exists; stores canonical IDs in metadata
@@ -190,9 +286,10 @@ class UnifiedReviewService: ObservableObject {
             }
         }
         if ids.isEmpty {
-            try await updateArtistReviewAndRating(artist, review: review, rating: rating, reviewTitle: reviewTitle)
+            // No resolved attachments; preserve any existing attachments and still emit notifications via generic flow
+            try await updateReview(for: artist, review: review, rating: rating, reviewTitle: reviewTitle)
         } else {
-            try await updateArtistReviewAndRating(artist, review: review, rating: rating, attachedSongIds: ids, reviewTitle: reviewTitle)
+            try await updateReview(for: artist, review: review, rating: rating, attachedSongIds: ids, reviewTitle: reviewTitle)
         }
     }
     

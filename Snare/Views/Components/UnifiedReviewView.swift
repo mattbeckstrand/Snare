@@ -37,6 +37,7 @@ struct UnifiedReviewView: View {
     
     // MARK: - State
     @StateObject private var reviewService = UnifiedReviewService.shared
+    @State private var prefillFavorite: UserFavorite? = nil
     @State private var reviewText: String = ""
     @State private var reviewAttributedText: NSAttributedString = NSAttributedString(string: "")
     @State private var reviewTitle: String = ""
@@ -50,6 +51,8 @@ struct UnifiedReviewView: View {
     @State private var validationMessage: String? = nil
     @FocusState private var isTextFieldFocused: Bool
     @FocusState private var isTitleFieldFocused: Bool
+    // Local presentation for edit from display mode
+    @State private var isEditing = false
     // Attachments (album reviews)
     @State private var isLoadingTracklist: Bool = false
     @State private var tracklist: [Song] = []
@@ -74,6 +77,8 @@ struct UnifiedReviewView: View {
         onUserTapped: (() -> Void)? = nil,
         onCardTapped: (() -> Void)? = nil,
         onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        ,
+        prefillFavorite: UserFavorite? = nil
     ) {
         self.mode = mode
         self.contentType = contentType
@@ -87,6 +92,7 @@ struct UnifiedReviewView: View {
         self.onUserTapped = onUserTapped
         self.onCardTapped = onCardTapped
         self.onAlbumArtTapped = onAlbumArtTapped
+        self._prefillFavorite = State(initialValue: prefillFavorite)
     }
     
     // MARK: - Body
@@ -359,6 +365,20 @@ struct UnifiedReviewView: View {
         }
         .onAppear {
             loadReviewData()
+        }
+        .fullScreenCover(isPresented: $isEditing) {
+            switch contentType {
+            case .userFavorite(let favorite, _):
+                if favorite.itemType == "song", let song = favorite.toSong() {
+                    UnifiedReviewView.create(for: song, isPresented: $isEditing, onSuccess: { })
+                } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                    UnifiedReviewView.create(for: album, isPresented: $isEditing, onSuccess: { })
+                } else if favorite.itemType == "artist", let artistName = favorite.title {
+                    UnifiedReviewView.create(for: artistName, isPresented: $isEditing, onSuccess: { })
+                }
+            default:
+                EmptyView()
+            }
         }
     }
     
@@ -1269,6 +1289,34 @@ struct UnifiedReviewView: View {
     
     // MARK: - Actions
     private func setupInitialState() {
+        // If provided a favorite to prefill from (edit from feed), hydrate immediately for snappy UX
+        if let fav = prefillFavorite {
+            // Pre-populate text and rating
+            let text = fav.review ?? ""
+            let r = fav.rating ?? 0
+            self.reviewText = text
+            self.originalReview = text
+            self.rating = r
+            self.originalRating = r
+            self.reviewAttributedText = markdownToAttributed(text)
+            // Prefill title from metadata if present
+            if let meta = fav.itemMetadata,
+               let data = meta.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let t = json["reviewTitle"] as? String {
+                self.reviewTitle = t
+                self.originalTitle = t
+            }
+            // Prefill attachments (metadata fallback); service fetch will reconcile later
+            if supportsAttachments, let meta = fav.itemMetadata,
+               let data = meta.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let idStrings = json["attachedSongIds"] as? [String] {
+                let ids = idStrings.compactMap { UUID(uuidString: $0) }
+                self.selectedSongIds = ids
+                self.originalSelectedSongIds = ids
+            }
+        }
         loadReviewData()
     }
     
@@ -1531,9 +1579,8 @@ struct UnifiedReviewView: View {
     }
     
     private func presentEditModal() {
-        // This would present the edit modal
-        // For now, we'll just call the onCardTapped to let the parent handle it
-        onCardTapped?()
+        // Present local edit sheet when invoked from display mode
+        isEditing = true
     }
 }
 
@@ -1557,7 +1604,7 @@ extension View {
 // MARK: - Convenience Initializers
 extension UnifiedReviewView {
     // For creating new reviews
-    static func create<T>(for item: T, isPresented: Binding<Bool>, onSuccess: (() -> Void)? = nil) -> UnifiedReviewView {
+    static func create<T>(for item: T, isPresented: Binding<Bool>, onSuccess: (() -> Void)? = nil, prefillFavorite: UserFavorite? = nil) -> UnifiedReviewView {
         let contentType: ContentType
         switch item {
         case let song as Song:
@@ -1574,7 +1621,8 @@ extension UnifiedReviewView {
             mode: .create,
             contentType: contentType,
             isPresented: isPresented,
-            onSuccess: onSuccess
+            onSuccess: onSuccess,
+            prefillFavorite: prefillFavorite
         )
     }
     

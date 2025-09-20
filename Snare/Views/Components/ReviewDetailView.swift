@@ -269,15 +269,15 @@ struct ReviewDetailView: View {
                 if favorite.itemType == "song", let song = favorite.toSong() {
                     UnifiedReviewView.create(for: song, isPresented: $isEditing, onSuccess: {
                         refreshFavorite()
-                    })
+                    }, prefillFavorite: favorite)
                 } else if favorite.itemType == "album", let album = favorite.toAlbum() {
                     UnifiedReviewView.create(for: album, isPresented: $isEditing, onSuccess: {
                         refreshFavorite()
-                    })
+                    }, prefillFavorite: favorite)
                 } else if favorite.itemType == "artist", let artistName = favorite.title {
                     UnifiedReviewView.create(for: artistName, isPresented: $isEditing, onSuccess: {
                         refreshFavorite()
-                    })
+                    }, prefillFavorite: favorite)
                 }
             }
         }
