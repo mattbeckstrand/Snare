@@ -52,14 +52,19 @@ struct SnareApp: App {
                         print("[Theme] Migrated colorSchemePreference from 'system' to 'dark'")
                     }
                     ImageCacheTuner.shared.configure()
-                    StartupPerformanceManager.shared.startOptimizedStartup()
-                    // One-time cache legacy cleanup and weekly index prune
-                    let didCleanupKey = "cache_did_cleanup_v1"
-                    if UserDefaults.standard.bool(forKey: didCleanupKey) == false {
-                        CacheService.shared.cleanupLegacyKeys()
-                        UserDefaults.standard.set(true, forKey: didCleanupKey)
+                    // Start optimized startup off the main thread
+                    Task { @MainActor in
+                        StartupPerformanceManager.shared.startOptimizedStartup()
                     }
-                    CacheService.shared.pruneIndexIfNeeded()
+                    // One-time cache legacy cleanup and weekly index prune off main thread
+                    Task.detached(priority: .background) {
+                        let didCleanupKey = "cache_did_cleanup_v1"
+                        if UserDefaults.standard.bool(forKey: didCleanupKey) == false {
+                            CacheService.shared.cleanupLegacyKeys()
+                            UserDefaults.standard.set(true, forKey: didCleanupKey)
+                        }
+                        CacheService.shared.pruneIndexIfNeeded()
+                    }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     // Handle any pending deep link navigation

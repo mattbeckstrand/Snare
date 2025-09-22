@@ -121,9 +121,9 @@ class AuthViewModel: ObservableObject {
             return
         }
         
-        // PHASE 1 OPTIMIZATION: Reduced timeout from 3 seconds to 1.5 seconds for faster startup
-        // Give the AuthService enough time to restore session with retries
-        try? await Task.sleep(nanoseconds: 1_500_000_000) // 1.5 seconds instead of 3
+        // PHASE 1 OPTIMIZATION: Use a shorter initial wait to unblock UI quickly
+        // Auth restoration will continue in background if needed
+        try? await Task.sleep(nanoseconds: 150_000_000) // 0.15 seconds
         
         if let _ = authService.session {
             await MainActor.run {

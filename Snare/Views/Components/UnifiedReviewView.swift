@@ -65,6 +65,11 @@ struct UnifiedReviewView: View {
     @State private var trackSearchQuery: String = ""
     // Derived CTA state
     private var ctaCanSubmit: Bool { hasExistingReview ? hasChanges : canSubmit }
+    // Performance: debounce markdown conversion while typing
+    @State private var markdownDebounceWorkItem: DispatchWorkItem? = nil
+    // Performance: cache parsed markdown for display mode
+    @State private var cachedDisplayTextKey: String = ""
+    @State private var cachedDisplayAttributed: AttributedString? = nil
     
     // MARK: - Initializers
     init(
@@ -164,6 +169,10 @@ struct UnifiedReviewView: View {
             // If a draft exists for this content, offer to load it
             if let key = draftKey(), draftService.loadDraft(for: key) != nil {
                 showLoadDraftPrompt = true
+            }
+            // Bring keyboard up quickly so the first tap is responsive
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                isTextFieldFocused = true
             }
         }
         .sheet(isPresented: $showTrackSelector) {
@@ -500,13 +509,21 @@ struct UnifiedReviewView: View {
     // MARK: - Review Text View
     private func reviewTextView(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let attributed = try? AttributedString(markdown: displayReviewText(text)) {
+            let displayed = displayReviewText(text)
+            let attributed: AttributedString? = {
+                if cachedDisplayTextKey != displayed {
+                    cachedDisplayAttributed = try? AttributedString(markdown: displayed)
+                    cachedDisplayTextKey = displayed
+                }
+                return cachedDisplayAttributed
+            }()
+            if let attributed = attributed {
                 Text(attributed)
                     .foregroundColor(.secondary)
                     .lineLimit(reviewTextLineLimit)
                     .multilineTextAlignment(.leading)
             } else {
-                Text(displayReviewText(text))
+                Text(displayed)
                     .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .lineLimit(reviewTextLineLimit)
@@ -640,8 +657,12 @@ struct UnifiedReviewView: View {
                         ),
                         command: $editorCommand,
                         onTextChange: { updated in
-                            // Keep markdown in sync for saving and change detection
-                            reviewText = attributedToMarkdown(updated)
+                            // Keep lightweight during typing; debounce updates to SwiftUI state
+                            markdownDebounceWorkItem?.cancel()
+                            let newText = updated.string
+                            let work = DispatchWorkItem { self.reviewText = newText }
+                            markdownDebounceWorkItem = work
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.06, execute: work)
                         },
                         onSelectionAttributesChanged: { isBold, isItalic in
                             isBoldActive = isBold
@@ -680,7 +701,7 @@ struct UnifiedReviewView: View {
 
     private var formattingToolbar: some View {
         HStack(spacing: 22) {
-            Button(action: { editorCommand = .bold }) {
+            Button(action: { isTextFieldFocused = true; editorCommand = .bold }) {
                 Image(systemName: "bold")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundColor(isBoldActive ? .white : .blue)
@@ -688,7 +709,7 @@ struct UnifiedReviewView: View {
                     .background(isBoldActive ? Color.blue : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            Button(action: { editorCommand = .italic }) {
+            Button(action: { isTextFieldFocused = true; editorCommand = .italic }) {
                 Image(systemName: "italic")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundColor(isItalicActive ? .white : .blue)
@@ -696,13 +717,13 @@ struct UnifiedReviewView: View {
                     .background(isItalicActive ? Color.blue : Color.clear)
                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
-            Button(action: { editorCommand = .bullet }) {
+            Button(action: { isTextFieldFocused = true; editorCommand = .bullet }) {
                 Image(systemName: "list.bullet")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundColor(.blue)
             }
             // Replace indent with Tab functionality (insert four spaces)
-            Button(action: { editorCommand = .tab }) {
+            Button(action: { isTextFieldFocused = true; editorCommand = .tab }) {
                 Image(systemName: "arrow.right.to.line")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundColor(.blue)
@@ -1320,7 +1341,14 @@ struct UnifiedReviewView: View {
             self.originalReview = text
             self.rating = r
             self.originalRating = r
-            self.reviewAttributedText = markdownToAttributed(text)
+            // Convert markdown to attributed off the main thread to keep UI responsive
+            let textToConvert = text
+            DispatchQueue.global(qos: .userInitiated).async {
+                let converted = markdownToAttributed(textToConvert)
+                DispatchQueue.main.async {
+                    self.reviewAttributedText = converted
+                }
+            }
             // Prefill title from metadata if present
             if let meta = fav.itemMetadata,
                let data = meta.data(using: .utf8),
@@ -1352,7 +1380,11 @@ struct UnifiedReviewView: View {
                     rating = data.rating
                     originalReview = data.review
                     originalRating = data.rating
-                    reviewAttributedText = markdownToAttributed(data.review)
+                }
+                let toConvert = data.review
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let converted = markdownToAttributed(toConvert)
+                    DispatchQueue.main.async { self.reviewAttributedText = converted }
                 }
                 let title = await reviewService.getReviewTitle(for: song) ?? ""
                 await MainActor.run { reviewTitle = title; originalTitle = title }
@@ -1363,7 +1395,11 @@ struct UnifiedReviewView: View {
                     rating = data.rating
                     originalReview = data.review
                     originalRating = data.rating
-                    reviewAttributedText = markdownToAttributed(data.review)
+                }
+                let toConvertA = data.review
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let converted = markdownToAttributed(toConvertA)
+                    DispatchQueue.main.async { self.reviewAttributedText = converted }
                 }
                 // Also load any previously attached songs
                 let existing = await reviewService.getAttachedSongIds(for: album)
@@ -1381,7 +1417,11 @@ struct UnifiedReviewView: View {
                     rating = data.rating
                     originalReview = data.review
                     originalRating = data.rating
-                    reviewAttributedText = markdownToAttributed(data.review)
+                }
+                let toConvertB = data.review
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let converted = markdownToAttributed(toConvertB)
+                    DispatchQueue.main.async { self.reviewAttributedText = converted }
                 }
                 // Load previously attached songs for artist
                 let existing = await reviewService.getAttachedSongIds(for: artist)
@@ -1638,7 +1678,8 @@ struct UnifiedReviewView: View {
         guard let key = draftKey(), let d = draftService.loadDraft(for: key) else { return }
         reviewTitle = d.title ?? ""
         reviewText = d.body
-        reviewAttributedText = NSAttributedString(string: d.body)
+        // Convert saved markdown to attributed on load for proper styling
+        reviewAttributedText = markdownToAttributed(d.body)
         rating = d.rating
     }
 
@@ -1754,7 +1795,10 @@ struct RichTextView: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: UITextView, context: Context) {
-        if uiView.attributedText != attributedText {
+        if context.coordinator.suppressNextUpdate {
+            // Skip re-applying content when the change just came from the user typing
+            context.coordinator.suppressNextUpdate = false
+        } else if !uiView.attributedText.isEqual(to: attributedText) {
             let bodyFont = (uiView.font ?? UIFont.preferredFont(forTextStyle: .body))
             let normalized = context.coordinator.normalized(attributedText, baseFont: bodyFont)
             let currentSelection = uiView.selectedRange
@@ -1767,13 +1811,17 @@ struct RichTextView: UIViewRepresentable {
         }
 
         if let cmd = command {
-            switch cmd {
-            case .bold: context.coordinator.toggleBold(uiView)
-            case .italic: context.coordinator.toggleItalic(uiView)
-            case .bullet: context.coordinator.insertBullet(uiView)
-            case .tab: context.coordinator.insertTab(uiView)
+            // Defer execution to the next runloop to avoid mutating SwiftUI state during an update cycle,
+            // which can cause view invalidation or crashes when toggling formatting.
+            DispatchQueue.main.async {
+                switch cmd {
+                case .bold: context.coordinator.toggleBold(uiView)
+                case .italic: context.coordinator.toggleItalic(uiView)
+                case .bullet: context.coordinator.insertBullet(uiView)
+                case .tab: context.coordinator.insertTab(uiView)
+                }
+                self.command = nil
             }
-            DispatchQueue.main.async { self.command = nil }
         }
     }
 
@@ -1783,19 +1831,15 @@ struct RichTextView: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: RichTextView
+        var suppressNextUpdate: Bool = false
 
         init(parent: RichTextView) { self.parent = parent }
 
         func textViewDidChange(_ textView: UITextView) {
-            let baseFont = (textView.font ?? UIFont.preferredFont(forTextStyle: .body))
-            let normalized = normalized(textView.attributedText, baseFont: baseFont)
-            if textView.attributedText != normalized {
-                let sel = textView.selectedRange
-                textView.attributedText = normalized
-                textView.selectedRange = sel
-            }
-            parent.attributedText = normalized
-            parent.onTextChange(normalized)
+            // Mark that the next SwiftUI update originates from user typing to avoid re-applying
+            suppressNextUpdate = true
+            parent.attributedText = textView.attributedText
+            parent.onTextChange(textView.attributedText)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {
@@ -1824,9 +1868,12 @@ struct RichTextView: UIViewRepresentable {
                     traits.insert(trait)
                 }
                 if let newDescriptor = currentFont.fontDescriptor.withSymbolicTraits(traits) {
-                    attrs[.font] = UIFont(descriptor: newDescriptor, size: 0)
+                    // Preserve current point size explicitly to avoid invisible text due to size: 0
+                    attrs[.font] = UIFont(descriptor: newDescriptor, size: currentFont.pointSize)
+                    if attrs[.foregroundColor] == nil { attrs[.foregroundColor] = UIColor.label }
                     textView.typingAttributes = attrs
                 }
+                notifySelectionTraits(textView)
                 return
             }
 
@@ -1849,6 +1896,7 @@ struct RichTextView: UIViewRepresentable {
             textView.selectedRange = selectedRange
             parent.attributedText = mutable
             parent.onTextChange(mutable)
+            notifySelectionTraits(textView)
         }
 
         func toggleBold(_ textView: UITextView) { applyTrait(.traitBold, to: textView) }
@@ -1886,7 +1934,6 @@ struct RichTextView: UIViewRepresentable {
             textView.selectedRange = newCursor
             parent.attributedText = mutable
             parent.onTextChange(mutable)
-            notifySelectionTraits(textView)
             notifySelectionTraits(textView)
         }
 
