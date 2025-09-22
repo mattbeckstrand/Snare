@@ -440,11 +440,11 @@ struct HomeView: View {
             }
             // Discovery sheet removed (reviews-only)
             // Handle direct profile navigation requests (e.g., mentions tapped in feed)
-            .sheet(isPresented: $showSongSelectionForReview) {
+            .fullScreenCover(isPresented: $showSongSelectionForReview) {
                 ReviewYourMusicView(viewModel: ProfileViewModel.shared)
                     .environmentObject(authViewModel)
             }
-            .sheet(isPresented: $showScenarioCompose) {
+            .fullScreenCover(isPresented: $showScenarioCompose) {
                 ScenarioComposeSheet()
                     .environmentObject(authViewModel)
             }
