@@ -37,6 +37,7 @@ struct UnifiedReviewView: View {
     
     // MARK: - State
     @StateObject private var reviewService = UnifiedReviewService.shared
+    private let draftService = ReviewDraftService.shared
     @State private var prefillFavorite: UserFavorite? = nil
     @State private var reviewText: String = ""
     @State private var reviewAttributedText: NSAttributedString = NSAttributedString(string: "")
@@ -49,6 +50,8 @@ struct UnifiedReviewView: View {
     @State private var showDeleteAlert = false
     @State private var showFullReview = false
     @State private var validationMessage: String? = nil
+    @State private var showDraftActionSheet: Bool = false
+    @State private var showLoadDraftPrompt: Bool = false
     @FocusState private var isTextFieldFocused: Bool
     @FocusState private var isTitleFieldFocused: Bool
     // Local presentation for edit from display mode
@@ -132,7 +135,7 @@ struct UnifiedReviewView: View {
             .navigationBarBackButtonHidden(true)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    FrostedIconButton(systemName: "chevron.left", action: { isPresented = false })
+                    FrostedIconButton(systemName: "chevron.left", action: { showDraftActionSheet = true })
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -158,6 +161,10 @@ struct UnifiedReviewView: View {
         .ignoresSafeArea()
         .onAppear {
             setupInitialState()
+            // If a draft exists for this content, offer to load it
+            if let key = draftKey(), draftService.loadDraft(for: key) != nil {
+                showLoadDraftPrompt = true
+            }
         }
         .sheet(isPresented: $showTrackSelector) {
             NavigationView { trackSelectorView }
@@ -169,6 +176,21 @@ struct UnifiedReviewView: View {
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Are you sure you want to delete this review? This action cannot be undone.")
+        }
+        .confirmationDialog("", isPresented: $showDraftActionSheet, titleVisibility: .hidden) {
+            Button("Delete", role: .destructive) { 
+                // Do not save draft; just close
+                isPresented = false 
+            }
+            Button("Save draft") { saveDraftAndClose() }
+            Button("Cancel", role: .cancel) { }
+        }
+        .alert("Draft available", isPresented: $showLoadDraftPrompt) {
+            Button("Use draft") { loadDraft() }
+            Button("Discard", role: .destructive) { discardDraft() }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("You have a saved draft for this \(contentTypeName).")
         }
     }
 
@@ -1531,6 +1553,8 @@ struct UnifiedReviewView: View {
                 
                 await MainActor.run {
                     isSubmitting = false
+                    // Clear any saved draft upon success
+                    discardDraft()
                     isPresented = false
                     onSuccess?()
 
@@ -1581,6 +1605,45 @@ struct UnifiedReviewView: View {
     private func presentEditModal() {
         // Present local edit sheet when invoked from display mode
         isEditing = true
+    }
+
+    // MARK: - Drafts
+    private func draftKey() -> String? {
+        switch contentType {
+        case .song(let song):
+            return "song_\(song.id.uuidString.lowercased())"
+        case .album(let album):
+            return "album_\(album.id.uuidString.lowercased())"
+        case .artist(let artistName):
+            // Use normalized artist name as key
+            let key = artistName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !key.isEmpty else { return nil }
+            return "artist_\(key)"
+        case .userFavorite:
+            return nil
+        }
+    }
+
+    private func saveDraftAndClose() {
+        guard let key = draftKey() else { isPresented = false; return }
+        let draft = ReviewDraftService.Draft(title: reviewTitle.isEmpty ? nil : reviewTitle,
+                                             body: attributedToMarkdown(reviewAttributedText),
+                                             rating: rating,
+                                             updatedAt: Date())
+        draftService.saveDraft(draft, for: key)
+        isPresented = false
+    }
+
+    private func loadDraft() {
+        guard let key = draftKey(), let d = draftService.loadDraft(for: key) else { return }
+        reviewTitle = d.title ?? ""
+        reviewText = d.body
+        reviewAttributedText = NSAttributedString(string: d.body)
+        rating = d.rating
+    }
+
+    private func discardDraft() {
+        if let key = draftKey() { draftService.clearDraft(for: key) }
     }
 }
 
