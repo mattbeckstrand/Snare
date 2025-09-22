@@ -70,6 +70,7 @@ struct UnifiedReviewView: View {
     // Performance: cache parsed markdown for display mode
     @State private var cachedDisplayTextKey: String = ""
     @State private var cachedDisplayAttributed: AttributedString? = nil
+    @State private var showOriginalOverlay: Bool = false
     
     // MARK: - Initializers
     init(
@@ -140,7 +141,13 @@ struct UnifiedReviewView: View {
             .navigationBarBackButtonHidden(true)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    FrostedIconButton(systemName: "chevron.left", action: { showDraftActionSheet = true })
+                    FrostedIconButton(systemName: "chevron.left", action: {
+                        if isEditingExisting {
+                            isPresented = false
+                        } else {
+                            showDraftActionSheet = true
+                        }
+                    })
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -166,9 +173,11 @@ struct UnifiedReviewView: View {
         .ignoresSafeArea()
         .onAppear {
             setupInitialState()
-            // If a draft exists for this content, offer to load it
-            if let key = draftKey(), draftService.loadDraft(for: key) != nil {
-                showLoadDraftPrompt = true
+            // If a draft exists for this content, offer to load it (new review only)
+            if !isEditingExisting {
+                if let key = draftKey(), draftService.loadDraft(for: key) != nil {
+                    showLoadDraftPrompt = true
+                }
             }
             // Bring keyboard up quickly so the first tap is responsive
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -397,6 +406,49 @@ struct UnifiedReviewView: View {
         .onAppear {
             loadReviewData()
         }
+        // Original text overlay when tapping the Edited label
+        .overlay(alignment: .center) {
+            if showOriginalOverlay, let original = previousReviewText {
+                ZStack {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .onTapGesture { withAnimation { showOriginalOverlay = false } }
+                    VStack(spacing: 12) {
+                        HStack {
+                            Text("Original")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button(action: { withAnimation { showOriginalOverlay = false } }) {
+                                Image(systemName: "xmark")
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .padding(.bottom, 2)
+                        ScrollView {
+                            if let attr = try? AttributedString(markdown: original) {
+                                Text(attr)
+                                    .foregroundColor(.primary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Text(original)
+                                    .foregroundColor(.primary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .frame(maxHeight: 280)
+                    }
+                    .padding(16)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(.systemBackground))
+                            .shadow(color: Color.black.opacity(0.2), radius: 16, x: 0, y: 6)
+                    )
+                    .padding(.horizontal, 24)
+                }
+                .transition(.opacity)
+            }
+        }
         .fullScreenCover(isPresented: $isEditing) {
             switch contentType {
             case .userFavorite(let favorite, _):
@@ -431,10 +483,21 @@ struct UnifiedReviewView: View {
                         Text(profile.display_name ?? profile.username ?? "Unknown")
                             .appTextStyle(.body)
                             .foregroundColor(.primary)
-                        
-                        Text(currentUserFavorite?.createdAt ?? Date(), style: .time)
-                            .appTextStyle(.secondary)
-                            .foregroundColor(.secondary)
+                        HStack(spacing: 6) {
+                            Text(currentUserFavorite?.createdAt ?? Date(), style: .time)
+                                .appTextStyle(.secondary)
+                                .foregroundColor(.secondary)
+                            if let _ = editedAtDate, let label = editedLabel {
+                                Button(action: { withAnimation { showOriginalOverlay = true } }) {
+                                    Text(label)
+                                        .appTextStyle(.secondary)
+                                        .foregroundColor(.secondary)
+                                        .underline(false)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                                .disabled(previousReviewText == nil)
+                            }
+                        }
                     }
                 }
             }
@@ -1135,6 +1198,10 @@ struct UnifiedReviewView: View {
     private var hasExistingReview: Bool {
         !originalReview.isEmpty || originalRating > 0
     }
+
+    private var isEditingExisting: Bool {
+        prefillFavorite != nil || hasExistingReview
+    }
     
     private var contentTypeName: String {
         switch contentType {
@@ -1271,6 +1338,37 @@ struct UnifiedReviewView: View {
         }
         
         return text.count > 100
+    }
+
+    // Determine if the review has an editedAt watermark in metadata
+    private var editedAtDate: Date? {
+        guard let meta = currentUserFavorite?.itemMetadata,
+              let data = meta.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let edited = json["editedAt"] as? String {
+            return ISO8601DateFormatter().date(from: edited)
+        }
+        return nil
+    }
+
+    private var editedLabel: String? {
+        guard let date = editedAtDate else { return nil }
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .abbreviated
+        let rel = f.localizedString(for: date, relativeTo: Date())
+        // Remove “ago” for a tighter label like “Edited 3m”
+        let trimmed = rel.replacingOccurrences(of: " ago", with: "")
+        return "Edited \(trimmed)"
+    }
+
+    private var previousReviewText: String? {
+        guard let meta = currentUserFavorite?.itemMetadata,
+              let data = meta.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let prev = json["previousReview"] as? String, !prev.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return prev
+        }
+        return nil
     }
 
     // MARK: - Markdown <-> AttributedString helpers

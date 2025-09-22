@@ -46,6 +46,7 @@ struct ReviewDetailView: View {
     @State private var isLoadingLike = false
     @State private var attachedSongs: [Song] = []
     @State private var isOpeningSongId: UUID? = nil
+    @State private var showOriginalOverlay = false
 
 
 
@@ -61,6 +62,31 @@ struct ReviewDetailView: View {
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let t = json["reviewTitle"] as? String, !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         return t
+    }
+
+    private var editedAtDate: Date? {
+        guard let meta = favorite.itemMetadata,
+              let data = meta.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let edited = json["editedAt"] as? String else { return nil }
+        return ISO8601DateFormatter().date(from: edited)
+    }
+
+    private var editedLabel: String? {
+        guard let date = editedAtDate else { return nil }
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .abbreviated
+        return "Edited " + f.localizedString(for: date, relativeTo: Date())
+    }
+
+    private var previousReviewText: String? {
+        guard let meta = favorite.itemMetadata,
+              let data = meta.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        if let prev = json["previousReview"] as? String, !prev.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return prev
+        }
+        return nil
     }
 
     init(favorite: UserFavorite, profile: Profile?, autoFocus: Bool = false, targetCommentId: UUID? = nil) {
@@ -366,6 +392,49 @@ struct ReviewDetailView: View {
                 )
             ) { EmptyView() }
         )
+        // Original text overlay when tapping the Edited label
+        .overlay(alignment: .center) {
+            if showOriginalOverlay, let original = previousReviewText {
+                ZStack {
+                    Color.black.opacity(0.45)
+                        .ignoresSafeArea()
+                        .onTapGesture { withAnimation { showOriginalOverlay = false } }
+                    VStack(spacing: 12) {
+                        HStack {
+                            Text("Original")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(.secondary)
+                            Spacer()
+                            Button(action: { withAnimation { showOriginalOverlay = false } }) {
+                                Image(systemName: "xmark")
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .padding(.bottom, 2)
+                        ScrollView {
+                            if let attr = try? AttributedString(markdown: original) {
+                                Text(attr)
+                                    .foregroundColor(.primary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                Text(original)
+                                    .foregroundColor(.primary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                        .frame(maxHeight: 280)
+                    }
+                    .padding(16)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(.systemBackground))
+                            .shadow(color: Color.black.opacity(0.2), radius: 16, x: 0, y: 6)
+                    )
+                    .padding(.horizontal, 24)
+                }
+                .transition(.opacity)
+            }
+        }
         .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
             UserProfileView(userID: profileId, showCustomNavBar: true)
         }
@@ -627,9 +696,27 @@ struct ReviewDetailView: View {
     }
 
     private var postMetadata: some View {
-        Text(favorite.createdAt.formatted(date: .omitted, time: .shortened) + " · " + favorite.createdAt.formatted(date: .long, time: .omitted))
-            .appTextStyle(.secondary)
-            .foregroundColor(.secondary)
+        Group {
+            if let edited = editedAtDate {
+                Button(action: { withAnimation { showOriginalOverlay = true } }) {
+                    HStack(spacing: 6) {
+                        Text("Last edited " + edited.formatted(date: .omitted, time: .shortened))
+                        Text("· " + edited.formatted(date: .numeric, time: .omitted))
+                    }
+                }
+                .buttonStyle(PlainButtonStyle())
+                .disabled(previousReviewText == nil)
+                .appTextStyle(.secondary)
+                .foregroundColor(.secondary)
+            } else {
+                HStack(spacing: 6) {
+                    Text(favorite.createdAt.formatted(date: .omitted, time: .shortened))
+                    Text("· " + favorite.createdAt.formatted(date: .long, time: .omitted))
+                }
+                .appTextStyle(.secondary)
+                .foregroundColor(.secondary)
+            }
+        }
     }
 
     private var socialActionsBar: some View {
