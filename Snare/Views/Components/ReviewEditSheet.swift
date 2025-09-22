@@ -14,6 +14,8 @@ struct ReviewEditSheet: View {
     @State private var tracklist: [Song] = []
     @State private var isLoadingTracklist: Bool = false
     @State private var selectedSongIds: [UUID] = []
+    @State private var originalSelectedSongIds: [UUID] = []
+    @State private var attachmentsChanged: Bool = false
     @State private var showTrackSelector: Bool = false
     
     init(review: UserFavorite, onDismiss: @escaping () -> Void, onSave: @escaping (String, Double?) -> Void) {
@@ -129,8 +131,12 @@ struct ReviewEditSheet: View {
                                 try await reviewService.updateReview(for: album, review: trimmedText, rating: editedRating > 0 ? editedRating : nil, attachedSongIds: selectedSongIds)
                             }
                         } else {
-                            // Do not clear attachments if none changed; update only text/rating
-                            try await reviewService.updateReview(for: album, review: trimmedText, rating: editedRating > 0 ? editedRating : nil)
+                            // If user cleared attachments explicitly, send empty list; otherwise preserve
+                            if attachmentsChanged && !originalSelectedSongIds.isEmpty {
+                                try await reviewService.updateReview(for: album, review: trimmedText, rating: editedRating > 0 ? editedRating : nil, attachedSongIds: [])
+                            } else {
+                                try await reviewService.updateReview(for: album, review: trimmedText, rating: editedRating > 0 ? editedRating : nil)
+                            }
                         }
                     }
                 case "artist":
@@ -204,7 +210,11 @@ struct ReviewEditSheet: View {
                 await loadTracklist(for: album)
                 // Load existing attachments from metadata
                 let existing = await reviewService.getAttachedSongIds(for: album)
-                await MainActor.run { self.selectedSongIds = existing }
+                await MainActor.run {
+                    self.selectedSongIds = existing
+                    self.originalSelectedSongIds = existing
+                    self.attachmentsChanged = false
+                }
             }
         }
     }
@@ -293,6 +303,7 @@ struct ReviewEditSheet: View {
     }
     private func toggleAttachment(_ song: Song) {
         if let idx = selectedSongIds.firstIndex(of: song.id) { selectedSongIds.remove(at: idx) } else { selectedSongIds.append(song.id) }
+        attachmentsChanged = true
     }
     private func moveAttachment(from: Int, to: Int) {
         guard from != to, from >= 0, to >= 0, from < selectedSongIds.count, to < selectedSongIds.count else { return }
@@ -300,6 +311,7 @@ struct ReviewEditSheet: View {
         let item = ids.remove(at: from)
         ids.insert(item, at: to)
         selectedSongIds = ids
+        attachmentsChanged = true
     }
-    private func removeAttachment(at index: Int) { guard index >= 0 && index < selectedSongIds.count else { return }; selectedSongIds.remove(at: index) }
+    private func removeAttachment(at index: Int) { guard index >= 0 && index < selectedSongIds.count else { return }; selectedSongIds.remove(at: index); attachmentsChanged = true }
 } 

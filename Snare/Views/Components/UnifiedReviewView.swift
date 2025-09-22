@@ -37,6 +37,8 @@ struct UnifiedReviewView: View {
     
     // MARK: - State
     @StateObject private var reviewService = UnifiedReviewService.shared
+    private let draftService = ReviewDraftService.shared
+    @State private var prefillFavorite: UserFavorite? = nil
     @State private var reviewText: String = ""
     @State private var reviewAttributedText: NSAttributedString = NSAttributedString(string: "")
     @State private var reviewTitle: String = ""
@@ -48,8 +50,12 @@ struct UnifiedReviewView: View {
     @State private var showDeleteAlert = false
     @State private var showFullReview = false
     @State private var validationMessage: String? = nil
+    @State private var showDraftActionSheet: Bool = false
+    @State private var showLoadDraftPrompt: Bool = false
     @FocusState private var isTextFieldFocused: Bool
     @FocusState private var isTitleFieldFocused: Bool
+    // Local presentation for edit from display mode
+    @State private var isEditing = false
     // Attachments (album reviews)
     @State private var isLoadingTracklist: Bool = false
     @State private var tracklist: [Song] = []
@@ -74,6 +80,8 @@ struct UnifiedReviewView: View {
         onUserTapped: (() -> Void)? = nil,
         onCardTapped: (() -> Void)? = nil,
         onAlbumArtTapped: ((UserFavorite) -> Void)? = nil
+        ,
+        prefillFavorite: UserFavorite? = nil
     ) {
         self.mode = mode
         self.contentType = contentType
@@ -87,6 +95,7 @@ struct UnifiedReviewView: View {
         self.onUserTapped = onUserTapped
         self.onCardTapped = onCardTapped
         self.onAlbumArtTapped = onAlbumArtTapped
+        self._prefillFavorite = State(initialValue: prefillFavorite)
     }
     
     // MARK: - Body
@@ -126,7 +135,7 @@ struct UnifiedReviewView: View {
             .navigationBarBackButtonHidden(true)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    FrostedIconButton(systemName: "chevron.left", action: { isPresented = false })
+                    FrostedIconButton(systemName: "chevron.left", action: { showDraftActionSheet = true })
                 }
                 
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -152,6 +161,10 @@ struct UnifiedReviewView: View {
         .ignoresSafeArea()
         .onAppear {
             setupInitialState()
+            // If a draft exists for this content, offer to load it
+            if let key = draftKey(), draftService.loadDraft(for: key) != nil {
+                showLoadDraftPrompt = true
+            }
         }
         .sheet(isPresented: $showTrackSelector) {
             NavigationView { trackSelectorView }
@@ -163,6 +176,21 @@ struct UnifiedReviewView: View {
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Are you sure you want to delete this review? This action cannot be undone.")
+        }
+        .confirmationDialog("", isPresented: $showDraftActionSheet, titleVisibility: .hidden) {
+            Button("Delete", role: .destructive) { 
+                // Do not save draft; just close
+                isPresented = false 
+            }
+            Button("Save draft") { saveDraftAndClose() }
+            Button("Cancel", role: .cancel) { }
+        }
+        .alert("Draft available", isPresented: $showLoadDraftPrompt) {
+            Button("Use draft") { loadDraft() }
+            Button("Discard", role: .destructive) { discardDraft() }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("You have a saved draft for this \(contentTypeName).")
         }
     }
 
@@ -359,6 +387,20 @@ struct UnifiedReviewView: View {
         }
         .onAppear {
             loadReviewData()
+        }
+        .fullScreenCover(isPresented: $isEditing) {
+            switch contentType {
+            case .userFavorite(let favorite, _):
+                if favorite.itemType == "song", let song = favorite.toSong() {
+                    UnifiedReviewView.create(for: song, isPresented: $isEditing, onSuccess: { })
+                } else if favorite.itemType == "album", let album = favorite.toAlbum() {
+                    UnifiedReviewView.create(for: album, isPresented: $isEditing, onSuccess: { })
+                } else if favorite.itemType == "artist", let artistName = favorite.title {
+                    UnifiedReviewView.create(for: artistName, isPresented: $isEditing, onSuccess: { })
+                }
+            default:
+                EmptyView()
+            }
         }
     }
     
@@ -1269,6 +1311,34 @@ struct UnifiedReviewView: View {
     
     // MARK: - Actions
     private func setupInitialState() {
+        // If provided a favorite to prefill from (edit from feed), hydrate immediately for snappy UX
+        if let fav = prefillFavorite {
+            // Pre-populate text and rating
+            let text = fav.review ?? ""
+            let r = fav.rating ?? 0
+            self.reviewText = text
+            self.originalReview = text
+            self.rating = r
+            self.originalRating = r
+            self.reviewAttributedText = markdownToAttributed(text)
+            // Prefill title from metadata if present
+            if let meta = fav.itemMetadata,
+               let data = meta.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let t = json["reviewTitle"] as? String {
+                self.reviewTitle = t
+                self.originalTitle = t
+            }
+            // Prefill attachments (metadata fallback); service fetch will reconcile later
+            if supportsAttachments, let meta = fav.itemMetadata,
+               let data = meta.data(using: .utf8),
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let idStrings = json["attachedSongIds"] as? [String] {
+                let ids = idStrings.compactMap { UUID(uuidString: $0) }
+                self.selectedSongIds = ids
+                self.originalSelectedSongIds = ids
+            }
+        }
         loadReviewData()
     }
     
@@ -1483,6 +1553,8 @@ struct UnifiedReviewView: View {
                 
                 await MainActor.run {
                     isSubmitting = false
+                    // Clear any saved draft upon success
+                    discardDraft()
                     isPresented = false
                     onSuccess?()
 
@@ -1531,9 +1603,47 @@ struct UnifiedReviewView: View {
     }
     
     private func presentEditModal() {
-        // This would present the edit modal
-        // For now, we'll just call the onCardTapped to let the parent handle it
-        onCardTapped?()
+        // Present local edit sheet when invoked from display mode
+        isEditing = true
+    }
+
+    // MARK: - Drafts
+    private func draftKey() -> String? {
+        switch contentType {
+        case .song(let song):
+            return "song_\(song.id.uuidString.lowercased())"
+        case .album(let album):
+            return "album_\(album.id.uuidString.lowercased())"
+        case .artist(let artistName):
+            // Use normalized artist name as key
+            let key = artistName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !key.isEmpty else { return nil }
+            return "artist_\(key)"
+        case .userFavorite:
+            return nil
+        }
+    }
+
+    private func saveDraftAndClose() {
+        guard let key = draftKey() else { isPresented = false; return }
+        let draft = ReviewDraftService.Draft(title: reviewTitle.isEmpty ? nil : reviewTitle,
+                                             body: attributedToMarkdown(reviewAttributedText),
+                                             rating: rating,
+                                             updatedAt: Date())
+        draftService.saveDraft(draft, for: key)
+        isPresented = false
+    }
+
+    private func loadDraft() {
+        guard let key = draftKey(), let d = draftService.loadDraft(for: key) else { return }
+        reviewTitle = d.title ?? ""
+        reviewText = d.body
+        reviewAttributedText = NSAttributedString(string: d.body)
+        rating = d.rating
+    }
+
+    private func discardDraft() {
+        if let key = draftKey() { draftService.clearDraft(for: key) }
     }
 }
 
@@ -1557,7 +1667,7 @@ extension View {
 // MARK: - Convenience Initializers
 extension UnifiedReviewView {
     // For creating new reviews
-    static func create<T>(for item: T, isPresented: Binding<Bool>, onSuccess: (() -> Void)? = nil) -> UnifiedReviewView {
+    static func create<T>(for item: T, isPresented: Binding<Bool>, onSuccess: (() -> Void)? = nil, prefillFavorite: UserFavorite? = nil) -> UnifiedReviewView {
         let contentType: ContentType
         switch item {
         case let song as Song:
@@ -1574,7 +1684,8 @@ extension UnifiedReviewView {
             mode: .create,
             contentType: contentType,
             isPresented: isPresented,
-            onSuccess: onSuccess
+            onSuccess: onSuccess,
+            prefillFavorite: prefillFavorite
         )
     }
     
