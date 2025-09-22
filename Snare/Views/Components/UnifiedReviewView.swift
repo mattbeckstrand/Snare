@@ -65,6 +65,11 @@ struct UnifiedReviewView: View {
     @State private var trackSearchQuery: String = ""
     // Derived CTA state
     private var ctaCanSubmit: Bool { hasExistingReview ? hasChanges : canSubmit }
+    // Performance: debounce markdown conversion while typing
+    @State private var markdownDebounceWorkItem: DispatchWorkItem? = nil
+    // Performance: cache parsed markdown for display mode
+    @State private var cachedDisplayTextKey: String = ""
+    @State private var cachedDisplayAttributed: AttributedString? = nil
     
     // MARK: - Initializers
     init(
@@ -500,13 +505,21 @@ struct UnifiedReviewView: View {
     // MARK: - Review Text View
     private func reviewTextView(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let attributed = try? AttributedString(markdown: displayReviewText(text)) {
+            let displayed = displayReviewText(text)
+            let attributed: AttributedString? = {
+                if cachedDisplayTextKey != displayed {
+                    cachedDisplayAttributed = try? AttributedString(markdown: displayed)
+                    cachedDisplayTextKey = displayed
+                }
+                return cachedDisplayAttributed
+            }()
+            if let attributed = attributed {
                 Text(attributed)
                     .foregroundColor(.secondary)
                     .lineLimit(reviewTextLineLimit)
                     .multilineTextAlignment(.leading)
             } else {
-                Text(displayReviewText(text))
+                Text(displayed)
                     .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .lineLimit(reviewTextLineLimit)
@@ -640,8 +653,16 @@ struct UnifiedReviewView: View {
                         ),
                         command: $editorCommand,
                         onTextChange: { updated in
-                            // Keep markdown in sync for saving and change detection
-                            reviewText = attributedToMarkdown(updated)
+                            // Debounce markdown conversion to keep typing smooth
+                            markdownDebounceWorkItem?.cancel()
+                            let work = DispatchWorkItem { [updatedString = updated] in
+                                let md = attributedToMarkdown(updatedString)
+                                DispatchQueue.main.async {
+                                    reviewText = md
+                                }
+                            }
+                            markdownDebounceWorkItem = work
+                            DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.15, execute: work)
                         },
                         onSelectionAttributesChanged: { isBold, isItalic in
                             isBoldActive = isBold
@@ -1638,7 +1659,8 @@ struct UnifiedReviewView: View {
         guard let key = draftKey(), let d = draftService.loadDraft(for: key) else { return }
         reviewTitle = d.title ?? ""
         reviewText = d.body
-        reviewAttributedText = NSAttributedString(string: d.body)
+        // Convert saved markdown to attributed on load for proper styling
+        reviewAttributedText = markdownToAttributed(d.body)
         rating = d.rating
     }
 

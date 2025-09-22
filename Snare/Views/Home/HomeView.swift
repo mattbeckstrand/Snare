@@ -311,7 +311,13 @@ struct HomeView: View {
             }
         }
         .confirmationDialog("Create", isPresented: $showCreateChooser, titleVisibility: .visible) {
-            Button("Write a Review") { showSongSelectionForReview = true }
+            Button("Write a Review") {
+                // Dismiss the chooser first to avoid a presentation race, then present selector
+                showCreateChooser = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    showSongSelectionForReview = true
+                }
+            }
             Button("Start Scenario Post") { showScenarioCompose = true }
             Button("Cancel", role: .cancel) { }
         }
