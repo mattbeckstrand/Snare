@@ -125,6 +125,7 @@ struct AdminDashboardView: View {
                 Text("Reports").tag(0)
                 Text("Statistics").tag(1)
                 Text("Scenarios").tag(2)
+                Text("Features").tag(3)
             }
             .pickerStyle(SegmentedPickerStyle())
             .padding()
@@ -133,6 +134,7 @@ struct AdminDashboardView: View {
                 reportsView.tag(0)
                 statisticsView.tag(1)
                 AdminScenariosView().tag(2)
+                adminFeaturesView.tag(3)
             }
             .tabViewStyle(PageTabViewStyle(indexDisplayMode: .never))
         }
@@ -239,6 +241,12 @@ struct AdminDashboardView: View {
             }
             .padding()
         }
+    }
+
+    @ViewBuilder
+    private var adminFeaturesView: some View {
+        AdminFeaturesManagerView()
+            .padding(.horizontal)
     }
     
     @ViewBuilder

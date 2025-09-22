@@ -15,117 +15,6 @@ struct HomeFeedView: View {
             if selectedFeedSegment == 0 {
                 // FOLLOWING FEED (existing behavior using cached data)
                 if !homeViewCache.cachedFollowingActivity.isEmpty {
-                    // Scenario banner carousel (top)
-                    let scenarioItems: [ScenarioWithStats] = homeViewCache.cachedFollowingActivity.compactMap { item in
-                        if case .scenario(let sws) = item { return sws } else { return nil }
-                    }
-                    if !scenarioItems.isEmpty {
-                        GeometryReader { geometry in
-                            let peekWidth: CGFloat = 12 // show a subtle peek of next card
-                            let cardWidth = geometry.size.width - 24 - peekWidth // preserve 12pt outer padding
-                            if #available(iOS 17.0, *) {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    LazyHStack(spacing: 12) {
-                                        ForEach(Array(scenarioItems.enumerated()), id: \ .element.scenario.id) { index, sws in
-                                            ScenarioCard(
-                                                scenarioWithStats: sws,
-                                                onViewResults: { scenario in
-                                                    selectedScenarioForResults = scenario
-                                                },
-                                                onOwnerTapped: { ownerId in
-                                                    selectedProfileId = ownerId
-                                                },
-                                                showCTA: false,
-                                                emphasizeText: false,
-                                                compact: true,
-                                                fixedHeight: 150
-                                            )
-                                            .frame(width: cardWidth)
-                                            .contentShape(Rectangle())
-                                            .padding(.leading, index == 0 ? 12 : 0)
-                                            .padding(.trailing, index == scenarioItems.count - 1 ? 12 : 0)
-                                        }
-                                    }
-                                    .scrollTargetLayout()
-                                }
-                                .scrollTargetBehavior(.viewAligned)
-                                .scrollIndicators(.hidden)
-                                .scrollClipDisabled()
-                                .overlay(alignment: .leading) {
-                                    if scenarioItems.count > 1 {
-                                        LinearGradient(
-                                            colors: [Color.black.opacity(0.10), .clear],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                        .frame(width: 18)
-                                        .allowsHitTesting(false)
-                                    }
-                                }
-                                .overlay(alignment: .trailing) {
-                                    if scenarioItems.count > 1 {
-                                        LinearGradient(
-                                            colors: [.clear, Color.black.opacity(0.10)],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                        .frame(width: 18)
-                                        .allowsHitTesting(false)
-                                    }
-                                }
-                            } else {
-                                ScrollView(.horizontal, showsIndicators: false) {
-                                    LazyHStack(spacing: 12) {
-                                        ForEach(Array(scenarioItems.enumerated()), id: \ .element.scenario.id) { index, sws in
-                                            ScenarioCard(
-                                                scenarioWithStats: sws,
-                                                onViewResults: { scenario in
-                                                    selectedScenarioForResults = scenario
-                                                },
-                                                onOwnerTapped: { ownerId in
-                                                    selectedProfileId = ownerId
-                                                },
-                                                showCTA: false,
-                                                emphasizeText: false,
-                                                compact: true,
-                                                fixedHeight: 150
-                                            )
-                                            .frame(width: cardWidth)
-                                            .contentShape(Rectangle())
-                                            .padding(.leading, index == 0 ? 12 : 0)
-                                            .padding(.trailing, index == scenarioItems.count - 1 ? 12 : 0)
-                                        }
-                                    }
-                                    .padding(.horizontal, 0)
-                                }
-                                .overlay(alignment: .leading) {
-                                    if scenarioItems.count > 1 {
-                                        LinearGradient(
-                                            colors: [Color.black.opacity(0.10), .clear],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                        .frame(width: 18)
-                                        .allowsHitTesting(false)
-                                    }
-                                }
-                                .overlay(alignment: .trailing) {
-                                    if scenarioItems.count > 1 {
-                                        LinearGradient(
-                                            colors: [.clear, Color.black.opacity(0.10)],
-                                            startPoint: .leading,
-                                            endPoint: .trailing
-                                        )
-                                        .frame(width: 18)
-                                        .allowsHitTesting(false)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(.vertical, 4)
-                        .frame(height: 150)
-                    }
-
                     // Main list without scenarios (avoid duplication)
                     let nonScenarioActivities: [FeedItem] = homeViewCache.cachedFollowingActivity.filter { item in
                         if case .scenario = item { return false } else { return true }
@@ -260,6 +149,5 @@ struct HomeFeedView: View {
             }
         }
     }
-    
     
 }

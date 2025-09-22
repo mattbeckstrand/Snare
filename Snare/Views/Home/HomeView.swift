@@ -42,6 +42,10 @@ struct HomeView: View {
     @State private var showMessages = false
     @StateObject private var reelsViewModel = MusicReelsViewModel()
     @State private var messagesUnreadCount = 0
+    @State private var showSupport = false
+    // New Releases state (owned by HomeView so it persists across feed switches)
+    @State private var newAlbums: [Album] = []
+    @State private var showAllNewReleases: Bool = false
 
 
     
@@ -447,6 +451,9 @@ struct HomeView: View {
             .sheet(isPresented: $showMessages) {
                 MessagesView()
             }
+            .sheet(isPresented: $showSupport) {
+                FeatureRequestsSheet()
+            }
     }
     
     @ViewBuilder
@@ -510,7 +517,8 @@ struct HomeView: View {
     private var headerSection: some View {
         HomeHeaderView(
             messagesUnreadCount: messagesUnreadCount,
-            onTapMessages: { showMessages = true }
+            onTapMessages: { showMessages = true },
+            onTapSupport: { showSupport = true }
         )
     }
     
@@ -536,10 +544,11 @@ struct HomeView: View {
                         HomeAvatarCarousel(homeViewCache: homeViewCache, newMusicService: newMusicService, followingMusicVM: followingMusicVM)
                     }
                 
-                // Feed selector: For You / Following (below avatars)
+                // New Releases (static across feeds)
+                newReleasesCarousel
+
+                // Feed selector below New Releases
                 HomeFeedSelector(selectedFeedSegment: $selectedFeedSegment)
-                
-                
                 
                 // Posting indicator (like Instagram)
                 if viewModel.isPostingContent {
@@ -879,6 +888,60 @@ struct HomeView: View {
             return !response.isEmpty
         } catch {
             return false
+        }
+    }
+}
+
+// MARK: - New Releases carousel (static across feeds)
+private extension HomeView {
+    @ViewBuilder
+    var newReleasesCarousel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("New Releases")
+                    .font(.headline)
+                Spacer()
+                Button("See more") { showAllNewReleases = true }
+                    .font(.subheadline)
+            }
+            .padding(.horizontal, 12)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 12) {
+                    let tileSize: CGFloat = 112
+                    ForEach(Array(newAlbums.prefix(18).enumerated()), id: \.offset) { index, album in
+                        NavigationLink(destination: AlbumDetailView(album: album)) {
+                            ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
+                                .aspectRatio(1, contentMode: .fill)
+                                .frame(width: tileSize, height: tileSize)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(Color.secondary.opacity(0.1), lineWidth: 0.5)
+                                )
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .padding(.leading, index == 0 ? 12 : 0)
+                        .padding(.trailing, index == min(newAlbums.count, 18) - 1 ? 12 : 0)
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 6)
+        .sheet(isPresented: $showAllNewReleases) {
+            NewReleasesSheet(preloadedAlbums: newAlbums)
+        }
+        .task { await loadNewAlbumsIfNeeded() }
+    }
+
+    func loadNewAlbumsIfNeeded() async {
+        if newAlbums.isEmpty {
+            do {
+                let albums = try await DiscoveryService.shared.fetchNewReleases(limit: 12)
+                await MainActor.run { self.newAlbums = albums }
+            } catch {
+                // keep empty silently
+            }
         }
     }
 }
