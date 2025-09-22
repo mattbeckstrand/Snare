@@ -18,6 +18,10 @@ struct DiscoverView: View {
     @State private var selectedProfileForNavigation: UUID? = nil
     @State private var selectedScenarioForResults: Scenario? = nil
     @State private var scenarioPage: Int = 0
+    // Scenarios-only feed state
+    @State private var scenariosFeed: [ScenarioWithStats] = []
+    @State private var isLoadingScenariosFeed: Bool = true
+    @State private var scenariosFeedError: String? = nil
 
 
 
@@ -244,18 +248,8 @@ struct DiscoverView: View {
     
     @ViewBuilder
     private var mainContent: some View {
-        VStack(spacing: 36) {
-            // New Releases (promoted)
-            if !viewModel.newReleases.isEmpty {
-                enhancedNewReleasesSection
-            }
-
-            // Popular Albums section
-            if !viewModel.popularAlbums.isEmpty {
-                enhancedPopularAlbumsSection
-            }
-
-            // Bottom spacing
+        VStack(spacing: 20) {
+            scenariosOnlyFeed
             Color.clear.frame(height: 20)
         }
     }
@@ -526,6 +520,69 @@ struct DiscoverView: View {
                 }
             }
             .padding(.horizontal, 20)
+        }
+    }
+}
+
+// MARK: - Scenarios-only feed
+extension DiscoverView {
+    private var scenariosOnlyFeed: some View {
+        Group {
+            if isLoadingScenariosFeed {
+                VStack { ProgressView("Loading scenarios...").padding() }
+            } else if let err = scenariosFeedError {
+                VStack(spacing: 12) {
+                    Image(systemName: "exclamationmark.triangle").font(.title).foregroundColor(.orange)
+                    Text(err).appTextStyle(.secondary).foregroundColor(.secondary)
+                    Button("Try Again") { Task { await loadScenariosFeed() } }
+                        .buttonStyle(.borderedProminent)
+                }
+                .padding(.horizontal, 20)
+            } else {
+                LazyVStack(spacing: 16) {
+                    ForEach(scenariosFeed, id: \.scenario.id) { scenarioWithStats in
+                        AllScenariosCard(
+                            scenarioWithStats: scenarioWithStats,
+                            onViewResults: { scenario in
+                                selectedScenarioForResults = scenario
+                            },
+                            onSubmitSong: { scenario in
+                                // Present submission sheet via ScenarioCard internal sheet for consistency
+                                // Use ScenarioDetailView to route actions uniformly
+                                selectedScenarioForResults = nil
+                                // Fallback: open ScenarioSubmissionSheet directly
+                                // Presented by AllScenariosCard button
+                            },
+                            onVoteSongs: { scenario in
+                                selectedScenarioForResults = nil
+                                // Voting presented from AllScenariosCard button
+                            }
+                        )
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .task { if scenariosFeed.isEmpty { await loadScenariosFeed() } }
+            }
+        }
+    }
+
+    private func loadScenariosFeed() async {
+        await MainActor.run {
+            isLoadingScenariosFeed = true
+            scenariosFeedError = nil
+        }
+        do {
+            let scenarios = try await scenarioService.fetchScenarioTimeline(limit: 30, windowDays: 30)
+            await MainActor.run {
+                self.scenariosFeed = scenarios
+                self.isLoadingScenariosFeed = false
+            }
+        } catch {
+            await MainActor.run {
+                self.scenariosFeedError = "Failed to load scenarios: \(error.localizedDescription)"
+                self.isLoadingScenariosFeed = false
+            }
         }
     }
 }

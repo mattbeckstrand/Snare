@@ -3,6 +3,7 @@ import SwiftUI
 struct HomeHeaderView: View {
     let messagesUnreadCount: Int
     let onTapMessages: () -> Void
+    let onTapSupport: () -> Void
     
     var body: some View {
         VStack(spacing: 0) {
@@ -14,6 +15,13 @@ struct HomeHeaderView: View {
 
                 Spacer()
                 
+                // Support button (left of DM)
+                Button(action: { onTapSupport() }) {
+                    Image(systemName: "lightbulb")
+                        .font(.title2)
+                        .foregroundColor(.primary)
+                }
+
                 Button(action: { onTapMessages() }) {
                     ZStack(alignment: .topTrailing) {
                         Image(systemName: "paperplane")
