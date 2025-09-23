@@ -59,13 +59,20 @@ class UnifiedReviewService: ObservableObject {
         }
         
         do {
+            // Normalize rating to 0.5 step within 0.5...5.0 if provided
+            let normalizedRating: Double? = {
+                guard let r = rating else { return nil }
+                let stepped = (r * 2).rounded() / 2
+                let clamped = max(0.5, min(5.0, stepped))
+                return clamped
+            }()
             switch item {
             case let song as Song:
-                try await updateSongReviewAndRating(song, review: review, rating: rating, reviewTitle: reviewTitle)
+                try await updateSongReviewAndRating(song, review: review, rating: normalizedRating, reviewTitle: reviewTitle)
             case let album as Album:
-                try await updateAlbumReviewAndRating(album, review: review, rating: rating, reviewTitle: reviewTitle)
+                try await updateAlbumReviewAndRating(album, review: review, rating: normalizedRating, reviewTitle: reviewTitle)
             case let artist as String:
-                try await updateArtistReviewAndRating(artist, review: review, rating: rating, reviewTitle: reviewTitle)
+                try await updateArtistReviewAndRating(artist, review: review, rating: normalizedRating, reviewTitle: reviewTitle)
             default:
                 throw ReviewError.unsupportedType
             }
