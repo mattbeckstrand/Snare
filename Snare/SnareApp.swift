@@ -62,8 +62,8 @@ struct SnareApp: App {
                     if UserDefaults.standard.bool(forKey: didCleanupKey) == false {
                         CacheService.shared.cleanupLegacyKeys()
                         UserDefaults.standard.set(true, forKey: didCleanupKey)
+
                     }
-                    CacheService.shared.pruneIndexIfNeeded()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     // Handle any pending deep link navigation

@@ -303,7 +303,13 @@ struct HomeView: View {
             }
         }
         .confirmationDialog("Create", isPresented: $showCreateChooser, titleVisibility: .visible) {
-            Button("Write a Review") { showSongSelectionForReview = true }
+            Button("Write a Review") {
+                // Dismiss the chooser first to avoid a presentation race, then present selector
+                showCreateChooser = false
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                    showSongSelectionForReview = true
+                }
+            }
             Button("Start Scenario Post") { showScenarioCompose = true }
             Button("Cancel", role: .cancel) { }
         }
@@ -426,11 +432,11 @@ struct HomeView: View {
             }
             // Discovery sheet removed (reviews-only)
             // Handle direct profile navigation requests (e.g., mentions tapped in feed)
-            .sheet(isPresented: $showSongSelectionForReview) {
+            .fullScreenCover(isPresented: $showSongSelectionForReview) {
                 ReviewYourMusicView(viewModel: ProfileViewModel.shared)
                     .environmentObject(authViewModel)
             }
-            .sheet(isPresented: $showScenarioCompose) {
+            .fullScreenCover(isPresented: $showScenarioCompose) {
                 ScenarioComposeSheet()
                     .environmentObject(authViewModel)
             }

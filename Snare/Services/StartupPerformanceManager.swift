@@ -2,7 +2,6 @@ import Foundation
 import SwiftUI
 
 /// PHASE 1 OPTIMIZATION: Centralized startup performance management
-@MainActor
 class StartupPerformanceManager: ObservableObject {
     static let shared = StartupPerformanceManager()
     
@@ -143,7 +142,8 @@ class StartupPerformanceManager: ObservableObject {
         await withTaskGroup(of: Void.self) { group in
             // Load enhancement data for Home
             group.addTask {
-                await HomeViewModelFactory.create().loadEnhancementDataInBackground()
+                let vm = await MainActor.run { HomeViewModelFactory.create() }
+                await vm.loadEnhancementDataInBackground()
             }
             
             // Load enhancement data for Discover using public interface
@@ -166,8 +166,9 @@ class StartupPerformanceManager: ObservableObject {
     /// PHASE 1 OPTIMIZATION: Perform background sync
     private func performBackgroundSync() async {
         // Don't sync if user is not authenticated
-        guard AuthService.shared.session != nil else { 
-            return 
+        let hasSession = await MainActor.run { AuthService.shared.session != nil }
+        guard hasSession else {
+            return
         }
         
         // PHASE 1 OPTIMIZATION: Perform sync directly without Task.detached wrapper
@@ -198,7 +199,8 @@ class StartupPerformanceManager: ObservableObject {
         await withTaskGroup(of: Void.self) { group in
             // Load essential feed data
             group.addTask {
-                await HomeViewModelFactory.create().loadCriticalDataFirst()
+                let vm = await MainActor.run { HomeViewModelFactory.create() }
+                await vm.loadCriticalDataFirst()
             }
             
             // Load essential discovery data using public interface

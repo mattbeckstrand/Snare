@@ -809,26 +809,12 @@ class UnifiedReviewService: ObservableObject {
         // Use the song's existing artwork URL directly (from listening history imports)
         // This preserves the correct artwork from Apple Music/Spotify APIs
         var albumArtUrl = song.albumArtUrl
-        
-        var metadata: [String: Any] = [
-            "title": song.title,
-            "artist": song.artist,
-            "album": song.album,
-            "albumArtUrl": albumArtUrl,
-            "spotifyId": song.spotifyId ?? "",
-            "appleMusicId": song.appleMusicId ?? ""
-        ]
-        if let reviewTitle = reviewTitle, !reviewTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            metadata["reviewTitle"] = reviewTitle
-        }
-        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
-        let metadataJson = String(data: metadataData, encoding: .utf8)
-        
+
         // Reuse existing review ID if it exists to avoid breaking FK relations (likes, comments)
-        struct ReviewIdRow: Decodable { let id: String }
-        let existingReviews: [ReviewIdRow] = try await client.database
+        struct ReviewRow: Decodable { let id: String; let created_at: String?; let item_metadata: String? }
+        let existingReviews: [ReviewRow] = try await client.database
             .from("reviews")
-            .select("id,user_id")
+            .select("id,created_at,item_metadata,user_id")
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "song")
             .eq("item_id", value: canonicalSongId.uuidString)
@@ -837,6 +823,36 @@ class UnifiedReviewService: ObservableObject {
             .value
 
         let reviewIdToUse = existingReviews.first?.id ?? UUID().uuidString
+        let preservedCreatedAt = existingReviews.first?.created_at ?? Date().iso8601String
+
+        // Start with existing metadata (if any) to avoid dropping keys, then update core fields
+        var metadata: [String: Any] = [:]
+        if let metaString = existingReviews.first?.item_metadata,
+           let data = metaString.data(using: .utf8),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            metadata = json
+        }
+        metadata["title"] = song.title
+        metadata["artist"] = song.artist
+        metadata["album"] = song.album
+        metadata["albumArtUrl"] = albumArtUrl
+        metadata["spotifyId"] = song.spotifyId ?? ""
+        metadata["appleMusicId"] = song.appleMusicId ?? ""
+        if let reviewTitle = reviewTitle, !reviewTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            metadata["reviewTitle"] = reviewTitle
+        }
+        // If this is an edit (existing row), stamp editedAt watermark and preserve previous review text
+        if existingReviews.first != nil {
+            metadata["editedAt"] = Date().iso8601String
+            do {
+                let prevOpt = try await getSongReview(song)
+                if let prev = prevOpt, !prev.isEmpty { metadata["previousReview"] = prev }
+            } catch {
+                // ignore failures fetching previous text
+            }
+        }
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
 
         let favorite = UserFavoriteInsert(
             id: reviewIdToUse,
@@ -845,7 +861,7 @@ class UnifiedReviewService: ObservableObject {
             item_id: canonicalSongId.uuidString,
             song_id: canonicalSongId.uuidString,
             display_order: 0,
-            created_at: Date().iso8601String,
+            created_at: preservedCreatedAt,
             item_metadata: metadataJson,
             title: song.title,
             artist: song.artist,
@@ -933,10 +949,10 @@ class UnifiedReviewService: ObservableObject {
         }
         
         // Reuse existing review ID if present and merge existing metadata to preserve attachments unless explicitly changed
-        struct ReviewRow: Decodable { let id: String; let item_metadata: String? }
+        struct ReviewRow: Decodable { let id: String; let created_at: String?; let item_metadata: String? }
         let existingReviews: [ReviewRow] = try await client.database
             .from("reviews")
-            .select("id,user_id,item_metadata")
+            .select("id,user_id,created_at,item_metadata")
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "album")
             .eq("item_id", value: albumId)
@@ -945,6 +961,7 @@ class UnifiedReviewService: ObservableObject {
             .value
 
         let reviewIdToUse = existingReviews.first?.id ?? UUID().uuidString
+        let preservedCreatedAt = existingReviews.first?.created_at ?? Date().iso8601String
 
         // Start with existing metadata if present to avoid dropping keys like attachedSongIds
         var metadata: [String: Any] = [:]
@@ -971,6 +988,16 @@ class UnifiedReviewService: ObservableObject {
             metadata["reviewTitle"] = reviewTitle
         }
 
+        // If editing existing, add editedAt watermark and original text
+        if existingReviews.first != nil {
+            metadata["editedAt"] = Date().iso8601String
+            do {
+                let prevOpt = try await getAlbumReview(album)
+                if let prev = prevOpt, !prev.isEmpty { metadata["previousReview"] = prev }
+            } catch {
+                // ignore failures
+            }
+        }
         let metadataData = try JSONSerialization.data(withJSONObject: metadata)
         let metadataJson = String(data: metadataData, encoding: .utf8)
 
@@ -980,7 +1007,7 @@ class UnifiedReviewService: ObservableObject {
             item_type: "album",
             item_id: albumId,
             display_order: 0,
-            created_at: Date().iso8601String,
+            created_at: preservedCreatedAt,
             item_metadata: metadataJson,
             title: album.title,
             artist: album.artist,
@@ -1060,10 +1087,10 @@ class UnifiedReviewService: ObservableObject {
         let userId = try await client.auth.session.user.id
         
         // Reuse existing review ID if present to avoid breaking relations (likes, comments, reposts)
-        struct ReviewIdRow: Decodable { let id: String; let item_metadata: String? }
+        struct ReviewIdRow: Decodable { let id: String; let created_at: String?; let item_metadata: String? }
         let existingReviews: [ReviewIdRow] = try await client.database
             .from("reviews")
-            .select("id,user_id,item_metadata")
+            .select("id,user_id,created_at,item_metadata")
             .eq("user_id", value: userId.uuidString)
             .eq("item_type", value: "artist")
             .eq("item_id", value: artist)
@@ -1073,6 +1100,7 @@ class UnifiedReviewService: ObservableObject {
 
         let reviewIdToUse = existingReviews.first?.id ?? UUID().uuidString
         print("[UnifiedReviewService] Updating artist review for \(artist) using id=\(reviewIdToUse)")
+        let preservedCreatedAt = existingReviews.first?.created_at ?? Date().iso8601String
 
         // Build metadata for artist (store reviewTitle and optionally attachedSongIds), preserving existing metadata when not explicitly changed
         var metadata: [String: Any] = [:]
@@ -1086,6 +1114,16 @@ class UnifiedReviewService: ObservableObject {
         }
         if let reviewTitle = reviewTitle, !reviewTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             metadata["reviewTitle"] = reviewTitle
+        }
+        // Stamp editedAt watermark when editing existing review and capture previous text
+        if existingReviews.first != nil {
+            metadata["editedAt"] = Date().iso8601String
+            do {
+                let prevOpt = try await getArtistReview(artist)
+                if let prev = prevOpt, !prev.isEmpty { metadata["previousReview"] = prev }
+            } catch {
+                // ignore failures
+            }
         }
         let metadataJson: String?
         if metadata.isEmpty {
@@ -1101,7 +1139,7 @@ class UnifiedReviewService: ObservableObject {
             item_type: "artist",
             item_id: artist,
             display_order: 0,
-            created_at: Date().iso8601String,
+            created_at: preservedCreatedAt,
             item_metadata: metadataJson,
             title: artist,
             artist: artist,

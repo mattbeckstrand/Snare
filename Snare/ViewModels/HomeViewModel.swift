@@ -374,7 +374,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             }
             .store(in: &cancellables)
         
-        // Observe review updates with actual data to insert into feed
+        // Observe review updates and update items in place without bumping to top
         NotificationCenter.default.publisher(for: .reviewUpdated)
             .sink { [weak self] notif in
                 guard let self = self else { return }
@@ -392,32 +392,38 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                     } else { return }
                     var favWithUser = fav
                     favWithUser.user = profile
-                    let newItem: FeedItem = .review(favWithUser, profile)
-                    
-                    // Remove any existing item with same ID
-                    self.followingActivity.removeAll { $0.id == newItem.id }
-                    self.displayedFollowingActivity.removeAll { $0.id == newItem.id }
-                    
-                    // Insert at the top
-                    self.followingActivity.insert(newItem, at: 0)
-                    self.displayedFollowingActivity.insert(newItem, at: 0)
-                    
-                    // CRITICAL FIX: Also update the cache that the UI actually renders from
-                    HomeViewCacheManager.shared.cachedFollowingActivity.removeAll { $0.id == newItem.id }
-                    HomeViewCacheManager.shared.cachedFollowingActivity.insert(newItem, at: 0)
+                    let updatedItem: FeedItem = .review(favWithUser, profile)
+
+                    // Helper to replace in place by ID inside an array
+                    func replaceInPlace(_ array: inout [FeedItem], with item: FeedItem) {
+                        if let idx = array.firstIndex(where: { $0.id == item.id }) {
+                            array[idx] = item
+                        } else {
+                            // If item not present, insert according to timestamp (desc)
+                            let insertIndex = array.firstIndex(where: { $0.timestamp < item.timestamp }) ?? array.endIndex
+                            array.insert(item, at: insertIndex)
+                        }
+                    }
+
+                    // Following: update backing arrays in place
+                    replaceInPlace(&self.followingActivity, with: updatedItem)
+                    replaceInPlace(&self.displayedFollowingActivity, with: updatedItem)
+
+                    // Update cache that UI uses without reordering
+                    var cached = HomeViewCacheManager.shared.cachedFollowingActivity
+                    replaceInPlace(&cached, with: updatedItem)
+                    HomeViewCacheManager.shared.cachedFollowingActivity = cached
                     HomeViewCacheManager.shared.bumpFeedCacheFreshness()
-                    
-                    // Mirror UX for For You feed: insert immediately at the top
-                    self.forYouActivity.removeAll { $0.id == newItem.id }
-                    self.displayedForYouActivity.removeAll { $0.id == newItem.id }
-                    self.forYouActivity.insert(newItem, at: 0)
+
+                    // For You: update arrays in place (do not bump)
+                    replaceInPlace(&self.forYouActivity, with: updatedItem)
                     let desiredForYouCount = max(self.displayedForYouActivity.count, self.forYouPageSize)
                     self.displayedForYouActivity = Array(self.forYouActivity.prefix(desiredForYouCount))
-                    // Keep For You delta baseline up to date and persist cache so warm loads include the new item
+                    // Keep baseline and cache consistent
                     self.forYouTopTimestamp = self.forYouActivity.first?.timestamp
                     self.cacheForYouActivity(Array(self.forYouActivity.prefix(40)))
-                    
-                    // Clear posting state now that review has been successfully inserted
+
+                    // Clear posting state now that review has been successfully processed
                     self.isPostingReview = false
                     self.pendingReviewId = nil
                     
@@ -451,7 +457,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                             }
                         }
                     }
-                    // Posting complete – clear indicator
+                    // Posting complete – clear indicator (duplicate safety)
                     self.isPostingReview = false
                     self.pendingReviewId = nil
                     
