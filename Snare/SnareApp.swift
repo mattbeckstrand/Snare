@@ -91,39 +91,11 @@ struct SnareApp: App {
                     // Purge in-memory cache immediately on memory pressure
                     CacheService.shared.clearMemory()
                 }
-                .task {
-                    // Request notification permissions on app launch
-                    await requestNotificationPermissions()
-                }
+                // Do not request notification permissions on app launch; handled in NotificationPermissionView
         }
     }
     
-    private func requestNotificationPermissions() async {
-        let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        
-        switch settings.authorizationStatus {
-        case .notDetermined:
-            do {
-                let granted = try await center.requestAuthorization(options: [.alert, .badge, .sound])
-                if granted {
-                    // Permissions granted
-                } else {
-                    // Permissions denied
-                }
-            } catch {
-                // Handle error
-            }
-        case .denied, .ephemeral, .provisional:
-            // Handle different authorization states
-            break
-        case .authorized:
-            // Already authorized
-            break
-        @unknown default:
-            break
-        }
-    }
+    // Notification permission requests are initiated by user action in NotificationPermissionView
     
     private func checkAndRefreshSessionIfNeeded() async {
         // Check if current session expires soon and refresh if needed

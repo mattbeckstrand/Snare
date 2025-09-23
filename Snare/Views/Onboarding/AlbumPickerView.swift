@@ -7,6 +7,10 @@ struct AlbumPickerView: View {
     @State private var error: String? = nil
     @State private var isPresentingReview = false
     @State private var selectedAlbum: Album? = nil
+    @State private var query: String = ""
+    @State private var searchResults: [Album] = []
+    @State private var isSearching: Bool = false
+    @State private var debounceTask: Task<Void, Never>? = nil
 
     var body: some View {
         ZStack {
@@ -15,6 +19,29 @@ struct AlbumPickerView: View {
                 BrandLogoView(size: 72)
                 Text("Pick an album to review")
                     .font(.title2).fontWeight(.semibold)
+                // Inline search bar
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.body)
+                        .foregroundColor(.secondary)
+                    TextField("Search albums or artists", text: $query)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled(true)
+                        .onChange(of: query) { newValue in
+                            handleQueryChange(newValue)
+                        }
+                    if !query.isEmpty {
+                        Button(action: { query = ""; searchResults = []; isSearching = false; debounceTask?.cancel() }) {
+                            Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                        }
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color(UIColor.secondarySystemBackground))
+                )
                 content
             }
             .padding(.horizontal, 16)
@@ -45,12 +72,31 @@ struct AlbumPickerView: View {
         else if let error = error { Text(error).foregroundColor(.red) }
         else {
             ScrollView {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
-                    ForEach(albums, id: \.id) { album in
-                        AlbumPickCard(album: album) { openReview(for: album) }
+                VStack(alignment: .leading, spacing: 16) {
+                    if !query.isEmpty {
+                        if isSearching { ProgressView().padding(.horizontal, 12) }
+                        if !searchResults.isEmpty {
+                            Text("Search results")
+                                .font(.headline)
+                                .padding(.horizontal, 12)
+                            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                                ForEach(searchResults, id: \.id) { album in
+                                    AlbumPickCard(album: album) { openReview(for: album) }
+                                }
+                            }
+                            .padding(.horizontal, 12)
+                        }
                     }
+                    Text("Suggestions")
+                        .font(.headline)
+                        .padding(.horizontal, 12)
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                        ForEach(albums, id: \.id) { album in
+                            AlbumPickCard(album: album) { openReview(for: album) }
+                        }
+                    }
+                    .padding(.horizontal, 12)
                 }
-                .padding(.horizontal, 12)
             }
         }
     }
@@ -99,6 +145,36 @@ struct AlbumPickerView: View {
     private func openReview(for album: Album) {
         selectedAlbum = album
         isPresentingReview = true
+    }
+
+    // MARK: - Search
+    private func performAlbumSearch() {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        isSearching = true
+        Task {
+            let results = (try? await MusicServiceManager.shared.searchAlbums(query: q)) ?? []
+            await MainActor.run {
+                self.searchResults = results
+                self.isSearching = false
+            }
+        }
+    }
+
+    private func handleQueryChange(_ value: String) {
+        let q = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        debounceTask?.cancel()
+        guard !q.isEmpty else {
+            searchResults = []
+            isSearching = false
+            return
+        }
+        debounceTask = Task { @MainActor in
+            isSearching = true
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if Task.isCancelled { return }
+            performAlbumSearch()
+        }
     }
 }
 

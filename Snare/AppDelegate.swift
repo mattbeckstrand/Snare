@@ -12,15 +12,9 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         // Register for remote notifications
         application.registerForRemoteNotifications()
         
-        // Request notification permissions
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .badge, .sound]) { granted, error in
-            if let error = error {
-                // Handle error silently
-            }
-            // Update the PushNotificationService authorization status
-            DispatchQueue.main.async {
-                PushNotificationService.shared.checkAuthorizationStatus()
-            }
+        // Only check current notification authorization status (no prompt here)
+        DispatchQueue.main.async {
+            PushNotificationService.shared.checkAuthorizationStatus()
         }
         
         // Initialize PostHog Analytics

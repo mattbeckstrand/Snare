@@ -232,13 +232,10 @@ struct AlbumDetailView: View {
         
         Task {
             do {
-                // Ensure Apple Music authorization
+                // Do not trigger Apple Music prompt here; skip if not authorized
                 if await AppleMusicAuthService.shared.isAuthorized() == false {
-                    let status = await AppleMusicAuthService.shared.requestAuthorization()
-                    guard status == .authorized else {
-                        await MainActor.run { self.isLoadingTracklist = false }
-                        return
-                    }
+                    await MainActor.run { self.isLoadingTracklist = false }
+                    return
                 }
                 
                 let tracks: [Song]

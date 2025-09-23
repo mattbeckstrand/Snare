@@ -63,7 +63,7 @@ final class AppleMusicService {
     ///   - limit: Maximum number of results (default: 25)
     /// - Returns: Search results containing songs, albums, and artists
     func search(query: String, limit: Int = 25) async throws -> MusicCatalogSearchResponse {
-        let status = await MusicAuthorization.request()
+        let status = await MusicAuthorization.currentStatus
         guard status == .authorized else {
             throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
         }
@@ -92,7 +92,7 @@ final class AppleMusicService {
     ///   - limit: Maximum number of results (default: 25)
     /// - Returns: Array of app Song models
     func searchSongs(query: String, limit: Int = 25) async throws -> [Song] {
-        let status = await MusicAuthorization.request()
+        let status = await MusicAuthorization.currentStatus
         guard status == .authorized else {
             throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
         }
@@ -120,7 +120,7 @@ final class AppleMusicService {
     /// - Parameter query: The search term
     /// - Returns: Array of app Album models
     func searchAlbums(query: String, limit: Int = 25) async throws -> [Album] {
-        let status = await MusicAuthorization.request()
+        let status = await MusicAuthorization.currentStatus
         guard status == .authorized else {
             throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
         }
@@ -148,7 +148,7 @@ final class AppleMusicService {
     /// - Parameter query: The search term
     /// - Returns: Array of artist names
     func searchArtists(query: String, limit: Int = 25) async throws -> [Artist] {
-        let status = await MusicAuthorization.request()
+        let status = await MusicAuthorization.currentStatus
         guard status == .authorized else {
             throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
         }
@@ -620,7 +620,7 @@ final class AppleMusicService {
     func addSongToLibrary(_ appSong: Song) async throws {
         // Ensure authorization
         if await authService.isAuthorized() == false {
-            let status = await MusicAuthorization.request()
+            let status = await MusicAuthorization.currentStatus
             guard status == .authorized else { throw AppleMusicError.notAuthorized }
         }
         
@@ -1195,8 +1195,8 @@ final class AppleMusicService {
     func fetchNewReleases(limit: Int = 20, offset: Int = 0) async throws -> [Album] {
         print("[AppleMusicService] fetchNewReleases called with limit=\(limit), offset=\(offset)")
         
-        // Request authorization first
-        let status = await MusicAuthorization.request()
+        // Require prior authorization (do not trigger system prompt here)
+        let status = await MusicAuthorization.currentStatus
         guard status == .authorized else {
             throw AppleMusicError.apiError("Apple Music authorization denied. Please check your subscription and device settings.")
         }

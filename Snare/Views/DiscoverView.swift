@@ -40,6 +40,7 @@ struct DiscoverView: View {
                     searchBarSection
                         .background(AppColors.background)
                         .zIndex(1)
+                        .padding(.bottom, 12)
                     
                     ScrollView {
                         LazyVStack(spacing: 0) {

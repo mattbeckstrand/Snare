@@ -223,15 +223,12 @@ struct ReviewEditSheet: View {
         await MainActor.run { isLoadingTracklist = true }
         do {
             if await AppleMusicAuthService.shared.isAuthorized() == false {
-                let status = await AppleMusicAuthService.shared.requestAuthorization()
-                guard status == .authorized else {
-                    // Fallback to DB songs when not authorized
-                    let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
-                    let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
-                    let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
-                    await MainActor.run { self.tracklist = filtered; self.isLoadingTracklist = false }
-                    return
-                }
+                // Do not prompt here; gracefully fall back to DB songs
+                let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
+                let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
+                let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
+                await MainActor.run { self.tracklist = filtered; self.isLoadingTracklist = false }
+                return
             }
             var tracks: [Song] = []
             if await AppleMusicAuthService.shared.isAuthorized() {
