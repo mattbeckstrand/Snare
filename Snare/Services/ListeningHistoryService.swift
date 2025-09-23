@@ -354,13 +354,9 @@ final class ListeningHistoryService: ObservableObject {
     
     // PHASE 1 OPTIMIZATION: Updated to support limit parameter for quick sync
     private func performAppleMusicSync(limit: Int? = nil) async -> Int {
-        // First, check if we're authorized.
-        var isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
-        if !isAuthorized {
-            _ = await AppleMusicAuthService.shared.requestAuthorization()
-            isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
-        }
-   // If we're still not authorized after the check and potential request, skip the sync.
+        // Check authorization (do not trigger system prompt here)
+        let isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
+        // If not authorized, skip silently.
         guard isAuthorized else {
             return 0
         }
@@ -430,14 +426,9 @@ final class ListeningHistoryService: ObservableObject {
     }
     
     private func performAppleMusicSyncOnboarding() async -> Int {
-        // First, check if we're authorized.
-        var isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
-        if !isAuthorized {
-            _ = await AppleMusicAuthService.shared.requestAuthorization()
-            isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
-        }
-        
-        // If we're still not authorized after the check and potential request, skip the sync.
+        // Check authorization (do not trigger system prompt here)
+        let isAuthorized = await AppleMusicAuthService.shared.isAuthorized()
+        // If not authorized, skip silently.
         guard isAuthorized else {
             return 0
         }
