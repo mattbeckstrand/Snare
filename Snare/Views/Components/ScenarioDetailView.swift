@@ -106,7 +106,7 @@ struct ScenarioDetailView: View {
             ScenarioSubmissionSheet(scenario: scenarioWithStats.scenario)
         }
         .sheet(isPresented: $showingVotingView) {
-            ScenarioVotingView(scenario: scenarioWithStats.scenario)
+            ScenarioSubmissionsView(scenario: scenarioWithStats.scenario)
         }
         .sheet(isPresented: $showingResultsView) {
             ScenarioResultsView(scenario: scenarioWithStats.scenario)
@@ -145,7 +145,7 @@ struct ScenarioDetailView: View {
                     }
                     .buttonStyle(ScenarioButtonStyle(color: AppColors.accent))
                 } else {
-                    Button("🏆 View Results") {
+                    Button("View Results") {
                         #if canImport(UIKit)
                         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                         #endif

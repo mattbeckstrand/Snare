@@ -447,7 +447,7 @@ struct FeedDiscoveryCompactCard: View {
     }
 
     private var cardBackground: Color {
-        colorScheme == .dark ? Color(.secondarySystemBackground) : Color(.systemBackground)
+        colorScheme == .dark ? Color(.tertiarySystemBackground) : Color(.systemBackground)
     }
 
     private var shadowColor: Color {

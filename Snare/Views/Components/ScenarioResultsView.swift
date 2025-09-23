@@ -1,4 +1,8 @@
 import SwiftUI
+import AVFoundation
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct ScenarioResultsView: View {
     let scenario: Scenario
@@ -16,6 +20,8 @@ struct ScenarioResultsView: View {
     @State private var showingFriendsResults = false
     @State private var animateElements = false
     @State private var particleOffset: CGFloat = 0
+    @State private var submissionsOrdered: [SubmissionWithSong] = []
+    private var isMockResultsEnabled: Bool { FeatureFlags.enableMockScenarioResults }
     
     var body: some View {
         ZStack {
@@ -57,10 +63,17 @@ struct ScenarioResultsView: View {
                     ErrorView(message: errorMessage)
                     Spacer()
                 } else if let results = results {
-                    resultsContent(results)
-                        .opacity(animateElements ? 1 : 0)
-                        .offset(y: animateElements ? 0 : 30)
-                        .animation(.easeOut(duration: 0.8).delay(0.3), value: animateElements)
+                    if isMockResultsEnabled {
+                        artworkGridContent(results)
+                            .opacity(animateElements ? 1 : 0)
+                            .offset(y: animateElements ? 0 : 30)
+                            .animation(.easeOut(duration: 0.8).delay(0.3), value: animateElements)
+                    } else {
+                        resultsContent(results)
+                            .opacity(animateElements ? 1 : 0)
+                            .offset(y: animateElements ? 0 : 30)
+                            .animation(.easeOut(duration: 0.8).delay(0.3), value: animateElements)
+                    }
                 }
             }
         }
@@ -70,7 +83,11 @@ struct ScenarioResultsView: View {
             }
         }
         .onAppear {
-            loadResults()
+            if isMockResultsEnabled {
+                loadMockResults()
+            } else {
+                loadResults()
+            }
             withAnimation(.easeOut(duration: 0.6).delay(0.1)) {
                 animateElements = true
             }
@@ -86,31 +103,16 @@ struct ScenarioResultsView: View {
                     .scaleEffect(animateElements ? 1 : 0.9)
                     .animation(.spring(response: 0.8, dampingFraction: 0.7).delay(0.1), value: animateElements)
                 
-                // If owner-chosen winner exists, show it prominently
-                if let winnerId = scenario.winnerSubmissionId,
-                   let winner = results.rankedSubmissions.first(where: { $0.submission.id == winnerId }) {
-                    WinnerHighlightCard(winner: winner)
-                        .padding(.horizontal, 20)
-                }
-                
-                // Enhanced podium
-                podiumSection(results)
-                
-                // All results
-                LazyVStack(spacing: 12) {
-                    ForEach(results.rankedSubmissions, id: \.submission.id) { item in
-                        EnhancedResultCard(
-                            submission: item,
-                            rank: item.rank,
-                            totalVotes: results.totalVotes,
-                            isUserSubmission: isUsersSubmission(item)
-                        )
-                        .opacity(animateElements ? 1 : 0)
-                        .scaleEffect(animateElements ? 1 : 0.98)
-                    }
-                }
-                .padding(.horizontal, 20)
-                .animation(.spring(response: 0.6, dampingFraction: 0.85), value: animateElements)
+                // Playlist-style list (winner first, then chronological)
+                PlaylistResultsSection(
+                    scenario: scenario,
+                    results: results,
+                    submissionsOrdered: submissionsOrdered
+                )
+                .padding(.horizontal, 12)
+                .opacity(animateElements ? 1 : 0)
+                .offset(y: animateElements ? 0 : 10)
+                .animation(.easeOut(duration: 0.5).delay(0.2), value: animateElements)
                 
                 // Playlist section if available
                 if let playlist = results.playlist {
@@ -124,6 +126,118 @@ struct ScenarioResultsView: View {
                 Color.clear.frame(height: 40)
             }
             .padding(.top, 20)
+        }
+    }
+
+    // MARK: - Artwork-first Grid Content (Mock Mode)
+    @ViewBuilder
+    private func artworkGridContent(_ results: ScenarioResults) -> some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                // Minimal header
+                Text(scenario.description)
+                    .appTextStyle(.title)
+                    .foregroundColor(.primary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 20)
+
+                let columns = [GridItem(.adaptive(minimum: 120), spacing: 12)]
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(submissionsOrdered, id: \.song.id) { group in
+                        artworkTile(for: group)
+                    }
+                }
+                .padding(.horizontal, 16)
+
+                Color.clear.frame(height: 40)
+            }
+            .padding(.top, 20)
+        }
+    }
+
+    private func artworkTile(for group: SubmissionWithSong) -> some View {
+        ZStack(alignment: .bottom) {
+            // Use stacked artwork to emphasize multiple submitters
+            StackedAlbumArtwork(
+                song: group.song,
+                submitterCount: group.submitterCount,
+                size: 160,
+                isWinner: false
+            )
+
+            // Bottom gradient with title/artist
+            LinearGradient(
+                colors: [Color.black.opacity(0.0), Color.black.opacity(0.6)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .frame(height: 70)
+            .overlay(
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(group.song.title)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text(group.song.artist)
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundColor(.white.opacity(0.85))
+                        .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.bottom, 8)
+                , alignment: .bottomLeading
+            )
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    // MARK: - Mock Data Loader
+    private func loadMockResults() {
+        print("[ScenarioResults][MOCK] Loading mock results for scenario id: \(scenario.id)")
+        isLoading = true
+        errorMessage = nil
+
+        Task { @MainActor in
+            // Mock songs for display (no voting)
+            let songs: [Song] = [
+                Song(id: UUID(), title: "I Know", artist: "Travis Scott", album: "UTOPIA", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b2732c8ff4f2f4b7e513e0b4e0a3", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
+                Song(id: UUID(), title: "Anti-Hero", artist: "Taylor Swift", album: "Midnights", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273e6b3b1b5b3219b482d2bf2b1", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
+                Song(id: UUID(), title: "Kill Bill", artist: "SZA", album: "SOS", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273f5f1d20b67c14f1bbb7a2b51", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
+                Song(id: UUID(), title: "As It Was", artist: "Harry Styles", album: "Harry's House", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b27378b0a9fd7b5bf1e9c9d0b146", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
+                Song(id: UUID(), title: "bad idea right?", artist: "Olivia Rodrigo", album: "GUTS", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b27340b2b58c444ef98a32956543", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
+                Song(id: UUID(), title: "Essence", artist: "Wizkid", album: "Made In Lagos", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b2731d2d6b4f2d1b7a8e7d77cb54", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil)
+            ]
+
+            // Build submission groups with multiple submitters for some songs
+            var groups: [SubmissionWithSong] = []
+            for (index, song) in songs.enumerated() {
+                let submitterCount = (index % 3 == 0) ? 3 : (index % 2 == 0 ? 2 : 1)
+                var submitters: [ScenarioSubmission] = []
+                for _ in 0..<submitterCount {
+                    submitters.append(
+                        ScenarioSubmission(
+                            id: UUID(),
+                            scenarioId: scenario.id,
+                            userId: UUID().uuidString,
+                            songId: song.id,
+                            createdAt: Date(),
+                            user: nil,
+                            song: song
+                        )
+                    )
+                }
+                groups.append(SubmissionWithSong(song: song, submitters: submitters, voteCount: 0))
+            }
+
+            // Minimal results struct to satisfy UI; no votes/percentages used in mock grid
+            let ranked = groups.enumerated().map { (idx, group) in
+                RankedSubmission(submission: group.submitters.first!, voteCount: 0, rank: idx + 1, percentage: 0)
+            }
+
+            self.results = ScenarioResults(scenario: scenario, rankedSubmissions: ranked, totalVotes: 0, userRank: nil, playlist: nil)
+            self.submissionsOrdered = groups
+            self.isLoading = false
+            print("[ScenarioResults][MOCK] Loaded groups=\(groups.count) (artwork-first, no votes)")
         }
     }
 
@@ -152,9 +266,13 @@ struct ScenarioResultsView: View {
         
         Task {
             do {
-                let fetchedResults = try await scenarioService.fetchResults(for: scenario)
+                async let fetchedResultsAsync = scenarioService.fetchResults(for: scenario)
+                async let submissionsAsync = scenarioService.fetchSubmissions(for: scenario.id)
+                let fetchedResults = try await fetchedResultsAsync
+                let ordered = try await submissionsAsync
                 await MainActor.run {
                     self.results = fetchedResults
+                    self.submissionsOrdered = ordered
                     self.isLoading = false
                     print("[ScenarioResults] Successfully loaded \(fetchedResults.rankedSubmissions.count) submissions, \(fetchedResults.totalVotes) total votes")
                 }
@@ -745,5 +863,346 @@ struct PlaylistSection: View {
                         .strokeBorder(Color.secondary.opacity(0.15), lineWidth: 0.5)
                 )
         )
+    }
+}
+
+// MARK: - Playlist-style Results Section
+
+private struct PlaylistResultsSection: View {
+    let scenario: Scenario
+    let results: ScenarioResults
+    let submissionsOrdered: [SubmissionWithSong]
+    @State private var expanded: Bool = true
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Winner (either owner's pick or first in chronological if winnerSubmissionId exists)
+            if let winnerRow = winnerRow {
+                WinnerRowView(row: winnerRow)
+            }
+            
+            // Chronological list of all songs with submitter info
+            VStack(spacing: 8) {
+                ForEach(displayRows, id: \.id) { row in
+                    ScenarioPlaylistSongRow(row: row)
+                }
+            }
+        }
+    }
+    
+    private var winnerRow: PlaylistSongRowModel? {
+        guard let winnerId = scenario.winnerSubmissionId else { 
+            print("[ScenarioResults] No winnerSubmissionId")
+            return nil 
+        }
+        print("[ScenarioResults] Looking for winner: \(winnerId)")
+        
+        // Find the RankedSubmission for winner to know vote stats if needed
+        let ranked = results.rankedSubmissions.first { $0.submission.id == winnerId }
+        print("[ScenarioResults] Ranked submission found: \(ranked != nil)")
+        
+        // Find the group for the winner song including all submitters
+        print("[ScenarioResults] Checking \(submissionsOrdered.count) submission groups")
+        for (index, group) in submissionsOrdered.enumerated() {
+            print("[ScenarioResults] Group \(index): song=\(group.song.title), submitters=\(group.submitters.map { $0.id })")
+        }
+        
+        if let group = submissionsOrdered.first(where: { $0.submitters.contains(where: { $0.id == winnerId }) }) {
+            print("[ScenarioResults] Found winner group: \(group.song.title) by \(group.song.artist)")
+            return PlaylistSongRowModel(
+                _id: "winner-\(winnerId.uuidString)",
+                song: group.song,
+                submitters: group.submitters,
+                isWinner: true
+            )
+        }
+        print("[ScenarioResults] Winner group not found!")
+        return nil
+    }
+    
+    private var displayRows: [PlaylistSongRowModel] {
+        // Build rows from chronological groups
+        var rows: [PlaylistSongRowModel] = submissionsOrdered.map { g in
+            PlaylistSongRowModel(
+                _id: g.song.id.uuidString,
+                song: g.song,
+                submitters: g.submitters,
+                isWinner: scenario.winnerSubmissionId.map { winId in g.submitters.contains(where: { $0.id == winId }) } ?? false
+            )
+        }
+        // If winner exists, move it to top
+        if let winId = scenario.winnerSubmissionId {
+            if let idx = rows.firstIndex(where: { model in
+                model.submitters.contains(where: { $0.id == winId })
+            }) {
+                let w = rows.remove(at: idx)
+                rows.insert(w, at: 0)
+            }
+        }
+        return rows
+    }
+}
+
+private struct PlaylistSongRowModel: Identifiable {
+    let _id: String
+    var id: String { _id }
+    let song: Song
+    let submitters: [ScenarioSubmission]
+    let isWinner: Bool
+}
+
+private struct WinnerRowView: View {
+    let row: PlaylistSongRowModel
+    var body: some View {
+        HStack(spacing: 12) {
+            StackedAlbumArtwork(song: row.song, submitterCount: row.submitters.count, size: 60, isWinner: true)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(row.song.title)
+                        .appTextStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    Image(systemName: "crown.fill")
+                        .foregroundColor(.yellow)
+                }
+                Text(row.song.artist)
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                SubmitterLine(submitters: row.submitters)
+            }
+            Spacer()
+            RowActions(song: row.song)
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(Color(.secondarySystemBackground))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.yellow.opacity(0.35), lineWidth: 1)
+                )
+        )
+        .padding(.horizontal, 8)
+    }
+}
+
+private struct ScenarioPlaylistSongRow: View {
+    let row: PlaylistSongRowModel
+    var body: some View {
+        HStack(spacing: 12) {
+            StackedAlbumArtwork(song: row.song, submitterCount: row.submitters.count, size: 54, isWinner: row.isWinner)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    Text(row.song.title)
+                        .appTextStyle(.body)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.primary)
+                        .lineLimit(1)
+                    if row.isWinner {
+                        Image(systemName: "crown.fill")
+                            .foregroundColor(.yellow)
+                    }
+                }
+                Text(row.song.artist)
+                    .appTextStyle(.secondary)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                SubmitterLine(submitters: row.submitters)
+            }
+            Spacer()
+            RowActions(song: row.song, compact: true)
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(.secondarySystemBackground))
+        )
+        .padding(.horizontal, 8)
+    }
+}
+
+private struct SubmitterLine: View {
+    let submitters: [ScenarioSubmission]
+    var body: some View {
+        let names: [String] = submitters.compactMap { $0.user?.displayName ?? $0.user?.username }.prefix(3).map { $0 }
+        let more = max(0, submitters.count - names.count)
+        let text: String
+        if names.isEmpty {
+            text = "Submitted by \(submitters.count) user\(submitters.count == 1 ? "" : "s")"
+        } else {
+            var base = names.joined(separator: ", ")
+            if more > 0 { base += " +\(more)" }
+            text = "Submitted by \(base)"
+        }
+        return Text(text)
+            .font(.caption2)
+            .foregroundColor(.secondary)
+            .lineLimit(1)
+    }
+}
+
+private struct RowActions: View {
+    let song: Song
+    var compact: Bool = false
+    @State private var showShare = false
+    var body: some View {
+        HStack(spacing: compact ? 8 : 10) {
+            // 30s preview if available
+            if let preview = song.previewUrl, !preview.isEmpty, let url = URL(string: preview) {
+                PreviewButton(url: url, compact: compact)
+            }
+            // Deep link to provider (Apple/Spotify)
+            OpenInProviderButtonView(song: song, compact: true)
+            // Share system
+            Button(action: { showShare = true }) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: compact ? 14 : 16, weight: .semibold))
+            }
+            .buttonStyle(PlainButtonStyle())
+            .sheet(isPresented: $showShare) {
+                let shareText = "\(song.title) — \(song.artist) on Snare"
+                ActivityViewControllerRepresentable(activityItems: [shareText])
+            }
+        }
+    }
+}
+
+private struct PreviewButton: View {
+    let url: URL
+    var compact: Bool = false
+    @State private var isPlaying = false
+    @State private var player: AVPlayer? = nil
+    var body: some View {
+        Button(action: toggle) {
+            Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                .font(.system(size: compact ? 14 : 16, weight: .semibold))
+        }
+        .buttonStyle(PlainButtonStyle())
+    }
+    private func toggle() {
+        if player == nil {
+            player = AVPlayer(url: url)
+        }
+        if isPlaying {
+            player?.pause()
+        } else {
+            player?.seek(to: .zero)
+            player?.play()
+        }
+        isPlaying.toggle()
+    }
+}
+
+// UIKit share sheet wrapper
+private struct ActivityViewControllerRepresentable: UIViewControllerRepresentable {
+    let activityItems: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
+    }
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+// MARK: - Stacked Album Artwork
+
+private struct StackedAlbumArtwork: View {
+    let song: Song
+    let submitterCount: Int
+    let size: CGFloat
+    let isWinner: Bool
+    
+    var body: some View {
+        ZStack {
+            if submitterCount > 1 {
+                // Multi-submitter stacked effect
+                stackedArtwork
+            } else {
+                // Single artwork
+                singleArtwork
+            }
+        }
+        .frame(width: size, height: size)
+    }
+    
+    @ViewBuilder
+    private var stackedArtwork: some View {
+        ZStack {
+            // Background cards (shadows of multiple submissions)
+            if submitterCount > 2 {
+                RoundedRectangle(cornerRadius: size * 0.2, style: .continuous)
+                    .fill(Color(.tertiarySystemBackground))
+                    .frame(width: size * 0.92, height: size * 0.92)
+                    .offset(x: size * 0.08, y: size * 0.08)
+                    .shadow(color: Color.black.opacity(0.1), radius: 2, x: 1, y: 1)
+            }
+            
+            if submitterCount > 1 {
+                RoundedRectangle(cornerRadius: size * 0.18, style: .continuous)
+                    .fill(Color(.secondarySystemBackground))
+                    .frame(width: size * 0.96, height: size * 0.96)
+                    .offset(x: size * 0.04, y: size * 0.04)
+                    .shadow(color: Color.black.opacity(0.15), radius: 3, x: 1, y: 1)
+            }
+            
+            // Main artwork (front)
+            mainArtwork
+                .shadow(color: Color.black.opacity(0.2), radius: 4, x: 2, y: 2)
+        }
+    }
+    
+    @ViewBuilder
+    private var singleArtwork: some View {
+        mainArtwork
+    }
+    
+    @ViewBuilder
+    private var mainArtwork: some View {
+        ArtworkView(item: .song(song))
+            .frame(width: size, height: size)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.16, style: .continuous)
+                    .strokeBorder(
+                        isWinner ? 
+                        LinearGradient(
+                            colors: [Color.yellow.opacity(0.8), Color.orange.opacity(0.6)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ) :
+                        LinearGradient(
+                            colors: [Color.secondary.opacity(0.3), Color.secondary.opacity(0.1)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: isWinner ? 2 : 1
+                    )
+            )
+            .overlay(
+                // Submitter count badge
+                submitterCount > 1 ? AnyView(submitterCountBadge) : AnyView(EmptyView()),
+                alignment: .topTrailing
+            )
+    }
+    
+    @ViewBuilder
+    private var submitterCountBadge: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [Color.blue, Color.purple],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .frame(width: size * 0.35, height: size * 0.35)
+                .shadow(color: Color.black.opacity(0.3), radius: 2, x: 1, y: 1)
+            
+            Text("\(submitterCount)")
+                .font(.system(size: size * 0.16, weight: .bold, design: .rounded))
+                .foregroundColor(.white)
+        }
+        .offset(x: size * 0.1, y: -size * 0.1)
     }
 }

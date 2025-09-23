@@ -25,10 +25,7 @@ struct HomeFeedSelector: View {
             
             Spacer()
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 4)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
     }
 }
-
-

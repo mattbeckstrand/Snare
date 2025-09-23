@@ -140,7 +140,7 @@ struct ScenarioCard: View {
             ScenarioSubmissionSheet(scenario: scenarioWithStats.scenario)
         }
         .sheet(isPresented: $showingVotingView) {
-            ScenarioVotingView(scenario: scenarioWithStats.scenario)
+            ScenarioSubmissionsView(scenario: scenarioWithStats.scenario)
         }
         .sheet(isPresented: $showingResultsView) {
             ScenarioResultsView(scenario: scenarioWithStats.scenario)
@@ -201,17 +201,17 @@ struct ScenarioCard: View {
                 }
                 .buttonStyle(ScenarioButtonStyle(color: AppColors.accent))
             } else {
-            Button("🏆 View Results") {
-                #if canImport(UIKit)
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                #endif
-                openResults()
-            }
-            .buttonStyle(ScenarioButtonStyle(color: AppColors.accent))
-            .contentShape(Rectangle())
-            .highPriorityGesture(
-                TapGesture().onEnded { openResults() }
-            )
+                Button("View Results") {
+                    #if canImport(UIKit)
+                    UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                    #endif
+                    showingResultsView = true
+                }
+                .buttonStyle(ScenarioButtonStyle(color: AppColors.accent))
+                .contentShape(Rectangle())
+                .highPriorityGesture(
+                    TapGesture().onEnded { showingResultsView = true }
+                )
             }
         } else if scenarioWithStats.canSubmit {
             Button("Submit Song") {

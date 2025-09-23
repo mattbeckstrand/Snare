@@ -1,19 +1,22 @@
 import SwiftUI
 
-struct ScenarioVotingView: View {
+struct ScenarioSubmissionsView: View {
     let scenario: Scenario
     @ObservedObject private var scenarioService = ScenarioService.shared
     @Environment(\.dismiss) private var dismiss
     
     @State private var submissions: [SubmissionWithSong] = []
-    @State private var selectedSubmissions: Set<UUID> = []
     @State private var userSubmissionId: UUID? = nil
+    @State private var userVotes: Set<UUID> = []
     @State private var isLoading = true
-    @State private var isSubmittingVotes = false
+    @State private var isSelectingWinner = false
     @State private var errorMessage: String?
-    @State private var showSelfVoteNotice = false
     
-    private let maxVotes = 2
+    private var isOwner: Bool {
+        guard let currentUserId = AuthService.shared.session?.user.id.uuidString,
+              let ownerId = scenario.ownerId else { return false }
+        return currentUserId.lowercased() == ownerId.lowercased()
+    }
     
     var body: some View {
         NavigationView {
@@ -25,29 +28,24 @@ struct ScenarioVotingView: View {
                         .fontWeight(.semibold)
                         .foregroundColor(.primary)
 
-                    Text("Vote for up to \(maxVotes) songs that best fit this scenario")
+                    Text(isOwner ? "Choose the winning song for your scenario" : "All submitted songs for this scenario")
                         .font(.body)
                         .foregroundColor(.secondary)
                     
-                    // Vote counter
+                    // Submission count
                     HStack {
-                        // Exclude own submission from the displayed count as a safety UX measure
-                        let effectiveSelections = selectedSubmissions.filter { $0 != userSubmissionId }
-                        Text("Votes: \(effectiveSelections.count)/\(maxVotes)")
+                        Text("\(submissions.count) song\(submissions.count == 1 ? "" : "s") submitted")
                             .font(.caption)
-                            .fontWeight(.medium)
-                            .foregroundColor(effectiveSelections.count == maxVotes ? .green : .blue)
+                            .foregroundColor(.secondary)
                         
                         Spacer()
                         
-                        Text("\(submissions.count) songs submitted")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                    if userSubmissionId != nil {
-                        Text("You can’t vote for your own song")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
+                        if isOwner && !scenario.isActive {
+                            Text("Choose a winner")
+                                .font(.caption)
+                                .fontWeight(.medium)
+                                .foregroundColor(.blue)
+                        }
                     }
                 }
                 .padding(.horizontal, 20)
@@ -67,33 +65,28 @@ struct ScenarioVotingView: View {
                 } else {
                     List {
                         ForEach(submissions, id: \.song.id) { submission in
-                            SubmissionVoteRow(
+                            SubmissionRow(
                                 submission: submission,
-                                isSelected: selectedSubmissions.contains(submission.primarySubmission.id),
-                                onToggle: { toggleVote(for: submission.primarySubmission.id) },
-                                isDisabled: submission.primarySubmission.id == userSubmissionId,
-                                onDisabledTap: {
-                                    // Friendly feedback when trying to vote for your own song
-                                    #if canImport(UIKit)
-                                    UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                                    #endif
-                                    errorMessage = "You can’t vote for your own song"
-                                    showSelfVoteNotice = true
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                                        showSelfVoteNotice = false
-                                        errorMessage = nil
-                                    }
-                                }
+                                isOwner: isOwner,
+                                canSelectWinner: isOwner && Date() >= scenario.expiresAt && scenario.winnerSubmissionId == nil,
+                                onSelectWinner: { selectWinner(submissionId: submission.primarySubmission.id) }
                             )
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+                            .overlay(alignment: .trailing) {
+                                if userVotes.contains(submission.primarySubmission.id) {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundColor(.blue)
+                                        .padding(.trailing, 16)
+                                }
+                            }
                         }
                     }
                     .listStyle(PlainListStyle())
                 }
                 
                 // Error message
-                if let errorMessage = errorMessage, showSelfVoteNotice {
+                if let errorMessage = errorMessage {
                     Text(errorMessage)
                         .font(.caption)
                         .foregroundColor(.red)
@@ -101,35 +94,21 @@ struct ScenarioVotingView: View {
                         .multilineTextAlignment(.center)
                 }
                 
-                // Submit votes button
-                if !isLoading && !submissions.isEmpty {
-                    Button(action: submitVotes) {
-                        HStack {
-                            if isSubmittingVotes {
-                                ProgressView()
-                                    .progressViewStyle(CircularProgressViewStyle(tint: .white))
-                                    .scaleEffect(0.8)
-                            } else {
-                                Image(systemName: "checkmark.circle.fill")
-                            }
-                            
-                            Text(isSubmittingVotes ? "Submitting..." : "Submit Votes")
-                                .fontWeight(.medium)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
-                        .background(
-                            RoundedRectangle(cornerRadius: 12)
-                                .fill(selectedSubmissions.isEmpty ? Color.gray : AppColors.accent)
-                        )
-                        .foregroundColor(.white)
+                // Selection feedback for owners
+                if isSelectingWinner {
+                    HStack {
+                        ProgressView()
+                            .progressViewStyle(CircularProgressViewStyle(tint: .blue))
+                            .scaleEffect(0.8)
+                        Text("Selecting winner...")
+                            .font(.caption)
+                            .foregroundColor(.blue)
                     }
-                    .disabled(selectedSubmissions.isEmpty || isSubmittingVotes)
                     .padding(.horizontal, 20)
                     .padding(.bottom, 20)
                 }
             }
-            .navigationTitle("Vote for Songs")
+            .navigationTitle(isOwner ? "Choose Winner" : "Submissions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -144,14 +123,25 @@ struct ScenarioVotingView: View {
         }
     }
     
-    private func toggleVote(for submissionId: UUID) {
-        print("[ScenarioVotingView] toggleVote submissionId=\(submissionId)")
-        if selectedSubmissions.contains(submissionId) {
-            selectedSubmissions.remove(submissionId)
-            print("[ScenarioVotingView] Deselected -> \(selectedSubmissions)")
-        } else if selectedSubmissions.count < maxVotes {
-            selectedSubmissions.insert(submissionId)
-            print("[ScenarioVotingView] Selected -> \(selectedSubmissions)")
+    private func selectWinner(submissionId: UUID) {
+        print("[ScenarioSubmissionsView] Selecting winner: \(submissionId)")
+        isSelectingWinner = true
+        errorMessage = nil
+        
+        Task {
+            do {
+                try await scenarioService.selectWinner(scenarioId: scenario.id, submissionId: submissionId)
+                await MainActor.run {
+                    print("[ScenarioSubmissionsView] Winner selected successfully")
+                    dismiss()
+                }
+            } catch {
+                print("[ScenarioSubmissionsView] ERROR selecting winner: \(error)")
+                await MainActor.run {
+                    isSelectingWinner = false
+                    errorMessage = "Failed to select winner: \(error.localizedDescription)"
+                }
+            }
         }
     }
     
@@ -162,12 +152,15 @@ struct ScenarioVotingView: View {
         
         Task {
             do {
-                print("[ScenarioVotingView] Calling fetchSubmissions...")
-                let loadedSubmissions = try await scenarioService.fetchSubmissions(for: scenario.id)
-                print("[ScenarioVotingView] Received \(loadedSubmissions.count) submissions")
+                print("[ScenarioVotingView] Calling fetchScenarioDetails...")
+                let details = try await scenarioService.fetchScenarioDetails(scenarioId: scenario.id)
+                let loadedSubmissions = details.submissions
+                let votes = Set(details.userVotes)
+                print("[ScenarioVotingView] Received \(loadedSubmissions.count) submissions, userVotes=\(votes.count)")
                 
                 await MainActor.run {
                     submissions = loadedSubmissions
+                    userVotes = votes
                     isLoading = false
                     // Determine user's own submission id so we can disable it
                     if let userId = AuthService.shared.session?.user.id.uuidString {
@@ -179,18 +172,6 @@ struct ScenarioVotingView: View {
                     }
                     print("[ScenarioVotingView] Updated UI with \(submissions.count) submissions")
                 }
-                // Fetch already-cast votes for this scenario and mark selections
-                do {
-                    let ids = try await ScenarioService.shared.fetchUserVotes(scenarioId: scenario.id)
-                    await MainActor.run {
-                        var preselected = Set(ids)
-                        if let own = userSubmissionId { preselected.remove(own) }
-                        self.selectedSubmissions = preselected
-                        print("[ScenarioVotingView] Preselected votes from server: \(ids)")
-                    }
-                } catch {
-                    print("[ScenarioVotingView] fetchUserVotes failed: \(error)")
-                }
             } catch {
                 print("[ScenarioVotingView] ERROR loading submissions: \(error)")
                 await MainActor.run {
@@ -201,116 +182,72 @@ struct ScenarioVotingView: View {
         }
     }
     
-    private func submitVotes() {
-        guard !selectedSubmissions.isEmpty else { return }
-        
-        isSubmittingVotes = true
-        errorMessage = nil
-        
-        Task {
-            do {
-                print("[ScenarioVotingView] Submitting votes: \(Array(selectedSubmissions)) for scenario=\(scenario.id)")
-                try await scenarioService.submitVotes(
-                    scenarioId: scenario.id,
-                    submissionIds: Array(selectedSubmissions)
-                )
-                // Confirm something was actually recorded (avoid false success on self-vote)
-                let serverIds = try await scenarioService.fetchUserVotes(scenarioId: scenario.id)
-                await MainActor.run {
-                    isSubmittingVotes = false
-                    if serverIds.isEmpty {
-                        // If user only selected their own submission, warn instead of dismiss
-                        let onlyOwn = !selectedSubmissions.isEmpty && selectedSubmissions.allSatisfy { $0 == userSubmissionId }
-                        if onlyOwn {
-                            #if canImport(UIKit)
-                            UINotificationFeedbackGenerator().notificationOccurred(.warning)
-                            #endif
-                            errorMessage = "You can’t vote for your own song"
-                            showSelfVoteNotice = true
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-                                showSelfVoteNotice = false
-                                errorMessage = nil
-                            }
-                            print("[ScenarioVotingView] No votes recorded (self-vote filtered). Showing warning.")
-                            return
-                        }
-                    }
-                    dismiss()
-                    print("[ScenarioVotingView] Submit votes completed; server stored: \(serverIds)")
-                }
-            } catch {
-                print("[ScenarioVotingView] ERROR submit votes: \(error)")
-                await MainActor.run {
-                    isSubmittingVotes = false
-                    errorMessage = "Failed to submit votes: \(error.localizedDescription)"
-                }
-            }
-        }
-    }
 }
 
-struct SubmissionVoteRow: View {
+struct SubmissionRow: View {
     let submission: SubmissionWithSong
-    let isSelected: Bool
-    let onToggle: () -> Void
-    var isDisabled: Bool = false
-    var onDisabledTap: (() -> Void)? = nil
+    let isOwner: Bool
+    let canSelectWinner: Bool
+    let onSelectWinner: () -> Void
     
     var body: some View {
-        Button(action: {
-            if isDisabled { onDisabledTap?() } else { onToggle() }
-        }) {
-            HStack(spacing: 12) {
-                // Album artwork (match RecentPlays rendering)
-                ArtworkView(item: .song(submission.song))
-                    .frame(width: 50, height: 50)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+        HStack(spacing: 12) {
+            // Album artwork
+            ArtworkView(item: .song(submission.song))
+                .frame(width: 50, height: 50)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+            
+            // Song info
+            VStack(alignment: .leading, spacing: 4) {
+                Text(submission.song.title)
+                    .font(.body)
+                    .fontWeight(.medium)
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
                 
-                // Song info
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(submission.song.title)
-                        .font(.body)
-                        .fontWeight(.medium)
-                        .lineLimit(2)
-                        .foregroundColor(.primary)
+                Text(submission.song.artist)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                
+                // Show submitter info
+                if submission.submitterCount > 0 {
+                    let submitterNames = submission.submitters.prefix(3).compactMap { sub in
+                        sub.user?.displayName ?? sub.user?.username
+                    }
+                    let displayText = submitterNames.isEmpty ? 
+                        "Submitted by \(submission.submitterCount) user\(submission.submitterCount == 1 ? "" : "s")" :
+                        "Submitted by \(submitterNames.joined(separator: ", "))\(submission.submitterCount > 3 ? " +\(submission.submitterCount - 3) more" : "")"
                     
-                    Text(submission.song.artist)
-                        .font(.caption)
+                    Text(displayText)
+                        .font(.caption2)
                         .foregroundColor(.secondary)
-                        .lineLimit(1)
-                    
-                    if isDisabled {
-                        Text("Your submission")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                    }
-                    
-                    // Show submitter count if multiple people picked the same song
-                    if submission.submitterCount > 1 {
-                        HStack(spacing: 4) {
-                            Image(systemName: "person.2.fill")
-                                .font(.caption2)
-                            
-                            Text("\(submission.submitterCount) people picked this")
-                                .font(.caption2)
-                        }
-                        .foregroundColor(.blue)
-                    }
                 }
-                
-                Spacer()
             }
-            .contentShape(Rectangle())
+            
+            Spacer()
+            
+            // Winner selection button for owners
+            if canSelectWinner {
+                Button(action: onSelectWinner) {
+                    Text("Choose Winner")
+                        .font(.caption)
+                        .fontWeight(.medium)
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(
+                            RoundedRectangle(cornerRadius: 16)
+                                .fill(Color.blue)
+                        )
+                }
+                .buttonStyle(PlainButtonStyle())
+            }
         }
-        .buttonStyle(PlainButtonStyle())
         .padding(16)
         .background(
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color(.systemGray6))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .stroke(isSelected ? AppColors.accent : Color.clear, lineWidth: 2)
-                )
         )
     }
 }
@@ -329,5 +266,5 @@ struct SubmissionVoteRow: View {
         winnerSubmissionId: nil
     )
     
-    ScenarioVotingView(scenario: sampleScenario)
+    ScenarioSubmissionsView(scenario: sampleScenario)
 }

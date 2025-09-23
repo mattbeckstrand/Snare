@@ -67,7 +67,8 @@ struct ScenarioOwnerReviewView: View {
         errorMessage = nil
         Task {
             do {
-                let items = try await scenarioService.fetchSubmissions(for: scenario.id)
+                let details = try await scenarioService.fetchScenarioDetails(scenarioId: scenario.id)
+                let items = details.submissions
                 await MainActor.run {
                     self.submissions = items
                     self.isLoading = false

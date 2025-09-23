@@ -152,6 +152,25 @@ class ScenarioService: ObservableObject {
         
         print("[ScenarioService] User ID: \(userId)")
         
+        // Enforce: submissions stop when scenario ends
+        do {
+            let scenarios: [Scenario] = try await client.database
+                .from("scenarios")
+                .select()
+                .eq("id", value: scenarioId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            if let scenario = scenarios.first, Date() >= scenario.expiresAt {
+                print("[ScenarioService] Submission blocked: scenario has ended")
+                throw ScenarioError.submissionClosed
+            }
+        } catch ScenarioError.submissionClosed {
+            throw ScenarioError.submissionClosed
+        } catch {
+            // continue on lookup failure; DB constraints may still enforce
+        }
+        
         // Check if this is a user scenario and prevent owner from submitting
         do {
             struct OwnerCheck: Decodable { let type: String?; let owner_id: String? }
@@ -255,9 +274,24 @@ class ScenarioService: ObservableObject {
         let cap = min(max(limit, 1), 30)
         let windowStart = Date().addingTimeInterval(-Double(windowDays) * 24 * 3600).iso8601
 
-        // Pull scenarios in window (RLS will allow active + recently expired as per policy)
-        let scenarios: [Scenario] = try await client.database
-            .from("scenarios")
+        // Use optimized per-user view that includes submission_count and user_has_submitted
+        struct TimelineRow: Decodable {
+            let id: UUID
+            let title: String
+            let description: String
+            let created_at: Date
+            let expires_at: Date
+            let is_active: Bool
+            let type: String?
+            let owner_id: String?
+            let visibility: String?
+            let winner_submission_id: UUID?
+            let submission_count: Int
+            let user_has_submitted: Bool
+        }
+
+        let rows: [TimelineRow] = try await client.database
+            .from("scenario_timeline")
             .select()
             .gte("expires_at", value: windowStart)
             .order("created_at", ascending: false)
@@ -265,36 +299,32 @@ class ScenarioService: ObservableObject {
             .execute()
             .value
 
-        if scenarios.isEmpty {
+        if rows.isEmpty {
             print("[ScenarioService][Timeline] No scenarios in windowDays=\(windowDays)")
             await MainActor.run { self.scenarioTimeline = [] }
             return []
         }
 
-        let scenarioIds = scenarios.map { $0.id.uuidString }
-
-        struct MinimalSub: Decodable { let id: UUID; let scenario_id: UUID; let user_id: String }
-        let subs: [MinimalSub] = try await client.database
-            .from("scenario_submissions")
-            .select("id,scenario_id,user_id")
-            .in("scenario_id", value: scenarioIds)
-            .execute()
-            .value
-
-        // Build stats
-        var byScenario: [String: [MinimalSub]] = [:]
-        for s in subs { byScenario[s.scenario_id.uuidString, default: []].append(s) }
-
-        let timeline: [ScenarioWithStats] = scenarios.map { sc in
-            let subsFor = byScenario[sc.id.uuidString] ?? []
-            let hasUser = subsFor.contains { $0.user_id.compare(userId, options: .caseInsensitive) == .orderedSame }
-            let remaining = sc.expiresAt.timeIntervalSinceNow
+        // Map rows to existing models
+        let timeline: [ScenarioWithStats] = rows.map { row in
+            let scenario = Scenario(
+                id: row.id,
+                title: row.title,
+                description: row.description,
+                createdAt: row.created_at,
+                expiresAt: row.expires_at,
+                isActive: row.is_active,
+                type: row.type.flatMap { ScenarioType(rawValue: $0) },
+                ownerId: row.owner_id,
+                visibility: row.visibility.flatMap { ScenarioVisibility(rawValue: $0) },
+                winnerSubmissionId: row.winner_submission_id
+            )
             return ScenarioWithStats(
-                scenario: sc,
-                submissionCount: subsFor.count,
-                userHasSubmitted: hasUser,
+                scenario: scenario,
+                submissionCount: row.submission_count,
+                userHasSubmitted: row.user_has_submitted,
                 userSubmission: nil,
-                timeRemaining: max(0, remaining)
+                timeRemaining: max(0, scenario.expiresAt.timeIntervalSinceNow)
             )
         }
 
@@ -313,84 +343,87 @@ class ScenarioService: ObservableObject {
         return cacheService.load(type: ScenarioWithStats.self, for: cacheKey())
     }
     
+    // Combined details: grouped submissions + current user's votes
+    struct ScenarioDetailsData {
+        let submissions: [SubmissionWithSong]
+        let userVotes: [UUID]
+    }
+
+    /// Fetch grouped submissions and the user's current votes in parallel
+    func fetchScenarioDetails(scenarioId: UUID) async throws -> ScenarioDetailsData {
+        async let submissionsTask: [SubmissionWithSong] = fetchSubmissions(for: scenarioId)
+        async let votesTask: [UUID] = fetchUserVotes(scenarioId: scenarioId)
+        let (subs, votes) = try await (submissionsTask, votesTask)
+        return ScenarioDetailsData(submissions: subs, userVotes: votes)
+    }
+
     /// Get all submissions for a scenario (for voting)
     func fetchSubmissions(for scenarioId: UUID) async throws -> [SubmissionWithSong] {
-        print("[ScenarioService] Fetching submissions for scenario: \(scenarioId)")
-        
-        let submissions: [ScenarioSubmission] = try await client.database
-            .from("scenario_submissions")
-            .select("*, user:profiles(*), song:songs(*)")
-            .eq("scenario_id", value: scenarioId.uuidString)
-            .order("created_at", ascending: true)
-            .execute()
-            .value
-        
-        print("[ScenarioService] Raw submissions count: \(submissions.count)")
-        if submissions.isEmpty {
-            print("[ScenarioService] No submissions returned for scenario=\(scenarioId)")
-        }
-        
-        for (index, submission) in submissions.enumerated() {
-            print("[ScenarioService] Submission \(index + 1):")
-            print("[ScenarioService]   - ID: \(submission.id)")
-            print("[ScenarioService]   - User ID: \(submission.userId)")
-            print("[ScenarioService]   - Song ID: \(submission.songId)")
-            print("[ScenarioService]   - Song object: \(submission.song != nil ? "EXISTS" : "NIL")")
-            if let song = submission.song {
-                print("[ScenarioService]   - Song title: '\(song.title)'")
-                print("[ScenarioService]   - Song artist: '\(song.artist)'")
-            }
-            print("[ScenarioService]   - User object: \(submission.user != nil ? "EXISTS" : "NIL")")
-            if let user = submission.user {
-                print("[ScenarioService]   - Username: '\(user.username ?? "N/A")'")
-            }
-        }
-        
-        // Group by song to consolidate duplicates; prefer entries with artwork
-        var grouped: [String: [ScenarioSubmission]] = [:]
-        var submissionsWithoutSongs = 0
-        for submission in submissions {
-            guard let song = submission.song else {
-                submissionsWithoutSongs += 1
-                print("[ScenarioService] WARNING: Submission \(submission.id) has no song object")
-                continue
-            }
-            grouped[song.id.uuidString, default: []].append(submission)
+        print("[ScenarioService] Fetching submissions (grouped) for scenario: \(scenarioId)")
+
+        struct GroupRow: Decodable {
+            let song_id: UUID
+            let song_title: String
+            let song_artist: String
+            let artwork_url: String?
+            let submission_ids: [UUID]
+            let submitter_user_ids: [UUID]
+            let submitter_count: Int
+            let earliest_created_at: Date
         }
 
+        struct RPCParams: Encodable { let p_scenario_id: String }
+
+        let rows: [GroupRow] = try await client
+            .rpc("get_scenario_submissions_grouped", params: RPCParams(p_scenario_id: scenarioId.uuidString))
+            .execute()
+            .value
+
         var result: [SubmissionWithSong] = []
-        for (songId, subsForSong) in grouped {
-            let candidates = subsForSong.compactMap { $0.song }
-            let withArtwork = candidates.first { !$0.albumArtUrl.isEmpty && $0.artworkURL != nil }
-            var bestSong = withArtwork ?? candidates.first
-            if bestSong == nil {
-                // Fallback: fetch song from DB to ensure artwork fields
-                do {
-                    let fetched: [Song] = try await client.database
-                        .from("songs")
-                        .select()
-                        .eq("id", value: songId)
-                        .limit(1)
-                        .execute()
-                        .value
-                    bestSong = fetched.first
-                } catch { /* ignore */ }
+        result.reserveCapacity(rows.count)
+
+        for row in rows {
+            let song = Song(
+                id: row.song_id,
+                title: row.song_title,
+                artist: row.song_artist,
+                album: "",
+                albumArtUrl: row.artwork_url ?? "",
+                duration: 0,
+                genre: nil,
+                releaseDate: nil,
+                createdAt: Date(),
+                spotifyId: nil,
+                appleMusicId: nil,
+                previewUrl: nil,
+                externalUrls: nil,
+                playedAt: nil,
+                isrc: nil
+            )
+
+            var submitters: [ScenarioSubmission] = []
+            let ids = row.submission_ids
+            let userIds = row.submitter_user_ids
+            let n = max(ids.count, userIds.count)
+            for i in 0..<n {
+                let sid = i < ids.count ? ids[i] : UUID()
+                let uid = i < userIds.count ? userIds[i].uuidString : ""
+                submitters.append(
+                    ScenarioSubmission(
+                        id: sid,
+                        scenarioId: scenarioId,
+                        userId: uid,
+                        songId: row.song_id,
+                        createdAt: row.earliest_created_at,
+                        user: nil,
+                        song: song
+                    )
+                )
             }
-            if let bestSong = bestSong {
-                result.append(SubmissionWithSong(song: bestSong, submitters: subsForSong, voteCount: 0))
-            }
+
+            result.append(SubmissionWithSong(song: song, submitters: submitters, voteCount: 0))
         }
-        
-        print("[ScenarioService] Submissions without songs: \(submissionsWithoutSongs)")
-        print("[ScenarioService] Unique songs after consolidation: \(result.count)")
-        
-        result.sort { $0.song.title < $1.song.title }
-        
-        print("[ScenarioService] Final result count: \(result.count)")
-        for (index, submissionWithSong) in result.enumerated() {
-            print("[ScenarioService] Result \(index + 1): '\(submissionWithSong.song.title)' by \(submissionWithSong.submitterCount) user(s)")
-        }
-        
+
         return result
     }
     
@@ -400,6 +433,31 @@ class ScenarioService: ObservableObject {
             throw ScenarioError.notAuthenticated
         }
         
+        // Block voting on user scenarios and ended scenarios
+        do {
+            let scenarios: [Scenario] = try await client.database
+                .from("scenarios")
+                .select()
+                .eq("id", value: scenarioId.uuidString)
+                .limit(1)
+                .execute()
+                .value
+            if let scenario = scenarios.first {
+                if scenario.type == .user {
+                    print("[ScenarioService][Votes] Voting blocked: user-owned scenarios do not allow public voting")
+                    throw ScenarioError.submissionClosed
+                }
+                if Date() >= scenario.expiresAt {
+                    print("[ScenarioService][Votes] Voting blocked: scenario ended")
+                    throw ScenarioError.submissionClosed
+                }
+            }
+        } catch ScenarioError.submissionClosed {
+            throw ScenarioError.submissionClosed
+        } catch {
+            // continue on lookup failure; downstream will still validate
+        }
+
         guard submissionIds.count <= 2 else {
             throw ScenarioError.tooManyVotes
         }
@@ -978,9 +1036,14 @@ class ScenarioService: ObservableObject {
 
     /// Owner selects a winner for a user scenario and ends it
     func selectWinner(scenarioId: UUID, submissionId: UUID) async throws {
+        print("[ScenarioService] selectWinner called: scenarioId=\(scenarioId), submissionId=\(submissionId)")
+        
         guard let currentUser = authService.session?.user.id else {
+            print("[ScenarioService] selectWinner failed: not authenticated")
             throw ScenarioError.notAuthenticated
         }
+
+        print("[ScenarioService] selectWinner currentUser=\(currentUser)")
 
         // Verify ownership
         let scenarios: [Scenario] = try await client.database
@@ -991,13 +1054,39 @@ class ScenarioService: ObservableObject {
             .execute()
             .value
 
-        guard let scenario = scenarios.first else { throw ScenarioError.scenarioNotFound }
+        guard let scenario = scenarios.first else { 
+            print("[ScenarioService] selectWinner failed: scenario not found")
+            throw ScenarioError.scenarioNotFound 
+        }
+        
+        print("[ScenarioService] selectWinner found scenario: type=\(scenario.type), ownerId=\(scenario.ownerId ?? "nil")")
+        
         guard scenario.type == .user, scenario.ownerId?.lowercased() == currentUser.uuidString.lowercased() else {
+            print("[ScenarioService] selectWinner failed: not owner or not user scenario")
             throw ScenarioError.scenarioNotFound
         }
 
+        print("[ScenarioService] selectWinner: ownership verified, updating database")
+
+        // Verify submission exists and belongs to this scenario
+        let submissions: [ScenarioSubmission] = try await client.database
+            .from("scenario_submissions")
+            .select()
+            .eq("id", value: submissionId.uuidString)
+            .eq("scenario_id", value: scenarioId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+            
+        guard submissions.first != nil else {
+            print("[ScenarioService] selectWinner failed: submission \(submissionId) not found for scenario \(scenarioId)")
+            throw ScenarioError.scenarioNotFound
+        }
+        
+        print("[ScenarioService] selectWinner: submission verified, proceeding with update")
+
         // Update winner and end now
-        try await client.database
+        let updateResult = try await client.database
             .from("scenarios")
             .update([
                 "winner_submission_id": AnyEncodable(submissionId.uuidString),
@@ -1005,6 +1094,75 @@ class ScenarioService: ObservableObject {
             ])
             .eq("id", value: scenarioId.uuidString)
             .execute()
+            
+        print("[ScenarioService] selectWinner: database update completed, result count: \(updateResult.count)")
+        
+        // Verify the update worked
+        let verifyScenarios: [Scenario] = try await client.database
+            .from("scenarios")
+            .select()
+            .eq("id", value: scenarioId.uuidString)
+            .limit(1)
+            .execute()
+            .value
+            
+        if let updated = verifyScenarios.first {
+            print("[ScenarioService] selectWinner: verification - winnerSubmissionId=\(updated.winnerSubmissionId?.uuidString ?? "nil")")
+        } else {
+            print("[ScenarioService] selectWinner: verification failed - scenario not found after update")
+        }
+
+        // Refresh in-memory timeline/current scenario and notify UI
+        await MainActor.run {
+            // Update currentScenario if matches
+            if let current = self.currentScenario, current.scenario.id == scenarioId {
+                var updated = current
+                updated = ScenarioWithStats(
+                    scenario: Scenario(
+                        id: current.scenario.id,
+                        title: current.scenario.title,
+                        description: current.scenario.description,
+                        createdAt: current.scenario.createdAt,
+                        expiresAt: Date(),
+                        isActive: current.scenario.isActive,
+                        type: current.scenario.type,
+                        ownerId: current.scenario.ownerId,
+                        visibility: current.scenario.visibility,
+                        winnerSubmissionId: submissionId
+                    ),
+                    submissionCount: current.submissionCount,
+                    userHasSubmitted: current.userHasSubmitted,
+                    userSubmission: current.userSubmission,
+                    timeRemaining: 0
+                )
+                self.currentScenario = updated
+            }
+            // Update timeline entry
+            self.scenarioTimeline = self.scenarioTimeline.map { item in
+                if item.scenario.id == scenarioId {
+                    return ScenarioWithStats(
+                        scenario: Scenario(
+                            id: item.scenario.id,
+                            title: item.scenario.title,
+                            description: item.scenario.description,
+                            createdAt: item.scenario.createdAt,
+                            expiresAt: Date(),
+                            isActive: item.scenario.isActive,
+                            type: item.scenario.type,
+                            ownerId: item.scenario.ownerId,
+                            visibility: item.scenario.visibility,
+                            winnerSubmissionId: submissionId
+                        ),
+                        submissionCount: item.submissionCount,
+                        userHasSubmitted: item.userHasSubmitted,
+                        userSubmission: item.userSubmission,
+                        timeRemaining: 0
+                    )
+                }
+                return item
+            }
+            NotificationCenter.default.post(name: .ScenariosUpdated, object: nil)
+        }
 
         // Notify participants (reuse scenario results notification)
         do {
