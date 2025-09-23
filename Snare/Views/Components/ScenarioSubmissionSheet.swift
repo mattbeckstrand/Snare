@@ -21,12 +21,24 @@ struct ScenarioSubmissionSheet: View {
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                // Debug header
-                Text("")
-                    .onAppear {
-                        print("[Scenario][SubmissionSheet] Opened for scenario=\(scenario.id)")
+                // Scenario text prominently at top
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(scenario.description)
+                        .font(.system(size: 22, weight: .medium))
+                        .lineSpacing(4)
+                        .foregroundColor(Color(.label))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .multilineTextAlignment(.leading)
+                    
+                    if let song = selectedSong {
+                        SelectedSongCard(song: song) { selectedSong = nil }
                     }
-                // Discover-like search bar outside the List to preserve focus
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .padding(.bottom, 16)
+                
+                // Search bar below scenario text
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass")
                         .foregroundColor(.gray)
@@ -54,21 +66,10 @@ struct ScenarioSubmissionSheet: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.vertical, 8)
+                .padding(.vertical, 12)
 
                 // List content below
                 List {
-                    // Scenario header row (scrolls away)
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(scenario.description)
-                            .font(.body)
-                            .foregroundColor(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let song = selectedSong {
-                            SelectedSongCard(song: song) { selectedSong = nil }
-                        }
-                    }
-                    .listRowInsets(EdgeInsets(top: 12, leading: 20, bottom: 8, trailing: 20))
                     if isSearching {
                         HStack { Spacer(); ProgressView("Searching…"); Spacer() }
                     } else if !searchText.isEmpty {
@@ -99,6 +100,7 @@ struct ScenarioSubmissionSheet: View {
                     }
                 }
                 .listStyle(PlainListStyle())
+                .listRowSeparator(.hidden)
                 .scrollDismissesKeyboard(.never)
                 .onAppear {
                     loadRecentIfNeeded()

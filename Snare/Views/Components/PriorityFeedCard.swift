@@ -271,7 +271,7 @@ struct PriorityFeedCard: View {
                 .padding(.vertical, 8)
             }
         }
-        .background(Color(.systemBackground))
+        .background(cardBackground)
         .cornerRadius(18)
         .overlay(
             RoundedRectangle(cornerRadius: 18)
@@ -686,6 +686,8 @@ struct PriorityFeedCard: View {
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var socialStateManager = SocialStateManager.shared
     @StateObject private var supabaseService = SupabaseService.shared
+    
+    @Environment(\.colorScheme) private var colorScheme
 
     private func loadCounts() {
         guard let fav = userFavorite else { return }
@@ -700,6 +702,10 @@ struct PriorityFeedCard: View {
                 }
             } catch {}
         }
+    }
+    
+    private var cardBackground: Color {
+        colorScheme == .dark ? Color(.tertiarySystemBackground) : Color(.systemBackground)
     }
 }
 

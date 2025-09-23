@@ -66,7 +66,7 @@ struct HomeFeedView: View {
                         }
                     }
                     .padding(.top, 4)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, 8)
                 } else if homeViewCache.isFeedLoading {
                     VStack(spacing: 8) {
                         if let feedError = homeViewCache.feedError {
@@ -81,7 +81,7 @@ struct HomeFeedView: View {
                     }
                 } else {
                     Text("No activity yet. Follow some people to see what they're listening to!")
-                        .appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 20)
+                        .appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 8)
                 }
             } else {
                 // FOR YOU FEED (global posts excluding reposts)
@@ -124,7 +124,7 @@ struct HomeFeedView: View {
                             }
                         }
                         .padding(.top, 4)
-                        .padding(.horizontal, 12)
+                        .padding(.horizontal, 8)
                     } else if viewModel.isForYouLoading {
                         VStack(spacing: 8) {
                             ForEach(0..<3) { _ in FeedCardSkeleton() }

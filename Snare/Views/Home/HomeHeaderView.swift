@@ -21,6 +21,7 @@ struct HomeHeaderView: View {
                         .font(.title2)
                         .foregroundColor(.primary)
                 }
+                .padding(.trailing, 8)
 
                 Button(action: { onTapMessages() }) {
                     ZStack(alignment: .topTrailing) {
@@ -41,7 +42,7 @@ struct HomeHeaderView: View {
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 8)
             .padding(.top, 0)
             .background(AppColors.background)
         }

@@ -42,6 +42,7 @@ extension Notification.Name {
 
     // Playlists
     static let PlaylistsUpdated = Notification.Name("PlaylistsUpdated")
+    static let ScenariosUpdated = Notification.Name("ScenariosUpdated")
 
     // UI Navigation & State
     static let dismissRecentPlays = Notification.Name("dismissRecentPlays")

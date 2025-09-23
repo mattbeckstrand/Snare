@@ -94,11 +94,6 @@ struct HomeView: View {
                     .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
                         Task {
                             await viewModel.refreshForYouDelta()
-                            // Recompute following users when avatar carousel is enabled
-                            if FeatureFlags.enableHomeAvatarCarousel {
-                                _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
-                                await HomeViewCacheManager.shared.freezeCarouselOrder()
-                            }
                             await refreshMessagesUnreadCount()
                         }
                     }
@@ -198,10 +193,7 @@ struct HomeView: View {
                         let __perf_ms = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
                         print(String(format: "PERF HomeView.onAppear.preload: %.1f ms", __perf_ms))
                         #endif
-                        // One-time: freeze the avatar order after initial population (only if carousel is enabled)
-                        if FeatureFlags.enableHomeAvatarCarousel {
-                            await HomeViewCacheManager.shared.freezeCarouselOrder()
-                        }
+                        // Avatar carousel removed from Home; no freeze required
                     }
                 }
             }
@@ -537,12 +529,10 @@ struct HomeView: View {
                         }
                     } else {
                 // Recently Played Section
-                VStack(spacing: 0) {
+                VStack(spacing: 2) {
                     // Header removed per design request
                     
-                    if FeatureFlags.enableHomeAvatarCarousel {
-                        HomeAvatarCarousel(homeViewCache: homeViewCache, newMusicService: newMusicService, followingMusicVM: followingMusicVM)
-                    }
+                    // Avatar carousel removed from Home
                 
                 // New Releases (static across feeds)
                 newReleasesCarousel
@@ -896,7 +886,7 @@ struct HomeView: View {
 private extension HomeView {
     @ViewBuilder
     var newReleasesCarousel: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("New Releases")
                     .font(.headline)
@@ -904,7 +894,7 @@ private extension HomeView {
                 Button("See more") { showAllNewReleases = true }
                     .font(.subheadline)
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 8)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(spacing: 12) {
@@ -921,8 +911,8 @@ private extension HomeView {
                                 )
                         }
                         .buttonStyle(PlainButtonStyle())
-                        .padding(.leading, index == 0 ? 12 : 0)
-                        .padding(.trailing, index == min(newAlbums.count, 18) - 1 ? 12 : 0)
+                        .padding(.leading, index == 0 ? 8 : 0)
+                        .padding(.trailing, index == min(newAlbums.count, 18) - 1 ? 8 : 0)
                     }
                 }
             }

@@ -53,6 +53,10 @@ struct SnareApp: App {
                     }
                     ImageCacheTuner.shared.configure()
                     StartupPerformanceManager.shared.startOptimizedStartup()
+                    #if DEBUG
+                    FeatureFlags.enableMockScenarioResults = true
+                    print("[FeatureFlags] enableMockScenarioResults = true")
+                    #endif
                     // One-time cache legacy cleanup and weekly index prune
                     let didCleanupKey = "cache_did_cleanup_v1"
                     if UserDefaults.standard.bool(forKey: didCleanupKey) == false {

@@ -50,6 +50,10 @@ class DiscoverViewModel: ObservableObject {
     private let listeningHistoryService = ListeningHistoryService.shared
     private let relationshipService = RelationshipService.shared
     
+    // Debounce
+    private var cancellables: Set<AnyCancellable> = []
+    private var hasConfiguredSearchPipeline = false
+    
     // Track if initial data has been loaded
     private var hasLoadedInitialData = false
     
@@ -127,6 +131,7 @@ class DiscoverViewModel: ObservableObject {
     
     private init() {
         preloadCachedData()
+        configureSearchDebounce()
     }
     
     /// Preload cached data for faster initial display
@@ -700,6 +705,28 @@ class DiscoverViewModel: ObservableObject {
     
     // MARK: - Search functionality (kept as is)
     
+    private func configureSearchDebounce() {
+        guard !hasConfiguredSearchPipeline else { return }
+        hasConfiguredSearchPipeline = true
+        $searchText
+            .removeDuplicates()
+            .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+            .sink { [weak self] text in
+                guard let self = self else { return }
+                if text.isEmpty {
+                    self.searchResults = []
+                    self.userSearchResults = []
+                    self.albumSearchResults = []
+                    self.artistSearchResults = []
+                    self.unifiedSearchResults = []
+                    self.isSearching = false
+                } else {
+                    self.search(query: text)
+                }
+            }
+            .store(in: &cancellables)
+    }
+
     func search(query: String) {
         guard !query.isEmpty else {
             self.searchResults = []
