@@ -648,7 +648,9 @@ final class ListeningHistoryService: ObservableObject {
                 newPlaysCount += 1
             }
         }
-        
+        // Also create favorite albums for the same first 30 songs (unique by album+artist)
+        await createFavoriteAlbumsForRecentlyPlayed(recentlyPlayed)
+
         return newPlaysCount
     }
     
@@ -668,6 +670,55 @@ final class ListeningHistoryService: ObservableObject {
         }
         
         return newPlaysCount
+    }
+
+    // MARK: - Helpers: Create favorite albums from a set of songs
+    private func createFavoriteAlbumsForRecentlyPlayed(_ songs: [Song]) async {
+        guard let client = client, let userId = try? await profileService.getCurrentUserId() else { return }
+        var seenAlbumIds = Set<UUID>()
+        var inserts: [UserFavoriteInsert] = []
+        for song in songs {
+            let albumTitle = song.album
+            let artistName = song.artist
+            guard !albumTitle.isEmpty, !artistName.isEmpty else { continue }
+            let albumId = CanonicalIDService.albumID(title: albumTitle, artist: artistName)
+            if seenAlbumIds.contains(albumId) { continue }
+            seenAlbumIds.insert(albumId)
+            let meta: [String: Any] = [
+                "title": albumTitle,
+                "artist": artistName,
+                "artworkUrl": song.albumArtUrl,
+                "spotifyId": song.spotifyId ?? "",
+                "appleMusicId": song.appleMusicId ?? ""
+            ]
+            let metaData = try? JSONSerialization.data(withJSONObject: meta)
+            let metaJson = metaData.flatMap { String(data: $0, encoding: .utf8) }
+            let insert = UserFavoriteInsert(
+                id: UUID().uuidString,
+                user_id: userId.uuidString,
+                item_type: "album",
+                item_id: albumId.uuidString,
+                song_id: nil,
+                display_order: 0,
+                created_at: Date().iso8601String,
+                item_metadata: metaJson,
+                title: albumTitle,
+                artist: artistName,
+                album: albumTitle,
+                review: nil,
+                rating: nil
+            )
+            inserts.append(insert)
+        }
+        guard !inserts.isEmpty else { return }
+        do {
+            try await client.database
+                .from("reviews")
+                .upsert(inserts, onConflict: "user_id,item_type,item_id")
+                .execute()
+        } catch {
+            // Ignore failures; onboarding continues
+        }
     }
     
     // --- Apple Music Heuristic Deduplication ---

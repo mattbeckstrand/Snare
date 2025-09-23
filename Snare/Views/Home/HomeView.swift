@@ -67,7 +67,7 @@ struct HomeView: View {
                 ZStack {
                     AppColors.background.ignoresSafeArea(edges: .top)
                     
-                    ScrollView {
+                    ScrollView(showsIndicators: false) {
                         LazyVStack(spacing: 0) {
                             headerSection
                                 .id("home_top_anchor")
@@ -77,6 +77,7 @@ struct HomeView: View {
                             
                         }
                     }
+                    .scrollIndicators(.hidden)
                     .background(Color.clear) // Prevent gray overlay during refresh
                     .coordinateSpace(name: "scroll")
                     .onPreferenceChange(ScrollOffsetPreferenceKey.self) { value in
