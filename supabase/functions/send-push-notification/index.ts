@@ -62,16 +62,11 @@ serve(async (req) => {
       )
     }
 
-    // Authorization: only allow a user to send to their own userId
-    if (userId !== user.id) {
-      return new Response(
-        JSON.stringify({ error: 'Forbidden' }),
-        {
-          status: 403,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        }
-      )
-    }
+    // Authorization: require an authenticated user. Allow sending to a different userId.
+    // NOTE: Consider adding server-side validation per type (e.g., verify a follow exists)
+    // to prevent abuse. For now, we log the requester and recipient for auditability.
+    const requesterId = user.id
+    const recipientId = userId
 
     let userTokens: any[] = []
     

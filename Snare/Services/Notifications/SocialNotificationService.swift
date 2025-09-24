@@ -399,6 +399,7 @@ class SocialNotificationService: ObservableObject {
             let shouldSend = await checkNotificationPreference(userId: userId, type: type)
             
             guard shouldSend else {
+                print("[Push] Skipping send: userId=\(userId.prefix(8)) type=\(type) preference=off")
                 return
             }
             
@@ -415,17 +416,24 @@ class SocialNotificationService: ObservableObject {
             )
             
             // Send the push notification
-            try await SupabaseService.shared.sendPushNotification(
-                userId: userId,
-                title: title,
-                body: body,
-                type: type,
-                data: data,
-                badge: unreadCount + 1
-            )
+            do {
+                try await SupabaseService.shared.sendPushNotification(
+                    userId: userId,
+                    title: title,
+                    body: body,
+                    type: type,
+                    data: data,
+                    badge: unreadCount + 1
+                )
+                print("[Push] Sent type=\(type) to userId=\(userId.prefix(8)) badge=\(unreadCount + 1)")
+            } catch {
+                print("[Push][Error] send failed type=\(type) userId=\(userId.prefix(8)) error=\(error.localizedDescription)")
+                throw error
+            }
             
         } catch {
             // Handle error silently
+            print("[Push][Error] outer failure type=\(type) userId=\(userId.prefix(8)) error=\(error.localizedDescription)")
         }
     }
     

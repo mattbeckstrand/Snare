@@ -8,6 +8,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         // Set up push notification delegate
         UNUserNotificationCenter.current().delegate = self
+        // Register notification categories for actionable notifications
+        PushNotificationService.shared.setupNotificationCategories()
         
         // Register for remote notifications
         application.registerForRemoteNotifications()
