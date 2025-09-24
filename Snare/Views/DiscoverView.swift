@@ -292,27 +292,31 @@ struct DiscoverView: View {
     @ViewBuilder
     private var mainContent: some View {
         VStack(spacing: 16) {
-            // Friends carousel at the top
-            friendsCarouselSection
-            
-            VStack(spacing: 0) {
-                // Scenarios header
-                HStack {
-                    Text("Scenarios")
-                        .appTextStyle(.sectionTitle)
-                        .foregroundColor(.primary)
-                    Spacer()
-                    Button("See all") { showAllScenarios = true }
-                        .appTextStyle(.secondary)
-                        .foregroundColor(AppColors.accent)
-                }
-                .padding(.horizontal, 20)
+            if isInitialDiscoverLoading {
+                initialLoadingView
+            } else {
+                // Friends carousel at the top
+                friendsCarouselSection
 
-                // Scenarios feed below (no spacing)
-                scenariosOnlyFeed
+                VStack(spacing: 0) {
+                    // Scenarios header
+                    HStack {
+                        Text("Scenarios")
+                            .appTextStyle(.sectionTitle)
+                            .foregroundColor(.primary)
+                        Spacer()
+                        Button("See all") { showAllScenarios = true }
+                            .appTextStyle(.secondary)
+                            .foregroundColor(AppColors.accent)
+                    }
+                    .padding(.horizontal, 20)
+
+                    // Scenarios feed below (no spacing)
+                    scenariosOnlyFeed
+                }
+
+                Color.clear.frame(height: 20)
             }
-            
-            Color.clear.frame(height: 20)
         }
     }
     
@@ -344,6 +348,24 @@ struct DiscoverView: View {
 
 // MARK: - Scenarios-only feed
 extension DiscoverView {
+    private var isInitialDiscoverLoading: Bool {
+        // Treat as initial loading when either Discover content or Scenarios are loading
+        // and there is no scenarios content yet. Avoid when actively searching.
+        return (viewModel.isLoading || isLoadingScenariosFeed) && scenariosFeed.isEmpty && !viewModel.showingSearch
+    }
+
+    private var initialLoadingView: some View {
+        VStack(spacing: 14) {
+            ProgressView()
+                .progressViewStyle(CircularProgressViewStyle())
+            Text("Loading Discover…")
+                .appTextStyle(.secondary)
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 80)
+    }
+
     private var scenariosOnlyFeed: some View {
         Group {
             if isLoadingScenariosFeed {
@@ -427,13 +449,22 @@ extension DiscoverView {
                 #endif
             }
         } catch {
-            await MainActor.run {
-                self.scenariosFeedError = "Failed to load scenarios: \(error.localizedDescription)"
-                self.isLoadingScenariosFeed = false
-                self.isFetchingScenariosFeed = false
-                #if DEBUG
-                print("[Discover] Failed to load scenarios: \(error)")
-                #endif
+            // Ignore task cancellations during refresh to prevent scary error UI
+            if let urlError = error as? URLError, urlError.code == .cancelled || error is CancellationError {
+                await MainActor.run {
+                    self.isLoadingScenariosFeed = false
+                    self.isFetchingScenariosFeed = false
+                    // Keep existing feed and do not surface an error
+                }
+            } else {
+                await MainActor.run {
+                    self.scenariosFeedError = "Failed to load scenarios: \(error.localizedDescription)"
+                    self.isLoadingScenariosFeed = false
+                    self.isFetchingScenariosFeed = false
+                    #if DEBUG
+                    print("[Discover] Failed to load scenarios: \(error)")
+                    #endif
+                }
             }
         }
     }
