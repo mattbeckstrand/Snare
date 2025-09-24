@@ -125,7 +125,11 @@ struct ScenarioCard: View {
             showingSubmissionSheet = false
             showingVotingView = false
             showingOwnerReview = false
-            showingDetail = true
+            if scenarioWithStats.isExpired {
+                showingResultsView = true
+            } else {
+                showingDetail = true
+            }
         }
         .scaleEffect(isPressingCard ? 0.995 : 1.0)
         .rotation3DEffect(.degrees(isPressingCard ? 2.0 : 0.0), axis: (x: 1.0, y: 0.6, z: 0.0))
@@ -222,7 +226,7 @@ struct ScenarioCard: View {
                 print("[Scenario][ScenarioCard] Submit tapped")
             }
             .buttonStyle(ScenarioButtonStyle(color: .black, textColor: .gray))
-        } else if scenarioWithStats.canVote && scenarioWithStats.scenario.type != .user {
+        } else if scenarioWithStats.canVote {
             Button("Vote & View Songs") {
                 #if canImport(UIKit)
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -536,7 +540,7 @@ struct ScenarioButtonStyle: ButtonStyle {
         createdAt: Date(),
         expiresAt: Date().addingTimeInterval(3600 * 8), // 8 hours from now
         isActive: true,
-        type: .system,
+        type: .user,
         ownerId: nil,
         visibility: .public,
         winnerSubmissionId: nil

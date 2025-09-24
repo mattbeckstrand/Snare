@@ -34,12 +34,6 @@ struct FeedItemRow: View {
                 onAlbumArtTapped: { onAlbumArtTapped?() },
                 onDelete: { if let onDeleteDiscovery { onDeleteDiscovery(discovery) } }
             )
-        case .scenario(let scenarioWithStats):
-            ScenarioCard(
-                scenarioWithStats: scenarioWithStats,
-                onViewResults: { sc in onViewScenarioResults?(sc) },
-                onOwnerTapped: { ownerId in onUserTapped?(ownerId) }
-            )
         case .repost(let repost):
             switch repost.contentType {
             case .review:

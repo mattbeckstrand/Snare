@@ -126,8 +126,9 @@ struct AllScenariosCard: View {
                         primaryButton(title: "View Results", icon: "trophy") { onViewResults?(scenarioWithStats.scenario) }
                     } else {
                         if scenarioWithStats.canSubmit {
-                            if scenarioWithStats.submissionCount > 0 {
-                                secondaryButton(title: "View submissions (\(scenarioWithStats.submissionCount))") { onVoteSongs?(scenarioWithStats.scenario) }
+                            // Show owner's overlay action only; avoid duplicate CTA here
+                            if scenarioWithStats.submissionCount == 0 {
+                                EmptyView()
                             }
                         } else if scenarioWithStats.canVote {
                             primaryButton(title: "Vote & View Songs", icon: "hand.thumbsup") { onVoteSongs?(scenarioWithStats.scenario) }
@@ -150,7 +151,7 @@ struct AllScenariosCard: View {
                        let ownerId = scenarioWithStats.scenario.ownerId,
                        currentUserId.lowercased() == ownerId.lowercased() {
                         Button(action: { onVoteSongs?(scenarioWithStats.scenario) }) {
-                            Text("View Submissions (\(scenarioWithStats.submissionCount))")
+                            Text("View submissions (\(scenarioWithStats.submissionCount))")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(.secondary)
                         }
@@ -198,7 +199,11 @@ struct AllScenariosCard: View {
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             #endif
             print("[Scenarios][AllScenariosCard] tap detected scenario_id=\(scenarioWithStats.scenario.id) expired=\(scenarioWithStats.isExpired)")
-            showDetail = true
+            if scenarioWithStats.isExpired {
+                onViewResults?(scenarioWithStats.scenario)
+            } else {
+                showDetail = true
+            }
         }
         .sheet(isPresented: $showDetail) {
             ScenarioDetailView(scenarioWithStats: scenarioWithStats)

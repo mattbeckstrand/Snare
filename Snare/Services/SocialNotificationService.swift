@@ -334,6 +334,31 @@ class SocialNotificationService: ObservableObject {
         )
     }
 
+    /// Notify a user that their submission won a scenario
+    func sendScenarioWinnerNotification(
+        to userId: String,
+        scenarioId: String
+    ) async {
+        let title = "You won!"
+        let body = "Your song won this SongDrop."
+        let type = "scenario_winner"
+
+        let data: [String: Any] = [
+            "type": type,
+            "contentType": "scenario",
+            "contentId": scenarioId,
+            "scenarioId": scenarioId
+        ]
+
+        await sendNotificationToUser(
+            userId: userId,
+            title: title,
+            body: body,
+            type: type,
+            data: data
+        )
+    }
+
     /// Notify friends of a new user scenario post
     func sendNewScenarioPostNotification(
         to userIds: [String],
