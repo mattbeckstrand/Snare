@@ -53,6 +53,10 @@ struct SnareApp: App {
                     }
                     ImageCacheTuner.shared.configure()
                     StartupPerformanceManager.shared.startOptimizedStartup()
+                    // Kick off remote config load (non-blocking)
+                    Task {
+                        await RemoteConfigService.shared.load(forceRefresh: false)
+                    }
                     #if DEBUG
                     FeatureFlags.enableMockScenarioResults = false
                     print("[FeatureFlags] enableMockScenarioResults = false")
@@ -66,6 +70,8 @@ struct SnareApp: App {
                     }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                    // Refresh remote config on foreground; force if older than 5 minutes
+                    Task { await RemoteConfigService.shared.refreshIfStale(maxAge: 300) }
                     // Handle any pending deep link navigation
                     if let deepLink = pendingDeepLinkNavigation {
                         // For now, just clear the pending navigation

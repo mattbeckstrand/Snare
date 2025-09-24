@@ -35,4 +35,10 @@ verify_jwt = false
 import_map = "./functions/notify-scenario-results/deno.json"
 entrypoint = "./functions/notify-scenario-results/index.ts"
 
+[functions.remote-config]
+enabled = true
+verify_jwt = false
+import_map = "./functions/remote-config/deno.json"
+entrypoint = "./functions/remote-config/index.ts"
+
 
