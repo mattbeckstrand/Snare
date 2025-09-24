@@ -322,11 +322,27 @@ struct ScenarioResultsView: View {
                 async let submissionsAsync = scenarioService.fetchSubmissions(for: scenario.id)
                 let fetchedResults = try await fetchedResultsAsync
                 let ordered = try await submissionsAsync
+
+                // Hydrate grouped submissions with richer Song objects from results (for artwork/title/album)
+                var songById: [String: Song] = [:]
+                songById.reserveCapacity(fetchedResults.rankedSubmissions.count)
+                for ranked in fetchedResults.rankedSubmissions {
+                    if let song = ranked.submission.song {
+                        songById[song.id.uuidString] = song
+                    }
+                }
+                let mergedOrdered: [SubmissionWithSong] = ordered.map { group in
+                    let key = group.song.id.uuidString
+                    let hydratedSong = songById[key] ?? group.song
+                    return SubmissionWithSong(song: hydratedSong, submitters: group.submitters, voteCount: group.voteCount)
+                }
+
                 await MainActor.run {
                     self.results = fetchedResults
-                    self.submissionsOrdered = ordered
+                    self.submissionsOrdered = mergedOrdered
                     self.isLoading = false
                     print("[ScenarioResults] Successfully loaded \(fetchedResults.rankedSubmissions.count) submissions, \(fetchedResults.totalVotes) total votes")
+                    print("[ScenarioResults] Hydrated grouped submissions with artwork: merged=\(mergedOrdered.count)")
                 }
                 // Prepare songs for playback (cached playlist tracks if possible)
                 Task {
@@ -340,7 +356,7 @@ struct ScenarioResultsView: View {
                         }
                     }
                     if songs.isEmpty {
-                        songs = ordered.map { $0.song }
+                        songs = mergedOrdered.map { $0.song }
                     }
                     await MainActor.run { self.playbackSongs = songs }
                 }

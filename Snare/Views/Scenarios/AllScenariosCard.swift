@@ -315,36 +315,20 @@ private struct EndedScenarioPlaylistCard: View {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(Color(.tertiarySystemBackground))
                     .frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64)
-                    .overlay(
-                        HStack(spacing: -24) {
-                            Spacer(minLength: 0)
-                            ForEach(0..<5, id: \.self) { i in
-                                AlbumCoverPlaceholderView(size: 64)
-                                    .zIndex(Double(5 - i)) // leftmost on top
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                        .padding(.horizontal, 12)
-                    )
             } else {
                 let maxCount = min(previewGroups.count, 8)
                 let groups = Array(previewGroups.prefix(maxCount))
                 HStack(spacing: -24) {
                     Spacer(minLength: 0)
                     ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                        if FeatureFlags.enableMockScenarioResults {
-                            AlbumCoverPlaceholderView(size: 64)
-                                .zIndex(Double(maxCount - index))
-                        } else {
-                            ArtworkView(item: .song(group.song))
-                                .frame(width: 64, height: 64)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                        .strokeBorder(Color(.systemBackground), lineWidth: 1)
-                                )
-                                .zIndex(Double(maxCount - index))
-                        }
+                        ArtworkView(item: .song(group.song))
+                            .frame(width: 64, height: 64)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(Color(.systemBackground), lineWidth: 1)
+                            )
+                            .zIndex(Double(maxCount - index))
                     }
                 }
                 .frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64, alignment: .trailing)
@@ -370,52 +354,7 @@ private struct EndedScenarioPlaylistCard: View {
         isLoadingPreview = true
         Task {
             defer { isLoadingPreview = false }
-            // If mock mode is enabled, use local dummy data for an immediate visual
-            if FeatureFlags.enableMockScenarioResults {
-                var groups: [SubmissionWithSong] = []
-                let songs: [Song] = [
-                    Song(id: UUID(), title: "I Know", artist: "Travis Scott", album: "UTOPIA", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b2732c8ff4f2f4b7e513e0b4e0a3", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
-                    Song(id: UUID(), title: "Anti-Hero", artist: "Taylor Swift", album: "Midnights", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273e6b3b1b5b3219b482d2bf2b1", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
-                    Song(id: UUID(), title: "Kill Bill", artist: "SZA", album: "SOS", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b273f5f1d20b67c14f1bbb7a2b51", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
-                    Song(id: UUID(), title: "As It Was", artist: "Harry Styles", album: "Harry's House", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b27378b0a9fd7b5bf1e9c9d0b146", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil),
-                    Song(id: UUID(), title: "bad idea right?", artist: "Olivia Rodrigo", album: "GUTS", albumArtUrl: "https://i.scdn.co/image/ab67616d0000b27340b2b58c444ef98a32956543", duration: 0, genre: nil, releaseDate: nil, createdAt: Date(), spotifyId: nil, appleMusicId: nil, previewUrl: nil, externalUrls: nil, playedAt: nil, isrc: nil)
-                ]
-                // Create varying submitter counts to simulate popularity
-                for (index, song) in songs.enumerated() {
-                    let submitterCount = (index == 0 ? 5 : (index == 1 ? 4 : (index == 2 ? 3 : 2)))
-                    var submitters: [ScenarioSubmission] = []
-                    let baseDate = Date().addingTimeInterval(-Double(index) * 3600)
-                    for j in 0..<submitterCount {
-                        submitters.append(
-                            ScenarioSubmission(
-                                id: UUID(),
-                                scenarioId: scenarioWithStats.scenario.id,
-                                userId: UUID().uuidString,
-                                songId: song.id,
-                                createdAt: baseDate.addingTimeInterval(Double(j) * 60),
-                                user: nil,
-                                song: song
-                            )
-                        )
-                    }
-                    groups.append(SubmissionWithSong(song: song, submitters: submitters, voteCount: 0))
-                }
-                // Sort by most submitted then earliest, and move a mock winner (index 2) to front
-                groups.sort { a, b in
-                    if a.submitterCount != b.submitterCount { return a.submitterCount > b.submitterCount }
-                    let da = a.submitters.first?.createdAt ?? Date.distantFuture
-                    let db = b.submitters.first?.createdAt ?? Date.distantFuture
-                    return da < db
-                }
-                if groups.count > 2 {
-                    let winner = groups.remove(at: 2)
-                    groups.insert(winner, at: 0)
-                }
-                await MainActor.run { self.previewGroups = groups }
-                // Prefetch artwork to ensure real covers display immediately
-                await prefetchArtwork(for: groups.prefix(8))
-                return
-            }
+            // Removed mock mode path; always load real data for production
             do {
                 let details = try await ScenarioService.shared.fetchScenarioDetails(scenarioId: scenarioWithStats.scenario.id)
                 let winnerId = scenarioWithStats.scenario.winnerSubmissionId

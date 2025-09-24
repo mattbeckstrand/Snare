@@ -10,15 +10,15 @@ class SupabaseService: ObservableObject {
     static let shared = SupabaseService()
     
     // Use environment configuration instead of hardcoded values
-    private let supabaseUrl = AppConfig.shared.supabaseUrl
-    private let supabaseKey = AppConfig.shared.supabaseAnonKey
+    let supabaseUrl = AppConfig.shared.supabaseUrl
+    let supabaseKey = AppConfig.shared.supabaseAnonKey
     private let spotifyClientId = AppConfig.shared.spotifyClientId
     private let appleTeamId = AppConfig.shared.appleTeamId
     
     let client: SupabaseClient
-    private var messageChannels: [String: RealtimeChannel] = [:]
-    private var allMessagesChannel: RealtimeChannel?
-    private lazy var authService = AuthService.shared
+    var messageChannels: [String: RealtimeChannel] = [:]
+    var allMessagesChannel: RealtimeChannel?
+    lazy var authService = AuthService.shared
     private let musicService = MusicService.shared
     
     // Cache for song ratings (optional lightweight session cache)
@@ -856,72 +856,6 @@ class SupabaseService: ObservableObject {
         return recentProfiles
     }
 
-    // MARK: - Realtime Messaging
-    func subscribeToMessages(conversationId: String, onInsert: @escaping (DirectMessage) -> Void) async {
-        // Guard: avoid duplicate channels
-        if messageChannels[conversationId] != nil { return }
-        // Ensure we have a user session so Realtime uses the correct JWT
-        guard let token = authService.session?.accessToken else {
-            print("[SupabaseService][Realtime][DM] No session; skipping subscribe for convo=\(conversationId)")
-            return
-        }
-
-        // Connect realtime and create channel
-        print("[SupabaseService][Realtime][DM] Connecting, token prefix=\(token.prefix(8))")
-        client.realtime.setAuth(token)
-        client.realtime.connect()
-        let channel = client.realtime.channel("realtime:public:direct_messages")
-
-        channel.on(
-            "postgres_changes",
-            filter: ChannelFilter(
-                event: "INSERT",
-                schema: "public",
-                table: "direct_messages",
-                filter: "conversation_id=eq.\(conversationId)"
-            )
-        ) { message in
-            // Decode payload
-            if let record = message.payload["record"] as? [String: Any] {
-                if let msg = Self.decodeDirectMessage(from: record) {
-                    Task { @MainActor in onInsert(msg) }
-                }
-            }
-        }
-
-        await channel.subscribe()
-        messageChannels[conversationId] = channel
-    }
-
-    func unsubscribeFromMessages(conversationId: String) {
-        if let channel = messageChannels[conversationId] {
-            channel.unsubscribe()
-            messageChannels.removeValue(forKey: conversationId)
-        }
-    }
-
-    private static func decodeDirectMessage(from dict: [String: Any]) -> DirectMessage? {
-        guard let id = dict["id"] as? String,
-              let conversationId = dict["conversation_id"] as? String,
-              let senderId = dict["sender_id"] as? String,
-              let content = dict["content"] as? String,
-              let timestampString = dict["timestamp"] as? String,
-              let isRead = dict["is_read"] as? Bool else { return nil }
-        let formatter = ISO8601DateFormatter()
-        let ts = formatter.date(from: timestampString) ?? Date()
-        var attachmentObj: MessageAttachment? = nil
-        if let attachmentAny = dict["attachment"] {
-            if let jsonString = attachmentAny as? String, let data = jsonString.data(using: .utf8) {
-                attachmentObj = try? JSONDecoder().decode(MessageAttachment.self, from: data)
-            } else if JSONSerialization.isValidJSONObject(attachmentAny),
-                      let data = try? JSONSerialization.data(withJSONObject: attachmentAny) {
-                attachmentObj = try? JSONDecoder().decode(MessageAttachment.self, from: data)
-            }
-        }
-        let messageType = dict["message_type"] as? String
-        return DirectMessage(id: id, conversationId: conversationId, senderId: senderId, content: content, timestamp: ts, isRead: isRead, messageType: messageType, attachment: attachmentObj)
-    }
-
     // Wrapper to encode arbitrary JSON values when using PostgREST insert
     struct EncodableValue: Encodable {
         let value: Any
@@ -966,147 +900,8 @@ class SupabaseService: ObservableObject {
         func encode(to encoder: Encoder) throws { try _encode(encoder) }
     }
 
-    // Subscribe to all message inserts (used for conversation list refresh)
-    func subscribeToAllMessages(onInsert: @escaping (DirectMessage) -> Void) async {
-        if allMessagesChannel != nil { return }
-        client.realtime.connect()
-        let channel = client.realtime.channel("realtime:public:direct_messages")
-        channel.on(
-            "postgres_changes",
-            filter: ChannelFilter(
-                event: "INSERT",
-                schema: "public",
-                table: "direct_messages"
-            )
-        ) { message in
-            if let record = message.payload["record"] as? [String: Any],
-               let msg = Self.decodeDirectMessage(from: record) {
-                Task { @MainActor in onInsert(msg) }
-            }
-        }
-        await channel.subscribe()
-        allMessagesChannel = channel
-    }
-
-    func unsubscribeFromAllMessages() {
-        allMessagesChannel?.unsubscribe()
-        allMessagesChannel = nil
-    }
-
-    // MARK: - Music Platform Integration
-
-    func fetchMusicPlatforms() -> AnyPublisher<[MusicPlatform], Error> {
-        let url = URL(string: "\(supabaseUrl)/rest/v1/music_platforms?select=*&is_active=eq.true")!
-        var request = URLRequest(url: url)
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
-        return URLSession.shared.dataTaskPublisher(for: request)
-            .map(\.data)
-            .decode(type: [MusicPlatform].self, decoder: JSONDecoder())
-            .eraseToAnyPublisher()
-    }
-
-    
-    func fetchUserPlatformConnections() -> AnyPublisher<[PlatformConnection], Error> {
-        guard let session = AuthService.shared.session else {
-            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
-                .eraseToAnyPublisher()
-        }
-        
-        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?user_id=eq.\(session.user.id.uuidString)")!
-        var request = URLRequest(url: url)
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
-        return URLSession.shared.dataTaskPublisher(for: request)
-            .map(\.data)
-            .decode(type: [PlatformConnection].self, decoder: JSONDecoder())
-            .eraseToAnyPublisher()
-    }
-    
-    func fetchUserPlatformConnectionsAsync() async throws -> [PlatformConnection] {
-        guard let session = AuthService.shared.session else {
-            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
-        }
-
-        return try await client.database
-            .from("platform_connections")
-            .select("*, music_platforms(*)")
-            .eq("user_id", value: session.user.id.uuidString)
-            .eq("is_active", value: true)
-            .execute()
-            .value
-    }
-    
-    func updatePrimaryMusicPlatform(platformID: String) -> AnyPublisher<User, Error> {
-        guard AuthService.shared.session != nil else {
-            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
-                .eraseToAnyPublisher()
-        }
-        
-        let url = URL(string: "\(supabaseUrl)/rest/v1/profiles?id=eq.\(AuthService.shared.session?.user.id.uuidString ?? "")")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "PATCH"
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
-        let body: [String: Any] = ["primary_music_platform": platformID]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        
-        return URLSession.shared.dataTaskPublisher(for: request)
-            .map(\.data)
-            .mapError { $0 as Error }
-            .flatMap { _ -> AnyPublisher<User, Error> in
-                return self.fetchUserProfile(userID: AuthService.shared.session?.user.id.uuidString ?? "")
-            }
-            .eraseToAnyPublisher()
-    }
-    
-    func syncMusicPlatformHistory() -> AnyPublisher<[ListeningHistory], Error> {
-        guard AuthService.shared.session != nil else {
-            return Fail(error: NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"]))
-                .eraseToAnyPublisher()
-        }
-        
-        // This would call a server function that handles syncing with music platform APIs
-        let url = URL(string: "\(supabaseUrl)/rest/v1/rpc/sync_music_platform_history")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
-        let body: [String: Any] = ["user_id": AuthService.shared.session?.user.id.uuidString ?? ""]
-        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        
-        return URLSession.shared.dataTaskPublisher(for: request)
-            .map(\.data)
-            .decode(type: [ListeningHistory].self, decoder: JSONDecoder())
-            .eraseToAnyPublisher()
-    }
     
     // MARK: - Async Methods
-    
-    func trackListeningAsync(entry: ListeningHistory) async throws {
-        guard AuthService.shared.session != nil else {
-            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
-        }
-        
-        let url = URL(string: "\(supabaseUrl)/rest/v1/listening_history")!
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        request.httpBody = try encoder.encode(entry)
-        
-        let (_, _) = try await URLSession.shared.data(for: request)
-    }
     
     func fetchFriendsListeningActivityAsync() async throws -> [ListeningHistory] {
         // Try to get the current user session properly
@@ -1155,70 +950,9 @@ class SupabaseService: ObservableObject {
         case profileNotFound
     }
     
-    func fetchUserListeningHistoryAsync(userID: String) async throws -> [ListeningHistory] {
-        let url = URL(string: "\(supabaseUrl)/rest/v1/listening_history?user_id=eq.\(userID)&order=timestamp.desc")!
-        var request = URLRequest(url: url)
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
-        let (data, _) = try await URLSession.shared.data(for: request)
-        return try JSONDecoder().decode([ListeningHistory].self, from: data)
-    }
     
-    // MARK: - Platform Connections
     
-    func fetchPlatformConnectionsAsync() async throws -> [PlatformConnection] {
-        guard AuthService.shared.session != nil else {
-            throw NSError(domain: "SupabaseService", code: 401, userInfo: [NSLocalizedDescriptionKey: "Not authenticated"])
-        }
-        let userIdString = AuthService.shared.session?.user.id.uuidString ?? ""
-        let url = URL(string: "\(supabaseUrl)/rest/v1/platform_connections?user_id=eq.\(userIdString)")!
-        var request = URLRequest(url: url)
-        request.addValue("Bearer \(supabaseKey)", forHTTPHeaderField: "Authorization")
-        request.addValue(supabaseKey, forHTTPHeaderField: "apikey")
-        
-        let (data, _) = try await URLSession.shared.data(for: request)
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode([PlatformConnection].self, from: data)
-    }
-    
-
-    // MARK: - Platform Connection Operations
-    
-    func savePlatformConnection(_ connection: PlatformConnection) async throws {
-        try await client
-            .from("platform_connections")
-            .insert(connection)
-            .execute()
-    }
-    
-    func fetchPlatformConnections(userId: UUID) async throws -> [PlatformConnection] {
-        return try await client
-            .from("platform_connections")
-            .select("*, music_platforms(*)")
-            .eq("user_id", value: userId.uuidString)
-            .eq("is_active", value: true)
-            .execute()
-            .value
-    }
-    
-    func fetchAllPlatformConnections(userId: UUID) async throws -> [PlatformConnection] {
-        return try await client
-            .from("platform_connections")
-            .select("*, music_platforms(*)")
-            .eq("user_id", value: userId.uuidString)
-            .execute()
-            .value
-    }
-    
-    func updatePlatformConnection(_ connection: PlatformConnection) async throws {
-        try await client
-            .from("platform_connections")
-            .update(connection)
-            .eq("id", value: connection.id)
-            .execute()
-    }
+    // MARK: - Platform Connections (moved to extension)
     
 
     // MARK: - Listening History Operations
@@ -1248,8 +982,8 @@ class SupabaseService: ObservableObject {
     }
     
     // ULTRA-FAST: Simple cache for listening history to avoid repeated API calls
-    private var listeningHistoryCache: [String: (data: [ListeningHistory], timestamp: Date)] = [:]
-    private let listeningHistoryCacheDuration: TimeInterval = 300 // 5 minutes
+    fileprivate var listeningHistoryCache: [String: (data: [ListeningHistory], timestamp: Date)] = [:]
+    fileprivate let listeningHistoryCacheDuration: TimeInterval = 300 // 5 minutes
     
     /// Check if listening history is cached for a given key
     func hasListeningHistoryCache(for cacheKey: String) async -> Bool {
@@ -1354,24 +1088,16 @@ class SupabaseService: ObservableObject {
             .execute()
     }
     
-    // PERFORMANCE OPTIMIZATION: Bulk fetch most recent listening history for multiple users
-    func fetchBulkMostRecentListeningHistory(userIds: [UUID]) async throws -> [ListeningHistory] {
+    // Compatibility shim to preserve previous API while routing to ListeningHistoryService.
+    // Returns the most recent aggregated listening history across the provided users, limited to `limit`.
+    func fetchBulkMostRecentListeningHistory(userIds: [UUID], limit: Int = 50) async throws -> [ListeningHistory] {
         guard !userIds.isEmpty else { return [] }
-        
-        let userIdStrings = userIds.map { $0.uuidString }
-        
-        // Use window function to get the most recent song for each user
-        // This is much more efficient than individual queries
-        let response: [ListeningHistory] = try await client.database
-            .from("listening_history")
-            .select("*, song:songs(*), user:profiles!user_id(*), music_platforms(*)")
-            .in("user_id", values: userIdStrings)
-            .order("timestamp", ascending: false)
-            .execute()
-            .value
-        
-        // Normalize artwork URLs for songs to fix musicKit:// URL issues
-        return normalizeListeningHistoryArtworkUrls(response)
+        // Delegate to optimized service which fairly distributes per-user results.
+        let combined = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: userIds)
+        if limit > 0 && combined.count > limit {
+            return Array(combined.prefix(limit))
+        }
+        return combined
     }
     
     /// Normalizes artwork URLs for songs in listening history loaded from database

@@ -58,8 +58,8 @@ struct SnareApp: App {
                         await RemoteConfigService.shared.load(forceRefresh: false)
                     }
                     #if DEBUG
-                    FeatureFlags.enableMockScenarioResults = true
-                    print("[FeatureFlags] enableMockScenarioResults = true")
+                    FeatureFlags.enableMockScenarioResults = false
+                    print("[FeatureFlags] enableMockScenarioResults = false")
                     #endif
                     // One-time cache legacy cleanup and weekly index prune
                     let didCleanupKey = "cache_did_cleanup_v1"

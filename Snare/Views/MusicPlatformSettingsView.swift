@@ -6,7 +6,7 @@ struct MusicPlatformSettingsView: View {
     @State private var showingMusicPlatformConnect = false
     @State private var newConnectionAdded = false
 
-    @ObservedObject private var listeningHistoryService = ListeningHistoryService.shared
+    @ObservedObject private var musicServiceManager = MusicServiceManager.shared
     
     var body: some View {
         List {
@@ -135,7 +135,7 @@ struct MusicPlatformSettingsView: View {
     }
     
     private var lastSyncDisplay: String {
-        if let date = listeningHistoryService.lastSyncDate {
+        if let date = musicServiceManager.lastSyncDate {
             return date.timeAgoDisplay()
         } else {
             return "Never"

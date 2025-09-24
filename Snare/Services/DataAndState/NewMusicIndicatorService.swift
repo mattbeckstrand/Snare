@@ -151,7 +151,7 @@ class NewMusicIndicatorService: ObservableObject {
             guard let userUUID = UUID(uuidString: userId) else { return false }
             
             // Get the user's most recent listening history
-            let recentHistory = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: [userUUID])
+            let recentHistory = try await SupabaseService.shared.fetchBulkMostRecentListeningHistory(userIds: [userUUID], limit: 10)
             
             // Check if any of the recent plays are newer than the last viewed time
             let hasNewMusic = recentHistory.contains { history in
@@ -172,7 +172,7 @@ class NewMusicIndicatorService: ObservableObject {
             guard let userUUID = UUID(uuidString: userId) else { return false }
             
             // Check if user has any music in the last 24 hours
-            let recentHistory = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: [userUUID])
+            let recentHistory = try await SupabaseService.shared.fetchBulkMostRecentListeningHistory(userIds: [userUUID], limit: 10)
             let oneDayAgo = Date().addingTimeInterval(-24 * 60 * 60)
             
             return recentHistory.contains { history in
