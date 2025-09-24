@@ -7,6 +7,7 @@ struct ReportUserSheet: View {
     @State private var isSubmitting = false
     @State private var submissionError: String?
     @State private var submissionSuccess = false
+    @State private var rateLimitMessage: String?
     @Environment(\.dismiss) private var dismiss
 
     private let reportReasons = [
@@ -29,6 +30,9 @@ struct ReportUserSheet: View {
             .navigationTitle("Report User")
             .navigationBarItems(leading: Button("Cancel") { dismiss() })
             .disabled(isSubmitting)
+            .onAppear {
+                checkRateLimit()
+            }
         }
     }
 
@@ -44,6 +48,13 @@ struct ReportUserSheet: View {
             TextField("Additional comments (optional)", text: $comments)
                 .frame(height: 100)
 
+            // Rate limit information
+            if let rateLimitMessage = rateLimitMessage {
+                Text(rateLimitMessage)
+                    .font(.caption)
+                    .foregroundColor(ReportService.shared.canSubmitReport() ? .secondary : .orange)
+            }
+
             if let error = submissionError {
                 Text(error)
                     .foregroundColor(.red)
@@ -56,7 +67,7 @@ struct ReportUserSheet: View {
                     Text("Submit Report")
                 }
             }
-            .disabled(reason.isEmpty)
+            .disabled(reason.isEmpty || !ReportService.shared.canSubmitReport())
         }
     }
 
@@ -90,6 +101,11 @@ struct ReportUserSheet: View {
                 await MainActor.run {
                     submissionSuccess = true
                 }
+            } catch RateLimitError.rateLimitExceeded(let result) {
+                await MainActor.run {
+                    submissionError = result.message
+                    checkRateLimit() // Update rate limit display
+                }
             } catch {
                 await MainActor.run {
                     submissionError = "Failed to submit report: \(error.localizedDescription)"
@@ -99,5 +115,9 @@ struct ReportUserSheet: View {
                 isSubmitting = false
             }
         }
+    }
+    
+    private func checkRateLimit() {
+        rateLimitMessage = ReportService.shared.getReportLimitMessage()
     }
 }
