@@ -77,7 +77,7 @@ class MusicReelsViewModel: ObservableObject {
     
     init() {
         print("[MusicReels] 🏗️ ViewModel initialized")
-        setupAudioSession()
+        // Removed eager audio session activation to avoid interrupting other audio on app open
         // Restore saved index early; final clamping happens after data loads
         if let savedIndex = UserDefaults.standard.object(forKey: lastReelsIndexKey) as? Int, savedIndex >= 0 {
             currentIndex = savedIndex
@@ -422,6 +422,8 @@ class MusicReelsViewModel: ObservableObject {
             audioPlayer = nil
             print("[MusicReels] Audio player cleaned up")
         }
+        // Ensure other audio can resume after full cleanup
+        deactivateAudioSessionForReels()
         
         print("[MusicReels] Cleanup completed")
     }
@@ -487,24 +489,41 @@ class MusicReelsViewModel: ObservableObject {
     
     // MARK: - Private Methods
     
-    private func setupAudioSession() {
+    private func setupAudioSessionIfNeeded() {
+        do {
+            let audioSession = AVAudioSession.sharedInstance()
+            // Configure category to allow mixing with other audio and ducking instead of stopping
+            try audioSession.setCategory(.ambient, mode: .default, options: [.mixWithOthers, .allowBluetooth, .allowAirPlay])
+            #if DEBUG
+            print("[MusicReels] Audio session category configured for mix")
+            #endif
+        } catch {
+            print("Failed to configure audio session: \(error)")
+        }
+    }
+    
+    private func configureAudioSessionForReelsPlayback() {
         do {
             let audioSession = AVAudioSession.sharedInstance()
             try audioSession.setCategory(.playback, mode: .default, options: [.allowBluetooth, .allowAirPlay])
             try audioSession.setActive(true, options: [])
-            print("[MusicReels] Audio session setup successfully")
+            #if DEBUG
+            print("[MusicReels] Audio session activated for reels playback (interrupt others)")
+            #endif
         } catch {
-            print("Failed to setup audio session: \(error)")
-            // Try fallback configuration without options
-            do {
-                let audioSession = AVAudioSession.sharedInstance()
-                try audioSession.setCategory(.playback)
-                try audioSession.setActive(true)
-                print("[MusicReels] Audio session setup with fallback configuration")
-            } catch let fallbackError {
-                print("Failed to setup audio session with fallback: \(fallbackError)")
-                // Continue anyway - audio may still work in some cases
-            }
+            print("Failed to activate audio session for reels: \(error)")
+        }
+    }
+    
+    private func deactivateAudioSessionForReels() {
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: [.notifyOthersOnDeactivation])
+            try AVAudioSession.sharedInstance().setCategory(.ambient, mode: .default, options: [.mixWithOthers, .allowBluetooth, .allowAirPlay])
+            #if DEBUG
+            print("[MusicReels] Audio session deactivated; notifying others to resume")
+            #endif
+        } catch {
+            print("Failed to deactivate audio session: \(error)")
         }
     }
     
@@ -715,12 +734,16 @@ class MusicReelsViewModel: ObservableObject {
         guard let previewUrl = resolvedPreviewUrl, !previewUrl.isEmpty else {
             // If a provider is connected, play via provider; otherwise, no playback
             if musicServiceManager.hasAnyConnection {
+                configureAudioSessionForReelsPlayback()
                 Task { await playFromMusicPlatform(song) }
             } else {
                 self.error = "No preview available for this track."
             }
             return
         }
+        
+        // Ensure we interrupt other audio when actually starting reels playback
+        configureAudioSessionForReelsPlayback()
         
         // Play preview audio
         guard let url = URL(string: previewUrl) else { return }
@@ -738,6 +761,8 @@ class MusicReelsViewModel: ObservableObject {
                         self?.currentPlayingSong = nil
                         // Stop timer when there's an error
                         self?.stopPreviewTimer()
+                        // Allow other audio to resume on error
+                        self?.deactivateAudioSessionForReels()
                     }
                 }
             }
@@ -807,6 +832,7 @@ class MusicReelsViewModel: ObservableObject {
                     self?.currentPlayingSong = nil
                     // Stop timer when song finishes naturally
                     self?.stopPreviewTimer()
+                    // Keep session active across in-reels transitions; caller manages deactivation
                 }
             }
             .store(in: &cancellables)
@@ -917,6 +943,8 @@ class MusicReelsViewModel: ObservableObject {
         #if DEBUG
         print("[Reels][VM] playPrepared title=\(song.title)")
         #endif
+        // Ensure session is configured to interrupt other audio for reels playback
+        configureAudioSessionForReelsPlayback()
         if let asset = preparedAudio[songId] {
             let item = AVPlayerItem(asset: asset)
             audioPlayer = AVPlayer(playerItem: item)
@@ -958,9 +986,13 @@ class MusicReelsViewModel: ObservableObject {
                 _ = try? await self?.musicServiceManager.pausePlayback()
             }
         }
+        // Allow other audio to resume when pausing
+        deactivateAudioSessionForReels()
     }
     
     func resumePlayback() {
+        // Ensure session is configured to interrupt other audio when resuming reels
+        configureAudioSessionForReelsPlayback()
         // Resume local preview player if available
         if let player = audioPlayer {
             player.play()
@@ -1001,6 +1033,7 @@ class MusicReelsViewModel: ObservableObject {
         stopPreviewTimer()
         // Cancel all playback-related subscriptions to prevent accumulation
         cancellables.removeAll()
+        // Keep audio session active for in-reels transitions; do not deactivate here
     }
     
     private func addToSpotifyLibrary(_ song: Song) async throws {

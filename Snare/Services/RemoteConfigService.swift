@@ -18,6 +18,7 @@ final class RemoteConfigService: ObservableObject {
     static let shared = RemoteConfigService()
 
     @Published private(set) var config: AppRemoteConfig?
+    @Published private(set) var lastLoadSource: LoadSource? = nil
 
     private let cacheKey = "remote_config_cache"
     private let cacheTimeKey = "remote_config_cache_time"
@@ -29,18 +30,25 @@ final class RemoteConfigService: ObservableObject {
 
     func load(forceRefresh: Bool = false) async {
         if !forceRefresh, let fresh = readCacheIfFresh() {
-            await MainActor.run { self.config = fresh }
+            await MainActor.run {
+                self.config = fresh
+                self.lastLoadSource = .cacheFresh
+            }
             return
         }
         guard let fetched = await fetchFromServer() else {
             if let cached = readCacheIfAny() {
-                await MainActor.run { self.config = cached }
+                await MainActor.run {
+                    self.config = cached
+                    self.lastLoadSource = .cacheStale
+                }
             }
             return
         }
         writeCache(fetched)
         await MainActor.run {
             self.config = fetched
+            self.lastLoadSource = .network
             Analytics.shared.capture(.onboardingStepChanged, properties: [
                 "event": "remote_config_loaded",
                 "version": fetched.version,
@@ -90,6 +98,17 @@ final class RemoteConfigService: ObservableObject {
             UserDefaults.standard.set(Date(), forKey: cacheTimeKey)
             UserDefaults.standard.set(Date(), forKey: networkFetchTimeKey)
         }
+    }
+
+    // MARK: - Status Accessors
+    enum LoadSource: String { case network, cacheFresh, cacheStale }
+
+    var lastNetworkFetchAt: Date? {
+        return UserDefaults.standard.object(forKey: networkFetchTimeKey) as? Date
+    }
+
+    var lastCacheWriteAt: Date? {
+        return UserDefaults.standard.object(forKey: cacheTimeKey) as? Date
     }
 
     private func fetchFromServer() async -> AppRemoteConfig? {

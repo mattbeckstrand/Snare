@@ -14,6 +14,30 @@ struct RemoteConfigDebugView: View {
                         .lineLimit(2)
                         .multilineTextAlignment(.trailing)
                 }
+                if let source = rc.lastLoadSource {
+                    HStack {
+                        Text("Last Load Source").foregroundColor(.secondary)
+                        Spacer()
+                        Text(source.rawValue)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                if let cacheAt = rc.lastCacheWriteAt {
+                    HStack {
+                        Text("Last Cache").foregroundColor(.secondary)
+                        Spacer()
+                        Text(cacheAt.formatted(date: .abbreviated, time: .standard))
+                            .foregroundColor(.secondary)
+                    }
+                }
+                if let netAt = rc.lastNetworkFetchAt {
+                    HStack {
+                        Text("Last Network").foregroundColor(.secondary)
+                        Spacer()
+                        Text(netAt.formatted(date: .abbreviated, time: .standard))
+                            .foregroundColor(.secondary)
+                    }
+                }
                 HStack {
                     Text("Version").foregroundColor(.secondary)
                     Spacer()
