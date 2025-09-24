@@ -14,6 +14,7 @@ struct MentionTextField: View {
     @State private var currentMentionQuery = ""
     @State private var isSearching = false
     @FocusState private var isTextFieldFocused: Bool
+    @State private var isEditing: Bool = false
     
     @StateObject private var mentionService = MentionService.shared
     private let musicSearch = MusicServiceManager.shared
@@ -64,7 +65,7 @@ struct MentionTextField: View {
                             Text(placeholder)
                                 .foregroundColor(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                        } else {
+                        } else if !isEditing {
                             SimpleMentionText(
                                 text: text,
                                 mentionedUsers: [],
@@ -80,7 +81,9 @@ struct MentionTextField: View {
                     TextField(placeholder, text: $text, axis: axis)
                         .focused($isTextFieldFocused)
                         .tint(.blue)
-                        .opacity(1.0)
+                        // Show native text while editing; hide when not focused so
+                        // the styled overlay is the only visible rendering.
+                        .foregroundColor(isEditing ? .primary : .clear)
                         .onChange(of: text) { newValue in
                             handleTextChange(newValue)
                         }
@@ -129,13 +132,14 @@ struct MentionTextField: View {
             }
         }
         .onAppear {
-            if externalFocus?.wrappedValue == true { isTextFieldFocused = true }
+            if externalFocus?.wrappedValue == true { isTextFieldFocused = true; isEditing = true }
         }
         .onChange(of: isTextFieldFocused) { newValue in
             externalFocus?.wrappedValue = newValue
+            isEditing = newValue
         }
         .onChange(of: externalFocus?.wrappedValue ?? false) { newValue in
-            if let ext = externalFocus, newValue != isTextFieldFocused { isTextFieldFocused = ext.wrappedValue }
+            if let ext = externalFocus, newValue != isTextFieldFocused { isTextFieldFocused = ext.wrappedValue; isEditing = ext.wrappedValue }
         }
     }
     
