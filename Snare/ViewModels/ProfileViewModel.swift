@@ -271,7 +271,13 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         do {
             var avatarUrl: String? = nil
             if let image = image {
-                avatarUrl = try await profileService.uploadProfileImage(image)
+                // Upload new image and prepare to clear old cache if needed
+                let newUrl = try await profileService.uploadProfileImage(image)
+                avatarUrl = newUrl
+                if let oldUrl = user?.avatar_url, oldUrl != newUrl {
+                    try? await KingfisherManager.shared.cache.removeImage(forKey: oldUrl)
+                    ImageReloadManager.shared.bump()
+                }
             }
             guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
                 throw NSError(domain: "Profile", code: 404, userInfo: [NSLocalizedDescriptionKey: "User not found"])
@@ -283,10 +289,11 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             updatedProfile.display_name = trimmedName
             updatedProfile.avatar_url = avatarUrl ?? currentUser.avatar_url
             updatedProfile.bio = bio
-            try await profileService.updateProfile(updatedProfile)
-            // Broadcast and let observers update; also refresh directly
+            // Optimistic local update for instant UI feedback
+            await MainActor.run { self.user = updatedProfile }
+            let saved = try await profileService.updateProfile(updatedProfile)
+            await MainActor.run { self.user = saved }
             NotificationCenter.default.post(name: .userProfileUpdated, object: nil)
-            await fetchUserProfile()
         } catch {
             self._error = error
         }
@@ -1418,7 +1425,8 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             
             var avatarUrl: String? = nil
             if let image = profileImage {
-                avatarUrl = try await profileService.uploadProfileImage(image)
+                let newUrl = try await profileService.uploadProfileImage(image)
+                avatarUrl = newUrl
             }
 
             // Get current profile to preserve existing data
@@ -1444,10 +1452,11 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             updatedProfile.website_links = websiteLinks.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             
             print("[ProfileViewModel] saveProfile updating display_name=\(trimmedName)")
-            try await profileService.updateProfile(updatedProfile)
-            // Notify then refresh local and auth VM
+            // Optimistic local update
+            await MainActor.run { self.user = updatedProfile }
+            let saved = try await profileService.updateProfile(updatedProfile)
+            await MainActor.run { self.user = saved }
             NotificationCenter.default.post(name: .userProfileUpdated, object: nil)
-            await fetchUserProfile()
             await authViewModel.refreshUser()
         } catch {
             print("[ProfileViewModel] saveProfile error=\(error.localizedDescription)")
@@ -1571,10 +1580,18 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         // Update only username, preserve other fields
         print("[ProfileViewModel] changeUsername from=\(current.username ?? "nil") to=\(newUsername)")
         current.username = newUsername
-
-        try await profileService.updateProfile(current)
-        await fetchUserProfile()
-        NotificationCenter.default.post(name: .userProfileUpdated, object: nil)
+        // Optimistic local update
+        let previous = user
+        await MainActor.run { self.user = current }
+        do {
+            let saved = try await profileService.updateProfile(current)
+            await MainActor.run { self.user = saved }
+            NotificationCenter.default.post(name: .userProfileUpdated, object: nil)
+        } catch {
+            // Revert on failure
+            await MainActor.run { self.user = previous }
+            throw error
+        }
     }
     
     // MARK: - Review Operations (Removed - Use UnifiedReviewService directly)

@@ -8,9 +8,11 @@ class ContentFilterService: ObservableObject {
     // MARK: - Content Filtering
     
     /// Checks if content contains inappropriate material
-    /// - Parameter text: The text to check
+    /// - Parameters:
+    ///   - text: The text to check
+    ///   - maxLength: Optional maximum length. When nil, no length limit is enforced.
     /// - Returns: FilterResult with details about any violations
-    func filterContent(_ text: String) -> FilterResult {
+    func filterContent(_ text: String, maxLength: Int? = 1000) -> FilterResult {
         let lowercasedText = text.lowercased()
         
         // Check for empty or whitespace-only content
@@ -18,9 +20,9 @@ class ContentFilterService: ObservableObject {
             return FilterResult(isAppropriate: false, reason: "Content cannot be empty")
         }
         
-        // Check for excessive length
-        if text.count > 1000 {
-            return FilterResult(isAppropriate: false, reason: "Content is too long (max 1000 characters)")
+        // Check for excessive length (when a max is provided)
+        if let maxLength = maxLength, text.count > maxLength {
+            return FilterResult(isAppropriate: false, reason: "Content is too long (max \(maxLength) characters)")
         }
         
         // Allow profanity in reviews/comments. We still block hate speech, spam, and direct harassment.

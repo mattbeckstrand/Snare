@@ -71,6 +71,8 @@ struct UnifiedReviewView: View {
     @State private var cachedDisplayTextKey: String = ""
     @State private var cachedDisplayAttributed: AttributedString? = nil
     @State private var showOriginalOverlay: Bool = false
+    // Auto-sizing editor height
+    @State private var editorHeight: CGFloat = 240
     
     // MARK: - Initializers
     init(
@@ -725,9 +727,16 @@ struct UnifiedReviewView: View {
                         onSelectionAttributesChanged: { isBold, isItalic in
                             isBoldActive = isBold
                             isItalicActive = isItalic
+                        },
+                        onHeightChange: { h in
+                            let minH: CGFloat = 240
+                            let clamped = max(minH, h)
+                            if abs(clamped - self.editorHeight) > 0.5 {
+                                self.editorHeight = clamped
+                            }
                         }
                     )
-                    .frame(minHeight: 240, maxHeight: 600)
+                    .frame(height: editorHeight)
                     .background(Color.clear)
                 }
             }
@@ -1623,7 +1632,8 @@ struct UnifiedReviewView: View {
         
         // Content filtering (allow profanity; still block severe violations via service)
         if !reviewText.isEmpty {
-            let filterResult = ContentFilterService.shared.filterContent(reviewText)
+            // No character limit for reviews: disable maxLength
+            let filterResult = ContentFilterService.shared.filterContent(reviewText, maxLength: nil)
             if !filterResult.isAppropriate {
                 validationMessage = filterResult.errorMessage ?? "Please revise your review to follow guidelines."
                 return
@@ -1882,10 +1892,11 @@ struct RichTextView: UIViewRepresentable {
     @Binding var command: UnifiedReviewView.EditorCommand?
     var onTextChange: (NSAttributedString) -> Void
     var onSelectionAttributesChanged: ((Bool, Bool) -> Void)? = nil
+    var onHeightChange: ((CGFloat) -> Void)? = nil
 
     func makeUIView(context: Context) -> UITextView {
         let tv = UITextView()
-        tv.isScrollEnabled = true
+        tv.isScrollEnabled = false
         tv.delegate = context.coordinator
         tv.backgroundColor = .clear
         let bodyFont = UIFont.preferredFont(forTextStyle: .body)
@@ -1949,6 +1960,10 @@ struct RichTextView: UIViewRepresentable {
             suppressNextUpdate = true
             parent.attributedText = textView.attributedText
             parent.onTextChange(textView.attributedText)
+            // Auto-size height to fit content
+            let fittingSize = CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)
+            let size = textView.sizeThatFits(fittingSize)
+            parent.onHeightChange?(size.height)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {

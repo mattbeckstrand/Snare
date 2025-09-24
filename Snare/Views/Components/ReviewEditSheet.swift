@@ -51,6 +51,9 @@ struct ReviewEditSheet: View {
                                     .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
                             )
                             .frame(minHeight: 120)
+                            .onChange(of: editedReviewText) { _ in
+                                // Ensure no artificial truncation is applied here; filtering happens on save
+                            }
                         if editedReviewText.isEmpty {
                             Text("Write your review…")
                                 .appTextStyle(.body)
