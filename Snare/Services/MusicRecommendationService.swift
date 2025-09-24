@@ -12,6 +12,11 @@ class MusicRecommendationService: ObservableObject {
     private let relationshipService = RelationshipService.shared
     
     private init() {}
+
+    // Remote-configured parameter accessor with safe default
+    private func remoteParam(_ key: String, default defaultValue: Double) -> Double {
+        return FeatureFlags.paramDouble(key, default: defaultValue)
+    }
     
     // MARK: - Public Methods
     
@@ -201,6 +206,13 @@ class MusicRecommendationService: ObservableObject {
 
         let (artistNeighbors, similarTaste, friends, platform) = await (artistNeighborTask, similarTasteTask, friendsTask, platformTask)
 
+        // Remote-configured weights
+        let weightArtistNeighbors = remoteParam("rec.reels.weight_artist_neighbors", default: 1.0)
+        let weightSimilarTaste = remoteParam("rec.reels.weight_similar_taste", default: 0.85)
+        let weightFriendsAffinity = remoteParam("rec.reels.weight_friends_affinity", default: 0.7)
+        let weightPlatform = remoteParam("rec.reels.weight_platform", default: 0.45)
+        let friendsRepeatBonusPerExtra = remoteParam("rec.reels.friend_repeat_bonus_per_extra", default: 0.1)
+
         // Helper to consider a song with score and optional multiplier
         func consider(_ songs: [Song], base: Double, reason: String, multiplier: Double = 1.0) {
             for s in songs {
@@ -213,8 +225,8 @@ class MusicRecommendationService: ObservableObject {
         }
 
         // Weighting: neighbors > similar-taste > friends > platform
-        consider(artistNeighbors, base: 1.0, reason: "artist_neighbors")
-        consider(similarTaste, base: 0.85, reason: "similar_taste")
+        consider(artistNeighbors, base: weightArtistNeighbors, reason: "artist_neighbors")
+        consider(similarTaste, base: weightSimilarTaste, reason: "similar_taste")
         // Slightly boost songs appearing multiple times in friends list (due to different sources)
         let friendCounts: [UUID: Int] = {
             var counts: [UUID: Int] = [:]
@@ -222,10 +234,10 @@ class MusicRecommendationService: ObservableObject {
             return counts
         }()
         for s in friends {
-            let mult = 1.0 + 0.1 * Double(max(0, (friendCounts[s.id] ?? 1) - 1))
-            consider([s], base: 0.7, reason: "friends_affinity", multiplier: mult)
+            let mult = 1.0 + friendsRepeatBonusPerExtra * Double(max(0, (friendCounts[s.id] ?? 1) - 1))
+            consider([s], base: weightFriendsAffinity, reason: "friends_affinity", multiplier: mult)
         }
-        consider(platform, base: 0.45, reason: "platform")
+        consider(platform, base: weightPlatform, reason: "platform")
 
         // Sort by score desc, then recent created_at if available via fallback sort
         var ranked: [Song] = candidateSongs.values.map { $0 }
@@ -400,20 +412,22 @@ class MusicRecommendationService: ObservableObject {
     /// Get Discover Weekly style recommendations - new music discovery
     private func getDiscoverWeeklyStyleRecommendations(limit: Int) async throws -> [Song] {
         var songs: [Song] = []
+        let platformShare = FeatureFlags.paramDouble("rec.discovery.platform_share", default: 0.5)
+        let platformCount = Int(Double(limit) * max(0.0, min(platformShare, 1.0)))
         
         // For now, use platform recommendations as the base for discovery
         // In a full implementation, this would analyze user listening patterns
         if musicServiceManager.isConnected(to: .spotify) {
             do {
                 let spotifyRecs = try await musicServiceManager.spotifyService.getRecommendations()
-                songs.append(contentsOf: spotifyRecs.prefix(limit / 2))
+                songs.append(contentsOf: spotifyRecs.prefix(max(0, platformCount)))
             } catch {
                 print("Spotify discovery recommendations failed: \(error)")
             }
         }
         
         // Add some variety with genre exploration
-        let genreSongs = try await getGenreExplorationRecommendations(limit: limit / 2)
+        let genreSongs = try await getGenreExplorationRecommendations(limit: max(0, limit - songs.count))
         songs.append(contentsOf: genreSongs)
         
         return Array(songs.shuffled().prefix(limit))
@@ -422,6 +436,7 @@ class MusicRecommendationService: ObservableObject {
     /// Get genre exploration recommendations to expand musical horizons
     private func getGenreExplorationRecommendations(limit: Int) async throws -> [Song] {
         var songs: [Song] = []
+        let varietyOffset = Int(FeatureFlags.paramDouble("rec.genre.variety_offset", default: 5))
         
         // For now, return popular songs from different genres to expand horizons
         // In a full implementation, this would analyze user preferences and suggest related genres
@@ -431,7 +446,7 @@ class MusicRecommendationService: ObservableObject {
             do {
                 let spotifyRecs = try await musicServiceManager.spotifyService.getRecommendations()
                 // Take some songs from the middle of the list for variety
-                let varietySongs = Array(spotifyRecs.dropFirst(5).prefix(limit / 2))
+                let varietySongs = Array(spotifyRecs.dropFirst(max(0, varietyOffset)).prefix(max(0, limit / 2)))
                 songs.append(contentsOf: varietySongs)
             } catch {
                 print("Spotify genre exploration failed: \(error)")

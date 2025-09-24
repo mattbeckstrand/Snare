@@ -140,7 +140,21 @@ struct SettingsView: View {
                     Text("Privacy & Security").appTextStyle(.sectionTitle).textCase(nil)
                 }
 
-                // Development Section removed per requirements
+                // Development / Debug Section (admins only)
+                if isAdmin {
+                    Section {
+                        NavigationLink(destination: RemoteConfigDebugView()) {
+                            SettingsRow(
+                                icon: "wrench.and.screwdriver",
+                                title: "Remote Config Debug",
+                                subtitle: "Inspect flags and params",
+                                hasDisclosure: false
+                            )
+                        }
+                    } header: {
+                        Text("Developer").appTextStyle(.sectionTitle).textCase(nil)
+                    }
+                }
                 
                 // Support Section
                 Section {
