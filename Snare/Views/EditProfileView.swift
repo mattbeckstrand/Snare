@@ -121,7 +121,7 @@ struct EditProfileView: View {
                                     .stroke(Color.primary, lineWidth: 3)
                             )
                     } else {
-                        ProfileAvatar.extraLarge(avatarUrl: profileViewModel.user?.avatarURL)
+                        ProfileAvatar.extraLarge(avatarUrl: profileViewModel.user?.avatarURL, userId: profileViewModel.user?.id)
                     }
                     
                     // Camera overlay

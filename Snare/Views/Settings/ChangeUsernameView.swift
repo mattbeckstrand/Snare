@@ -106,7 +106,14 @@ struct ChangeUsernameView: View {
                 await authViewModel.refreshUser()
                 await MainActor.run { dismiss() }
             } catch {
-                await MainActor.run { self.error = error.localizedDescription }
+                let message: String
+                let err = error as NSError
+                if err.localizedDescription.lowercased().contains("duplicate") || err.localizedDescription.lowercased().contains("unique") {
+                    message = "That username is taken. Please choose a different one."
+                } else {
+                    message = error.localizedDescription
+                }
+                await MainActor.run { self.error = message }
             }
             await MainActor.run { isSaving = false }
         }
