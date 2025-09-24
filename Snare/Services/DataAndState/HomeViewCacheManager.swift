@@ -658,7 +658,7 @@ class HomeViewCacheManager: ObservableObject {
             let __t_activity_start = CFAbsoluteTimeGetCurrent()
             #endif
             let userIds = allUsers.compactMap { UUID(uuidString: $0.id) }
-            let recentActivity = try await listeningHistoryService.getRecentActivityForUsers(userIds: userIds)
+            let recentActivity = try await ListeningHistoryService.shared.getRecentActivityForUsers(userIds: userIds)
             #if DEBUG
             let __ms_activity = (CFAbsoluteTimeGetCurrent() - __t_activity_start) * 1000
             print(String(format: "PERF Cache.recent_activity_fetch: %.1f ms (users=%d, activities=%d)", __ms_activity, userIds.count, recentActivity.count))

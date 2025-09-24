@@ -162,7 +162,7 @@ struct ScenarioSubmissionSheet: View {
         isSubmitting = true
         errorMessage = nil
         
-        Task {
+        Task<Void, Never>(priority: .userInitiated) {
             do {
                 try await scenarioService.submitSong(song, for: scenario.id)
                 print("[ScenarioSubmissionSheet] Song submitted successfully")
@@ -246,11 +246,14 @@ extension ScenarioSubmissionSheet {
     fileprivate func loadRecentIfNeeded() {
         guard recentHistory.isEmpty && !isLoadingRecent else { return }
         isLoadingRecent = true
-        Task {
+        Task<Void, Never>(priority: .userInitiated) {
             do {
                 // Fetch normalized listening history like other parts of the app
                 guard let currentUser = AuthService.shared.session?.user.id else {
-                    await MainActor.run { self.recentHistory = []; self.isLoadingRecent = false }
+                    await MainActor.run { 
+                        recentHistory = []
+                        isLoadingRecent = false 
+                    }
                     return
                 }
                 let history = try await supabaseService.fetchListeningHistory(userId: currentUser, limit: 50)
@@ -265,13 +268,13 @@ extension ScenarioSubmissionSheet {
                     }
                 }
                 await MainActor.run {
-                    self.recentHistory = unique
-                    self.isLoadingRecent = false
+                    recentHistory = unique
+                    isLoadingRecent = false
                 }
             } catch {
                 await MainActor.run {
-                    self.recentHistory = []
-                    self.isLoadingRecent = false
+                    recentHistory = []
+                    isLoadingRecent = false
                 }
             }
         }
@@ -283,7 +286,7 @@ extension ScenarioSubmissionSheet {
             return
         }
         isSearching = true
-        Task {
+        Task<Void, Never>(priority: .userInitiated) {
             do {
                 let songs = try await UnifiedSongService.shared.searchSongs(query: query)
                 await MainActor.run {
@@ -441,19 +444,19 @@ struct SongSearchSheet: View {
         guard recentSongs.isEmpty && !isLoadingRecent else { return }
         isLoadingRecent = true
         print("[SongSearchSheet] Loading recent songs…")
-        Task {
+        Task<Void, Never>(priority: .userInitiated) {
             do {
-                // Use ListeningHistoryService -> MusicService to fetch most recent unique songs
-                let songs = try await ListeningHistoryService.shared.getRecentHistory(limit: 30)
+                // Use UnifiedSongService to fetch most recent unique songs
+                let songs = try await UnifiedSongService.shared.getRecentlyPlayed(limit: 30)
                 await MainActor.run {
-                    self.recentSongs = songs
-                    self.isLoadingRecent = false
+                    recentSongs = songs
+                    isLoadingRecent = false
                     print("[SongSearchSheet] Loaded \(songs.count) recent songs")
                 }
             } catch {
                 await MainActor.run {
-                    self.recentSongs = []
-                    self.isLoadingRecent = false
+                    recentSongs = []
+                    isLoadingRecent = false
                     print("[SongSearchSheet] ERROR loading recent songs: \(error)")
                 }
             }
@@ -575,7 +578,7 @@ struct SongSearchSheet: View {
         isSearching = true
         print("[SongSearchSheet] Searching songs for query: \(query)")
         
-        Task {
+        Task<Void, Never>(priority: .userInitiated) {
             do {
                 async let songsTask = UnifiedSongService.shared.searchSongs(query: query)
                 async let albumsTask: [Album] = onAlbumSelected == nil ? [] : (try await musicServiceManager.searchAlbums(query: query))
