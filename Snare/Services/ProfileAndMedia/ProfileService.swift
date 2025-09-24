@@ -101,7 +101,7 @@ class ProfileService {
         return profile
     }
 
-    func updateProfile(_ profile: Profile) async throws {
+    func updateProfile(_ profile: Profile) async throws -> Profile {
         let idString: String
         if let uuid = profile.id as? UUID {
             idString = uuid.uuidString
@@ -138,24 +138,30 @@ class ProfileService {
         // Debug: log outgoing profile update payload (redact long fields)
         print("[ProfileService] updateProfile id=\(idString) username=\(profile.username ?? "nil") first=\(profile.first_name ?? "nil") last=\(profile.last_name ?? "nil") display_name=\(profile.displayName ?? "nil")")
 
-        _ = try await client.database
+        let updatedRows: [Profile] = try await client.database
             .from("profiles")
             .update(profileData)
             .eq("id", value: idString)
+            .select()
             .execute()
             .value
 
+        guard let updated = updatedRows.first else {
+            throw NSError(domain: "ProfileService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Failed to fetch updated profile"])
+        }
+
         print("[ProfileService] updateProfile success for id=\(idString)")
 
-        // Invalidate the cached current-user profile so subsequent fetches get the latest data
-        cacheService.remove(for: currentUserProfileKey())
-        // Invalidate per-user profile cache (used when viewing profiles by ID)
-        cacheService.remove(for: "user_profile_\(idString)")
-        // Invalidate ViewModel-local cache to avoid stale reads
-        cacheService.remove(for: "profile_cache")
-        // Invalidate shared data manager cache key if this is the current user
+        // Persist the updated profile into caches so UI reflects changes immediately
+        cacheService.save(object: updated, for: currentUserProfileKey())
+        cacheService.save(object: updated, for: "user_profile_\(idString)")
+        cacheService.save(object: updated, for: "profile_cache")
         let sharedKey = "shared_current_user_profile_\(idString)"
-        cacheService.remove(for: sharedKey)
+        cacheService.save(object: updated, for: sharedKey)
+        // Also update the shared data manager live value
+        await SharedDataManager.shared.currentUserProfile = updated
+
+        return updated
     }
 
     func completeOnboardingProfile(userId: String, username: String, displayName: String, bio: String?, avatarUrl: String?, websiteLinks: [String]?) async throws {

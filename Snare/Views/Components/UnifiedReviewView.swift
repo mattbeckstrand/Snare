@@ -71,6 +71,8 @@ struct UnifiedReviewView: View {
     @State private var cachedDisplayTextKey: String = ""
     @State private var cachedDisplayAttributed: AttributedString? = nil
     @State private var showOriginalOverlay: Bool = false
+    // Auto-sizing editor height
+    @State private var editorHeight: CGFloat = 240
     
     // MARK: - Initializers
     init(
@@ -251,7 +253,7 @@ struct UnifiedReviewView: View {
                     .padding(.top, 4)
 
                 if rating > 0 {
-                    Text(String(format: "%.0f of 5", rating))
+                    Text(String(format: "%.1f of 5", rating))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundColor(.white.opacity(0.9))
                 }
@@ -332,11 +334,6 @@ struct UnifiedReviewView: View {
             HStack(spacing: 8) {
                 ForEach(0..<5, id: \.self) { index in
                     starView(for: index)
-                        .onTapGesture {
-                            let newValue = Double(index + 1)
-                            rating = newValue
-                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                        }
                 }
             }
             .gesture(
@@ -730,9 +727,16 @@ struct UnifiedReviewView: View {
                         onSelectionAttributesChanged: { isBold, isItalic in
                             isBoldActive = isBold
                             isItalicActive = isItalic
+                        },
+                        onHeightChange: { h in
+                            let minH: CGFloat = 240
+                            let clamped = max(minH, h)
+                            if abs(clamped - self.editorHeight) > 0.5 {
+                                self.editorHeight = clamped
+                            }
                         }
                     )
-                    .frame(minHeight: 240, maxHeight: 600)
+                    .frame(height: editorHeight)
                     .background(Color.clear)
                 }
             }
@@ -1628,7 +1632,8 @@ struct UnifiedReviewView: View {
         
         // Content filtering (allow profanity; still block severe violations via service)
         if !reviewText.isEmpty {
-            let filterResult = ContentFilterService.shared.filterContent(reviewText)
+            // No character limit for reviews: disable maxLength
+            let filterResult = ContentFilterService.shared.filterContent(reviewText, maxLength: nil)
             if !filterResult.isAppropriate {
                 validationMessage = filterResult.errorMessage ?? "Please revise your review to follow guidelines."
                 return
@@ -1653,12 +1658,20 @@ struct UnifiedReviewView: View {
                     // Persist attachments for albums
                     // Persist ordered attachments. If we have full Song objects from tracklist, map them to match order reliably.
                     if !selectedSongIds.isEmpty {
-                        // Build Song array in the selected order (if possible)
-                        let orderedSongs: [Song] = selectedSongIds.compactMap { id in tracklist.first(where: { $0.id == id }) }
+                        // Try to build Song array in the selected order from in-memory tracklist
+                        var orderedSongs: [Song] = selectedSongIds.compactMap { id in tracklist.first(where: { $0.id == id }) }
+                        // If we couldn't map from the local tracklist (e.g. not loaded), try fetching from backend
+                        if orderedSongs.isEmpty {
+                            if let fetched: [Song] = try? await SupabaseService.shared.fetchSongsByIdsOrdered(selectedSongIds), !fetched.isEmpty {
+                                orderedSongs = fetched
+                            }
+                        }
                         if !orderedSongs.isEmpty {
+                            // Use resilient path that ensures each song exists; skips failures so posting still succeeds
                             try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongs: orderedSongs, reviewTitle: reviewTitle)
                         } else {
-                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: selectedSongIds, reviewTitle: reviewTitle)
+                            // Could not resolve attachments reliably; post without attachments to avoid failures
+                            try await reviewService.updateReview(for: album, review: reviewToSubmit, rating: ratingToSubmit, reviewTitle: reviewTitle)
                         }
                     } else {
                         // If user removed all attachments explicitly, clear them; otherwise preserve
@@ -1672,11 +1685,19 @@ struct UnifiedReviewView: View {
                 case .artist(let artist):
                     // Persist attachments for artists
                     if !selectedSongIds.isEmpty {
-                        let orderedSongs: [Song] = selectedSongIds.compactMap { id in tracklist.first(where: { $0.id == id }) }
+                        // Try to build Song array in the selected order from in-memory tracklist
+                        var orderedSongs: [Song] = selectedSongIds.compactMap { id in tracklist.first(where: { $0.id == id }) }
+                        // If not available locally, try fetching from backend by IDs
+                        if orderedSongs.isEmpty {
+                            if let fetched: [Song] = try? await SupabaseService.shared.fetchSongsByIdsOrdered(selectedSongIds), !fetched.isEmpty {
+                                orderedSongs = fetched
+                            }
+                        }
                         if !orderedSongs.isEmpty {
                             try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit, attachedSongs: orderedSongs, reviewTitle: reviewTitle)
                         } else {
-                            try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit, attachedSongIds: selectedSongIds, reviewTitle: reviewTitle)
+                            // Fall back to posting without attachments to guarantee success
+                            try await reviewService.updateReview(for: artist, review: reviewToSubmit, rating: ratingToSubmit, reviewTitle: reviewTitle)
                         }
                     } else {
                         if attachmentsChanged && !originalSelectedSongIds.isEmpty {
@@ -1708,7 +1729,7 @@ struct UnifiedReviewView: View {
             } catch {
                 await MainActor.run {
                     isSubmitting = false
-                    validationMessage = "Failed to post review. Please try again."
+                    validationMessage = "Failed to post review: \(error.localizedDescription)"
                 }
             }
         }
@@ -1871,10 +1892,11 @@ struct RichTextView: UIViewRepresentable {
     @Binding var command: UnifiedReviewView.EditorCommand?
     var onTextChange: (NSAttributedString) -> Void
     var onSelectionAttributesChanged: ((Bool, Bool) -> Void)? = nil
+    var onHeightChange: ((CGFloat) -> Void)? = nil
 
     func makeUIView(context: Context) -> UITextView {
         let tv = UITextView()
-        tv.isScrollEnabled = true
+        tv.isScrollEnabled = false
         tv.delegate = context.coordinator
         tv.backgroundColor = .clear
         let bodyFont = UIFont.preferredFont(forTextStyle: .body)
@@ -1938,6 +1960,10 @@ struct RichTextView: UIViewRepresentable {
             suppressNextUpdate = true
             parent.attributedText = textView.attributedText
             parent.onTextChange(textView.attributedText)
+            // Auto-size height to fit content
+            let fittingSize = CGSize(width: textView.bounds.width, height: .greatestFiniteMagnitude)
+            let size = textView.sizeThatFits(fittingSize)
+            parent.onHeightChange?(size.height)
         }
 
         func textViewDidBeginEditing(_ textView: UITextView) {

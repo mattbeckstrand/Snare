@@ -51,6 +51,9 @@ struct ReviewEditSheet: View {
                                     .shadow(color: .black.opacity(0.04), radius: 4, x: 0, y: 2)
                             )
                             .frame(minHeight: 120)
+                            .onChange(of: editedReviewText) { _ in
+                                // Ensure no artificial truncation is applied here; filtering happens on save
+                            }
                         if editedReviewText.isEmpty {
                             Text("Write your review…")
                                 .appTextStyle(.body)
@@ -223,15 +226,12 @@ struct ReviewEditSheet: View {
         await MainActor.run { isLoadingTracklist = true }
         do {
             if await AppleMusicAuthService.shared.isAuthorized() == false {
-                let status = await AppleMusicAuthService.shared.requestAuthorization()
-                guard status == .authorized else {
-                    // Fallback to DB songs when not authorized
-                    let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
-                    let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
-                    let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
-                    await MainActor.run { self.tracklist = filtered; self.isLoadingTracklist = false }
-                    return
-                }
+                // Do not prompt here; gracefully fall back to DB songs
+                let fallback = try await MusicService.shared.getSongsByAlbum(album.title)
+                let token = album.artist.lowercased().components(separatedBy: " & ").first ?? album.artist.lowercased()
+                let filtered = fallback.filter { $0.artist.lowercased().contains(token) }
+                await MainActor.run { self.tracklist = filtered; self.isLoadingTracklist = false }
+                return
             }
             var tracks: [Song] = []
             if await AppleMusicAuthService.shared.isAuthorized() {
