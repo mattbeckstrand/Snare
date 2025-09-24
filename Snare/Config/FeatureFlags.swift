@@ -21,6 +21,22 @@ enum FeatureFlags {
         get { UserDefaults.standard.object(forKey: "feature_enableMockScenarioResults") as? Bool ?? false }
         set { UserDefaults.standard.set(newValue, forKey: "feature_enableMockScenarioResults") }
     }
+
+    // MARK: - Remote-backed gateway
+    enum Name: String {
+        case newRecommendationsV2 = "NEW_RECOMMENDATIONS_V2"
+        case disableMentions = "DISABLE_MENTIONS"
+    }
+
+    static func isEnabled(_ flag: Name, userId: String?) -> Bool {
+        guard let userId = userId else { return false }
+        let p = stablePercentileForUser(userId: userId)
+        return RemoteConfigService.shared.isEnabled(flag.rawValue, userStablePercentile: p)
+    }
+
+    static func paramDouble(_ key: String, default defaultValue: Double) -> Double {
+        return RemoteConfigService.shared.paramDouble(key, default: defaultValue)
+    }
 }
 
 

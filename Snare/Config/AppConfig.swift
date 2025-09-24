@@ -6,6 +6,7 @@ final class AppConfig: ObservableObject {
     
     let supabaseUrl: String
     let supabaseAnonKey: String
+    let remoteConfigUrl: String
     
     // Spotify configuration
     let spotifyClientId: String
@@ -26,6 +27,7 @@ final class AppConfig: ObservableObject {
             // Don't crash - provide defaults and set error state
             supabaseUrl = ""
             supabaseAnonKey = ""
+            remoteConfigUrl = ""
             spotifyClientId = ""
             spotifyRedirectUri = ""
             appleTeamId = ""
@@ -38,6 +40,7 @@ final class AppConfig: ObservableObject {
         // Load Supabase configuration
         supabaseUrl = plist["SUPABASE_URL"] as? String ?? ""
         supabaseAnonKey = plist["SUPABASE_ANON_KEY"] as? String ?? ""
+        remoteConfigUrl = plist["REMOTE_CONFIG_URL"] as? String ?? ""
         
         // Load Spotify configuration
         spotifyClientId = plist["SPOTIFY_CLIENT_ID"] as? String ?? ""
