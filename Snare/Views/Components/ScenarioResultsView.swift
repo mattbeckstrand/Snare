@@ -21,7 +21,9 @@ struct ScenarioResultsView: View {
     @State private var animateElements = false
     @State private var particleOffset: CGFloat = 0
     @State private var submissionsOrdered: [SubmissionWithSong] = []
-    private var isMockResultsEnabled: Bool { FeatureFlags.enableMockScenarioResults }
+    @State private var topReportUserId: String? = nil
+    @State private var playbackSongs: [Song] = []
+    private var isMockResultsEnabled: Bool { false }
     
     var body: some View {
         ZStack {
@@ -50,6 +52,23 @@ struct ScenarioResultsView: View {
                     .scaleEffect(animateElements ? 1 : 0.8)
                     .opacity(animateElements ? 1 : 0)
                     .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.4), value: animateElements)
+
+                    // Top-right options menu (visible to all)
+                    Menu {
+                        if isOwnerOfScenario {
+                            Button(role: .destructive) { deleteScenarioFromTop() } label: {
+                                Label("Delete Scenario", systemImage: "trash")
+                            }
+                        } else {
+                            Button(role: .destructive) { if let owner = scenario.ownerId { topReportUserId = owner } } label: {
+                                Label("Report", systemImage: "exclamationmark.bubble")
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .font(.system(size: 18, weight: .semibold))
+                            .padding(.leading, 8)
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 10)
@@ -80,6 +99,14 @@ struct ScenarioResultsView: View {
         .sheet(isPresented: $showingFriendsResults) {
             if let results = results {
                 FriendsResultsView(results: results)
+            }
+        }
+        .sheet(isPresented: Binding<Bool>(
+            get: { topReportUserId != nil },
+            set: { _ in topReportUserId = nil }
+        )) {
+            if let owner = scenario.ownerId, owner == topReportUserId, let uuid = UUID(uuidString: owner) {
+                ReportUserSheet(reportedUserId: uuid)
             }
         }
         .onAppear {
@@ -122,10 +149,35 @@ struct ScenarioResultsView: View {
                         .animation(.spring(response: 0.8, dampingFraction: 0.7).delay(0.5), value: animateElements)
                 }
                 
+                if !playbackSongs.isEmpty {
+                    HStack {
+                        PlayPlaylistButton(songs: playbackSongs)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                }
+                
                 // Bottom spacing
                 Color.clear.frame(height: 40)
             }
             .padding(.top, 20)
+        }
+    }
+
+    private var isOwnerOfScenario: Bool {
+        guard scenario.type == .user, let ownerId = scenario.ownerId else { return false }
+        guard let current = currentUserIdLowercased else { return false }
+        return ownerId.lowercased() == current
+    }
+
+    private func deleteScenarioFromTop() {
+        Task {
+            do {
+                try await ScenarioService.shared.deleteUserScenario(id: scenario.id)
+                await MainActor.run { dismiss() }
+            } catch {
+                print("[ScenarioResults] Delete scenario (top menu) failed: \(error)")
+            }
         }
     }
 
@@ -276,6 +328,22 @@ struct ScenarioResultsView: View {
                     self.isLoading = false
                     print("[ScenarioResults] Successfully loaded \(fetchedResults.rankedSubmissions.count) submissions, \(fetchedResults.totalVotes) total votes")
                 }
+                // Prepare songs for playback (cached playlist tracks if possible)
+                Task {
+                    var songs: [Song] = []
+                    if let playlist = fetchedResults.playlist {
+                        do {
+                            let cached = try await UserPlaylistService.shared.fetchCachedTracks(for: playlist.id.uuidString)
+                            songs = cached
+                        } catch {
+                            // fallback handled below
+                        }
+                    }
+                    if songs.isEmpty {
+                        songs = ordered.map { $0.song }
+                    }
+                    await MainActor.run { self.playbackSongs = songs }
+                }
             } catch {
                 await MainActor.run {
                     self.errorMessage = error.localizedDescription
@@ -397,7 +465,7 @@ struct HeroHeader: View {
         .padding(.horizontal, 16)
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(.secondarySystemBackground))
+                .fill(Color(.systemBackground))
                 .overlay(
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .strokeBorder(Color.secondary.opacity(0.15), lineWidth: 0.5)
@@ -873,25 +941,51 @@ private struct PlaylistResultsSection: View {
     let results: ScenarioResults
     let submissionsOrdered: [SubmissionWithSong]
     @State private var expanded: Bool = true
+    @State private var winnerSubmissionIdOverride: UUID? = nil
+    @State private var reportUserId: String? = nil
+    @State private var selectedSongForDetail: Song? = nil
+    @Environment(\.dismiss) private var dismiss
     
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             // Winner (either owner's pick or first in chronological if winnerSubmissionId exists)
             if let winnerRow = winnerRow {
                 WinnerRowView(row: winnerRow)
+                    .contentShape(Rectangle())
+                    .onTapGesture { selectedSongForDetail = winnerRow.song }
             }
             
-            // Chronological list of all songs with submitter info
-            VStack(spacing: 8) {
-                ForEach(displayRows, id: \.id) { row in
-                    ScenarioPlaylistSongRow(row: row)
+            // Chronological list of all songs with submitter info (excludes winner)
+            if !displayRows.isEmpty {
+                VStack(spacing: 8) {
+                    ForEach(displayRows, id: \.id) { row in
+                        ResultsPlaylistSongRow(row: row)
+                            .contentShape(Rectangle())
+                            .onTapGesture { selectedSongForDetail = row.song }
+                    }
                 }
             }
         }
+        .sheet(isPresented: Binding<Bool>(
+            get: { reportUserId != nil },
+            set: { _ in reportUserId = nil }
+        )) {
+            if let uid = reportUserId, let uuid = UUID(uuidString: uid) {
+                ReportUserSheet(reportedUserId: uuid)
+            }
+        }
+        .sheet(item: Binding<Song?>(
+            get: { selectedSongForDetail },
+            set: { selectedSongForDetail = $0 }
+        )) { song in
+            NewSongDetailView(song: song)
+        }
     }
     
+    private var effectiveWinnerId: UUID? { winnerSubmissionIdOverride ?? scenario.winnerSubmissionId }
+    
     private var winnerRow: PlaylistSongRowModel? {
-        guard let winnerId = scenario.winnerSubmissionId else { 
+        guard let winnerId = effectiveWinnerId else { 
             print("[ScenarioResults] No winnerSubmissionId")
             return nil 
         }
@@ -927,19 +1021,44 @@ private struct PlaylistResultsSection: View {
                 _id: g.song.id.uuidString,
                 song: g.song,
                 submitters: g.submitters,
-                isWinner: scenario.winnerSubmissionId.map { winId in g.submitters.contains(where: { $0.id == winId }) } ?? false
+                isWinner: effectiveWinnerId.map { winId in g.submitters.contains(where: { $0.id == winId }) } ?? false
             )
         }
-        // If winner exists, move it to top
-        if let winId = scenario.winnerSubmissionId {
-            if let idx = rows.firstIndex(where: { model in
+        // If winner exists, exclude it from this list (it's shown in the winner section)
+        if let winId = effectiveWinnerId {
+            rows.removeAll { model in
                 model.submitters.contains(where: { $0.id == winId })
-            }) {
-                let w = rows.remove(at: idx)
-                rows.insert(w, at: 0)
             }
         }
         return rows
+    }
+
+    private var isOwner: Bool {
+        guard scenario.type == .user, let ownerId = scenario.ownerId else { return false }
+        guard let current = AuthService.shared.session?.user.id.uuidString.lowercased() else { return false }
+        return ownerId.lowercased() == current
+    }
+
+    private func crownWinner(submissionId: UUID) {
+        Task {
+            do {
+                try await ScenarioService.shared.selectWinner(scenarioId: scenario.id, submissionId: submissionId)
+                await MainActor.run { self.winnerSubmissionIdOverride = submissionId }
+            } catch {
+                print("[ScenarioResults] Crown winner failed: \(error)")
+            }
+        }
+    }
+
+    private func deleteScenario() {
+        Task {
+            do {
+                try await ScenarioService.shared.deleteUserScenario(id: scenario.id)
+                await MainActor.run { dismiss() }
+            } catch {
+                print("[ScenarioResults] Delete scenario failed: \(error)")
+            }
+        }
     }
 }
 
@@ -955,8 +1074,10 @@ private struct WinnerRowView: View {
     let row: PlaylistSongRowModel
     var body: some View {
         HStack(spacing: 12) {
-            StackedAlbumArtwork(song: row.song, submitterCount: row.submitters.count, size: 60, isWinner: true)
-            VStack(alignment: .leading, spacing: 4) {
+            ArtworkView(item: .song(row.song))
+                .frame(width: 54, height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(row.song.title)
                         .appTextStyle(.body)
@@ -970,30 +1091,29 @@ private struct WinnerRowView: View {
                     .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
-                SubmitterLine(submitters: row.submitters)
             }
             Spacer()
-            RowActions(song: row.song)
+            if let user = row.submitters.first?.user {
+                ProfileAvatar(avatarUrl: user.avatar_url, size: 28)
+            }
         }
-        .padding(12)
+        .padding(10)
         .background(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color(.secondarySystemBackground))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.yellow.opacity(0.35), lineWidth: 1)
-                )
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(.systemBackground))
         )
         .padding(.horizontal, 8)
     }
 }
 
-private struct ScenarioPlaylistSongRow: View {
+private struct ResultsPlaylistSongRow: View {
     let row: PlaylistSongRowModel
     var body: some View {
         HStack(spacing: 12) {
-            StackedAlbumArtwork(song: row.song, submitterCount: row.submitters.count, size: 54, isWinner: row.isWinner)
-            VStack(alignment: .leading, spacing: 4) {
+            ArtworkView(item: .song(row.song))
+                .frame(width: 54, height: 54)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(row.song.title)
                         .appTextStyle(.body)
@@ -1009,15 +1129,16 @@ private struct ScenarioPlaylistSongRow: View {
                     .appTextStyle(.secondary)
                     .foregroundColor(.secondary)
                     .lineLimit(1)
-                SubmitterLine(submitters: row.submitters)
             }
             Spacer()
-            RowActions(song: row.song, compact: true)
+            if let user = row.submitters.first?.user {
+                ProfileAvatar(avatarUrl: user.avatar_url, size: 26)
+            }
         }
         .padding(10)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(.secondarySystemBackground))
+                .fill(Color(.systemBackground))
         )
         .padding(.horizontal, 8)
     }
@@ -1025,21 +1146,61 @@ private struct ScenarioPlaylistSongRow: View {
 
 private struct SubmitterLine: View {
     let submitters: [ScenarioSubmission]
+    @State private var selectedProfileId: String?
+    
     var body: some View {
-        let names: [String] = submitters.compactMap { $0.user?.displayName ?? $0.user?.username }.prefix(3).map { $0 }
-        let more = max(0, submitters.count - names.count)
-        let text: String
-        if names.isEmpty {
-            text = "Submitted by \(submitters.count) user\(submitters.count == 1 ? "" : "s")"
+        let validSubmitters = Array(submitters.prefix(3).compactMap { sub in
+            sub.user != nil ? sub : nil
+        })
+        let more = max(0, submitters.count - validSubmitters.count)
+        
+        if validSubmitters.isEmpty {
+            Text("Submitted by \(submitters.count) user\(submitters.count == 1 ? "" : "s")")
+                .font(.caption2)
+                .foregroundColor(.secondary)
+                .lineLimit(1)
         } else {
-            var base = names.joined(separator: ", ")
-            if more > 0 { base += " +\(more)" }
-            text = "Submitted by \(base)"
-        }
-        return Text(text)
-            .font(.caption2)
-            .foregroundColor(.secondary)
+            HStack(spacing: 4) {
+                Text("Submitted by")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+                
+                ForEach(Array(validSubmitters.enumerated()), id: \.offset) { index, sub in
+                    if let user = sub.user {
+                        Button(action: {
+                            selectedProfileId = user.id
+                        }) {
+                            Text("\(user.displayName ?? user.username ?? "User")")
+                                .font(.caption2)
+                                .foregroundColor(.blue)
+                                .underline()
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        
+                        if index < validSubmitters.count - 1 {
+                            Text(", ")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                    }
+                }
+                
+                if more > 0 {
+                    Text(" +\(more) more")
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+            }
             .lineLimit(1)
+            .sheet(isPresented: Binding<Bool>(
+                get: { selectedProfileId != nil },
+                set: { _ in selectedProfileId = nil }
+            )) {
+                if let profileId = selectedProfileId, let uuid = UUID(uuidString: profileId) {
+                    UserProfileView(userID: uuid)
+                }
+            }
+        }
     }
 }
 

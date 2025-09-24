@@ -741,7 +741,7 @@ struct InlineAlbumSuggestionRow: View {
         createdAt: Date(),
         expiresAt: Date().addingTimeInterval(3600 * 8),
         isActive: true,
-        type: .system,
+        type: .user,
         ownerId: nil,
         visibility: .public,
         winnerSubmissionId: nil

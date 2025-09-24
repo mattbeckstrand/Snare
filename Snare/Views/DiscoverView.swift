@@ -177,6 +177,7 @@ struct DiscoverView: View {
             )
             .padding(.horizontal, 12)
             .padding(.top, 0)
+            .padding(.bottom, 8)
         }
     }
     
@@ -605,9 +606,7 @@ extension DiscoverView {
                 primaryButton(title: "View Results", icon: "trophy") { onViewResults?(scenarioWithStats.scenario) }
             } else {
                 if scenarioWithStats.canSubmit {
-                    if scenarioWithStats.submissionCount > 0 {
-                        secondaryButton(title: "View submissions (\(scenarioWithStats.submissionCount))") { onVoteSongs?(scenarioWithStats.scenario) }
-                    }
+                    // Avoid duplicate CTA; owner's overlay button covers this
                 } else if scenarioWithStats.canVote {
                     primaryButton(title: "Vote & View Songs", icon: "hand.thumbsup") { onVoteSongs?(scenarioWithStats.scenario) }
                 } else {

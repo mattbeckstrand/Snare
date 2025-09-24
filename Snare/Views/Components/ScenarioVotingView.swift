@@ -189,6 +189,7 @@ struct SubmissionRow: View {
     let isOwner: Bool
     let canSelectWinner: Bool
     let onSelectWinner: () -> Void
+    @State private var selectedProfileId: String?
     
     var body: some View {
         HStack(spacing: 12) {
@@ -210,18 +211,41 @@ struct SubmissionRow: View {
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
-                // Show submitter info
+                // Show submitter info - clickable profiles
                 if submission.submitterCount > 0 {
-                    let submitterNames = submission.submitters.prefix(3).compactMap { sub in
-                        sub.user?.displayName ?? sub.user?.username
-                    }
-                    let displayText = submitterNames.isEmpty ? 
-                        "Submitted by \(submission.submitterCount) user\(submission.submitterCount == 1 ? "" : "s")" :
-                        "Submitted by \(submitterNames.joined(separator: ", "))\(submission.submitterCount > 3 ? " +\(submission.submitterCount - 3) more" : "")"
+                    let submitters = Array(submission.submitters.prefix(3))
                     
-                    Text(displayText)
-                        .font(.caption2)
-                        .foregroundColor(.secondary)
+                    HStack(spacing: 4) {
+                        Text("Submitted by")
+                            .font(.caption2)
+                            .foregroundColor(.secondary)
+                        
+                        ForEach(Array(submitters.enumerated()), id: \.offset) { index, sub in
+                            if let user = sub.user {
+                                Button(action: {
+                                    selectedProfileId = user.id
+                                }) {
+                                    Text("\(user.displayName ?? user.username ?? "User")")
+                                        .font(.caption2)
+                                        .foregroundColor(.blue)
+                                        .underline()
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                                
+                                if index < submitters.count - 1 {
+                                    Text(", ")
+                                        .font(.caption2)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                        }
+                        
+                        if submission.submitterCount > 3 {
+                            Text(" +\(submission.submitterCount - 3) more")
+                                .font(.caption2)
+                                .foregroundColor(.secondary)
+                        }
+                    }
                 }
             }
             
@@ -249,6 +273,14 @@ struct SubmissionRow: View {
             RoundedRectangle(cornerRadius: 12)
                 .fill(Color(.systemGray6))
         )
+        .sheet(isPresented: Binding<Bool>(
+            get: { selectedProfileId != nil },
+            set: { _ in selectedProfileId = nil }
+        )) {
+            if let profileId = selectedProfileId, let uuid = UUID(uuidString: profileId) {
+                UserProfileView(userID: uuid)
+            }
+        }
     }
 }
 
@@ -260,7 +292,7 @@ struct SubmissionRow: View {
         createdAt: Date(),
         expiresAt: Date().addingTimeInterval(3600 * 8),
         isActive: true,
-        type: .system,
+        type: .user,
         ownerId: nil,
         visibility: .public,
         winnerSubmissionId: nil

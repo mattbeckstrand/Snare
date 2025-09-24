@@ -38,10 +38,9 @@ LEFT JOIN (
   GROUP BY scenario_id
 ) sub_counts ON sub_counts.scenario_id = s.id
 WHERE
-  -- Friends-only gating for user scenarios (system scenarios are always visible)
+  -- Friends-only gating for user scenarios
   (
-    s.type = 'system'
-    OR s.owner_id = auth.uid()
+    s.owner_id = auth.uid()
     OR EXISTS (
       SELECT 1
       FROM public.user_relationships ur

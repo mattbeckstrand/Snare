@@ -158,7 +158,6 @@ struct RankedSubmission {
 // MARK: - Enums
 
 enum ScenarioType: String, Codable {
-    case system
     case user
 }
 

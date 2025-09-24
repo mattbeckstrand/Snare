@@ -15,12 +15,10 @@ struct HomeFeedView: View {
             if selectedFeedSegment == 0 {
                 // FOLLOWING FEED (existing behavior using cached data)
                 if !homeViewCache.cachedFollowingActivity.isEmpty {
-                    // Main list without scenarios (avoid duplication)
-                    let nonScenarioActivities: [FeedItem] = homeViewCache.cachedFollowingActivity.filter { item in
-                        if case .scenario = item { return false } else { return true }
-                    }
+                    // Main list (scenarios are no longer in feed)
+                    let activities: [FeedItem] = homeViewCache.cachedFollowingActivity
                     LazyVStack(spacing: 4) {
-                        ForEach(Array(nonScenarioActivities.enumerated()), id: \ .element.id) { index, activity in
+                        ForEach(Array(activities.enumerated()), id: \.element.id) { index, activity in
                             FeedItemRow(
                                 activity: activity,
                                 onUserTapped: { id in
@@ -54,7 +52,7 @@ struct HomeFeedView: View {
                             )
                                 .onAppear { 
                                     if index == 0 {
-                                        let count = nonScenarioActivities.count
+                                        let count = activities.count
                                         let itemId = activity.id
                                         print("[HomeView] UI: Following feed (non-scenarios) rendered with \(count) items, first item: \(itemId)")
                                     }
@@ -88,7 +86,7 @@ struct HomeFeedView: View {
                 Group {
                     if !viewModel.displayedForYouActivity.isEmpty {
                         LazyVStack(spacing: 4) {
-                            ForEach(Array(viewModel.displayedForYouActivity.enumerated()), id: \ .element.id) { _, activity in
+                            ForEach(Array(viewModel.displayedForYouActivity.enumerated()), id: \.element.id) { _, activity in
                                 FeedItemRow(
                                     activity: activity,
                                     onUserTapped: { id in
