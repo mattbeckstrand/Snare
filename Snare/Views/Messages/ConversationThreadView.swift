@@ -52,7 +52,8 @@ struct ConversationThreadView: View {
 
             composer
         }
-        .navigationTitle("Conversation")
+        .navigationTitle(viewModel.otherParticipant?.displayName ?? viewModel.otherParticipant?.username ?? threadTitle)
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { viewModel.load() }
         .onDisappear { viewModel.stopRealtime() }
         .background(
@@ -103,18 +104,30 @@ struct ConversationThreadView: View {
 
     private var composer: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            TextField("Message", text: $viewModel.draft, axis: .vertical)
-                .tint(.blue)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(1...5)
-            Button(action: viewModel.send) {
-                Image(systemName: "paperplane.fill")
-                    .font(.system(size: 16, weight: .semibold))
-                    .padding(10)
-                    .background(Circle().fill(Color.accentColor.opacity(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.3 : 1.0)))
-                    .foregroundColor(.white)
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField("Message", text: $viewModel.draft, axis: .vertical)
+                    .tint(.blue)
+                    .textFieldStyle(.plain)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color(UIColor.secondarySystemBackground))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
+                    )
+                    .lineLimit(1...5)
+                Button(action: viewModel.send) {
+                    Image(systemName: "paperplane.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .padding(10)
+                        .background(Circle().fill(Color.accentColor.opacity(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.3 : 1.0)))
+                        .foregroundColor(.white)
+                }
+                .disabled(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            .disabled(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
@@ -126,6 +139,10 @@ struct ConversationThreadView: View {
                 .frame(maxHeight: .infinity, alignment: .top), alignment: .top
         )
     }
+}
+
+private extension ConversationThreadView {
+    var threadTitle: String { "Chat" }
 }
 
 private struct MessageBubble: View {

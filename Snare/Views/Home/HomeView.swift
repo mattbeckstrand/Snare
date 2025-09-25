@@ -447,7 +447,7 @@ struct HomeView: View {
                     .onDisappear { print("[HomeView][ReelsCover] onDisappear") }
                     .interactiveDismissDisabled()
             }
-            .sheet(isPresented: $showMessages) {
+            .fullScreenCover(isPresented: $showMessages) {
                 MessagesView()
             }
             .sheet(isPresented: $showSupport) {

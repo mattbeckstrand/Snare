@@ -9,6 +9,7 @@ final class ConversationThreadViewModel: ObservableObject {
     @Published var draft: String = ""
     @Published var isLoadingMore: Bool = false
     @Published var hasMore: Bool = true
+    @Published var otherParticipant: Profile? = nil
 
     let conversationId: String
     private let supabase = SupabaseService.shared
@@ -24,6 +25,7 @@ final class ConversationThreadViewModel: ObservableObject {
     func load() {
         isLoading = true
         errorMessage = nil
+        Task { await loadOtherParticipantIfNeeded() }
         supabase.fetchDirectMessages(conversationID: conversationId, limit: pageSize, before: nil)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] completion in
@@ -102,6 +104,30 @@ final class ConversationThreadViewModel: ObservableObject {
 
     func markRead() async throws {
         try await supabase.markMessagesRead(conversationId: conversationId)
+    }
+
+    private func loadOtherParticipantIfNeeded() async {
+        // Already loaded
+        if otherParticipant != nil { return }
+        do {
+            let convos: [Conversation] = try await supabase.client.database
+                .from("conversations")
+                .select("id, participantIds:participant_ids")
+                .eq("id", value: conversationId)
+                .limit(1)
+                .execute()
+                .value
+            guard let convo = convos.first else { return }
+            if let myId = AuthService.shared.session?.user.id.uuidString.lowercased() {
+                if let otherId = convo.participantIds.first(where: { $0.lowercased() != myId }) {
+                    if let profile = try? await supabase.fetchUserProfileAsync(userId: otherId) {
+                        await MainActor.run { self.otherParticipant = profile }
+                    }
+                }
+            }
+        } catch {
+            // Silent fail, leave title generic
+        }
     }
 }
 
