@@ -15,6 +15,7 @@ struct NewSongDetailView: View {
     let song: Song
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var platformAuth = MusicPlatformAuthViewModel.shared
     @State private var userRating: Double = 0
     @State private var userReview: String = ""
@@ -52,9 +53,9 @@ struct NewSongDetailView: View {
                         .padding(.vertical, 14)
                         .background(
                             RoundedRectangle(cornerRadius: 16)
-                                .fill(AppColors.accent)
+                                .fill(colorScheme == .light ? Color.black : Color.white)
                         )
-                        .foregroundColor(.white)
+                        .foregroundColor(colorScheme == .light ? .white : .black)
                     }
                     .buttonStyle(PlainButtonStyle())
 
@@ -472,7 +473,7 @@ private struct SongInfoHeader: View {
             // Artwork centered (match album page sizing)
             ZStack(alignment: .bottomTrailing) {
                 ArtworkView(item: .song(song))
-                    .frame(width: 220, height: 220)
+                    .frame(width: 260, height: 260)
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                     .shadow(radius: 6)
 
@@ -516,51 +517,52 @@ private struct SongInfoHeader: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
-            
-            // Album (tap to go to album detail)
-            NavigationLink(
-                destination: AlbumDetailView(
-                    album: Album(
-                        id: UUID(),
-                        title: song.album,
-                        artist: song.artist,
-                        artworkUrl: song.albumArtUrl,
-                        releaseDate: song.releaseDate,
-                        totalTracks: nil,
-                        genres: nil,
-                        createdAt: Date(),
-                        appleMusicId: nil,
-                        spotifyId: nil,
-                        previewUrl: nil,
-                        externalUrls: nil
-                    )
-                )
-            ) {
-                Text(song.album)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.secondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1)
-            }
+                .padding(.top, 2)
 
-            // Artist
-            NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
-                HStack(spacing: 6) {
-                    Text(song.artist)
-                        .font(.title3)
+            // Album • Artist (single line)
+            HStack(spacing: 6) {
+                NavigationLink(
+                    destination: AlbumDetailView(
+                        album: Album(
+                            id: UUID(),
+                            title: song.album,
+                            artist: song.artist,
+                            artworkUrl: song.albumArtUrl,
+                            releaseDate: song.releaseDate,
+                            totalTracks: nil,
+                            genres: nil,
+                            createdAt: Date(),
+                            appleMusicId: nil,
+                            spotifyId: nil,
+                            previewUrl: nil,
+                            externalUrls: nil
+                        )
+                    )
+                ) {
+                    Text(song.album)
+                        .appTextStyle(.secondary)
                         .foregroundColor(.secondary)
-                        .multilineTextAlignment(.center)
-                    if song.isExplicit == true {
-                        Text("E")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background(Color.gray.opacity(0.7))
-                            .clipShape(RoundedRectangle(cornerRadius: 3))
-                    }
+                        .lineLimit(1)
+                }
+                Text("•")
+                    .foregroundColor(.secondary)
+                NavigationLink(destination: ArtistDetailView(artistName: song.artist)) {
+                    Text(song.artist)
+                        .appTextStyle(.secondary)
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+                if song.isExplicit == true {
+                    Text("E")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundColor(.white)
+                        .padding(.horizontal, 5)
+                        .padding(.vertical, 2)
+                        .background(Color.gray.opacity(0.7))
+                        .clipShape(RoundedRectangle(cornerRadius: 3))
                 }
             }
+            .multilineTextAlignment(.center)
 
             // Release date (if available)
             if let date = song.releaseDate {

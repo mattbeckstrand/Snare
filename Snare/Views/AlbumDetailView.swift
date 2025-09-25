@@ -7,6 +7,7 @@ import UIKit
 struct AlbumDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var platformAuth = MusicPlatformAuthViewModel.shared
     let album: Album
     @State private var userRating: Double = 0
@@ -49,9 +50,9 @@ struct AlbumDetailView: View {
                         .padding(.vertical, 14)
                         .background(
                             RoundedRectangle(cornerRadius: 16)
-                                .fill(AppColors.accent)
+                                .fill(colorScheme == .light ? Color.black : Color.white)
                         )
-                        .foregroundColor(.white)
+                        .foregroundColor(colorScheme == .light ? .white : .black)
                     }
                     .buttonStyle(PlainButtonStyle())
                     .frame(maxWidth: .infinity)

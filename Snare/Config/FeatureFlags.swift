@@ -22,6 +22,12 @@ enum FeatureFlags {
         set { UserDefaults.standard.set(newValue, forKey: "feature_enableMockScenarioResults") }
     }
 
+    // Atomic profile summary counts (tabs render immediately with cached snapshot)
+    static var enableProfileSummary: Bool {
+        get { UserDefaults.standard.object(forKey: "feature_enableProfileSummary") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "feature_enableProfileSummary") }
+    }
+
     // MARK: - Remote-backed gateway
     enum Name: String {
         case newRecommendationsV2 = "NEW_RECOMMENDATIONS_V2"

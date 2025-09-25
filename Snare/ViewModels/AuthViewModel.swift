@@ -18,6 +18,9 @@ class AuthViewModel: ObservableObject {
     @Published var showingPasswordReset = false
     @Published var passwordResetEmail = ""
     @Published var passwordResetSent = false
+    @Published var pendingSignupEmail: String? = nil
+    @Published var emailConfirmationResent: Bool = false
+    @Published var loginPrefillEmail: String? = nil
     
     enum AuthState {
         case signedOut
@@ -197,33 +200,15 @@ class AuthViewModel: ObservableObject {
         } catch {
             let nsError = error as NSError
             if nsError.domain == "ProfileService" && nsError.code == 404 {
-                // Profile not found - try refreshing session first
-                
-                do {
-                    await authService.restoreSession()
-                    
-                    if let _ = authService.getCurrentSession() {
-                        // Session restored, retry profile fetch
-                        let profile = try await profileService.fetchCurrentUserProfileAsync()
-                        await MainActor.run {
-                            self.user = profile
-                            self.isLoadingOnboarding = false
-                            self.authState = .complete
-                            self.cachedAuthState = .complete
-                        }
-                    } else {
-                        await MainActor.run {
-                            self.isLoadingOnboarding = false
-                            self.authState = .signedOut
-                            self.cachedAuthState = .signedOut
-                        }
-                    }
-                } catch {
-                    await MainActor.run {
-                        self.isLoadingOnboarding = false
-                        self.authState = .signedOut
-                        self.cachedAuthState = .signedOut
-                    }
+                // The auth session exists but the profile row is gone (deleted account)
+                // Best recovery: hard-sign-out and route to login
+                try? await authService.signOut()
+                await MainActor.run {
+                    self.isLoadingOnboarding = false
+                    self.isAuthenticated = false
+                    self.user = nil
+                    self.authState = .signedOut
+                    self.cachedAuthState = .signedOut
                 }
             } else {
                 await MainActor.run {
@@ -311,16 +296,57 @@ class AuthViewModel: ObservableObject {
                     self.isLoading = false
                 }
             } catch {
+                let errorMessage = error.localizedDescription
+                let indicatesConfirmation = errorMessage.contains("Email confirmation might be required")
                 await MainActor.run {
                     self.isLoading = false
-                    if let authError = error as? AuthError {
+                    if indicatesConfirmation {
+                        self.pendingSignupEmail = email
+                        self.emailConfirmationResent = false
+                        self.error = "Check your email to confirm your account. After confirming, return to the app."
+                    } else if let authError = error as? AuthError {
                         self.error = authError.localizedDescription
                     } else {
-                        self.error = error.localizedDescription
+                        self.error = errorMessage
                     }
                 }
             }
         }
+    }
+
+    func resendConfirmationEmail() {
+        guard let email = pendingSignupEmail, !email.isEmpty else { return }
+        isLoading = true
+        error = nil
+        emailConfirmationResent = false
+        Task {
+            do {
+                try await authService.resendConfirmationEmail(to: email)
+                await MainActor.run {
+                    self.isLoading = false
+                    self.emailConfirmationResent = true
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    self.emailConfirmationResent = false
+                    self.error = "We couldn't resend the confirmation email. Please try again."
+                }
+            }
+        }
+    }
+
+    func cancelPendingSignup() {
+        pendingSignupEmail = nil
+        emailConfirmationResent = false
+        error = nil
+    }
+
+    func returnToLoginPrefillingEmail() {
+        if let email = pendingSignupEmail { loginPrefillEmail = email }
+        pendingSignupEmail = nil
+        emailConfirmationResent = false
+        error = nil
     }
     
     /// Parse Supabase error and return a user-friendly message

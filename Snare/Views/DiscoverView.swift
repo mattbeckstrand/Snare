@@ -397,12 +397,8 @@ extension DiscoverView {
                                 selectedScenarioForSubmission = scenario
                             },
                             onVoteSongs: { scenario in
-                                // If scenario expired, go straight to Results
-                                if Date() >= scenario.expiresAt {
-                                    selectedScenarioForResults = scenario
-                                } else {
-                                    selectedScenarioForVoting = scenario
-                                }
+                                // After submission, go to ScenarioDetailView per spec
+                                selectedScenarioForResults = scenario
                             },
                             onPickWinner: { scenario in
                                 selectedScenarioForOwnerReview = scenario

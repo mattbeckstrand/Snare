@@ -7,10 +7,11 @@ struct ScenarioSubmissionsView: View {
     
     @State private var submissions: [SubmissionWithSong] = []
     @State private var userSubmissionId: UUID? = nil
-    @State private var userVotes: Set<UUID> = []
+    // Voting removed; keep placeholder state if needed in future
     @State private var isLoading = true
     @State private var isSelectingWinner = false
     @State private var errorMessage: String?
+    @State private var selectedSongForDetail: Song? = nil
     
     private var isOwner: Bool {
         guard let currentUserId = AuthService.shared.session?.user.id.uuidString,
@@ -40,12 +41,7 @@ struct ScenarioSubmissionsView: View {
                         
                         Spacer()
                         
-                        if isOwner && !scenario.isActive {
-                            Text("Choose a winner")
-                                .font(.caption)
-                                .fontWeight(.medium)
-                                .foregroundColor(.blue)
-                        }
+                        // Owner guidance removed
                     }
                 }
                 .padding(.horizontal, 20)
@@ -69,17 +65,11 @@ struct ScenarioSubmissionsView: View {
                                 submission: submission,
                                 isOwner: isOwner,
                                 canSelectWinner: isOwner && Date() >= scenario.expiresAt && scenario.winnerSubmissionId == nil,
-                                onSelectWinner: { selectWinner(submissionId: submission.primarySubmission.id) }
+                                onSelectWinner: { selectWinner(submissionId: submission.primarySubmission.id) },
+                                onTapSong: { selectedSongForDetail = submission.song }
                             )
                             .listRowSeparator(.hidden)
                             .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
-                            .overlay(alignment: .trailing) {
-                                if userVotes.contains(submission.primarySubmission.id) {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundColor(.blue)
-                                        .padding(.trailing, 16)
-                                }
-                            }
                         }
                     }
                     .listStyle(PlainListStyle())
@@ -108,7 +98,7 @@ struct ScenarioSubmissionsView: View {
                     .padding(.bottom, 20)
                 }
             }
-            .navigationTitle(isOwner ? "Choose Winner" : "Submissions")
+            .navigationTitle("Submissions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -120,6 +110,12 @@ struct ScenarioSubmissionsView: View {
         }
         .onAppear {
             loadSubmissions()
+        }
+        .sheet(item: Binding<Song?>(
+            get: { selectedSongForDetail },
+            set: { selectedSongForDetail = $0 }
+        )) { song in
+            NewSongDetailView(song: song)
         }
     }
     
@@ -155,12 +151,10 @@ struct ScenarioSubmissionsView: View {
                 print("[ScenarioVotingView] Calling fetchScenarioDetails...")
                 let details = try await scenarioService.fetchScenarioDetails(scenarioId: scenario.id)
                 let loadedSubmissions = details.submissions
-                let votes = Set(details.userVotes)
-                print("[ScenarioVotingView] Received \(loadedSubmissions.count) submissions, userVotes=\(votes.count)")
+                print("[ScenarioVotingView] Received \(loadedSubmissions.count) submissions")
                 
                 await MainActor.run {
                     submissions = loadedSubmissions
-                    userVotes = votes
                     isLoading = false
                     // Determine user's own submission id so we can disable it
                     if let userId = AuthService.shared.session?.user.id.uuidString {
@@ -189,6 +183,7 @@ struct SubmissionRow: View {
     let isOwner: Bool
     let canSelectWinner: Bool
     let onSelectWinner: () -> Void
+    var onTapSong: (() -> Void)? = nil
     @State private var selectedProfileId: String?
     
     var body: some View {
@@ -211,37 +206,24 @@ struct SubmissionRow: View {
                     .foregroundColor(.secondary)
                     .lineLimit(1)
                 
-                // Show submitter info - clickable profiles
+                // Show submitter avatars
                 if submission.submitterCount > 0 {
-                    let submitters = Array(submission.submitters.prefix(3))
-                    
-                    HStack(spacing: 4) {
-                        Text("Submitted by")
-                            .font(.caption2)
-                            .foregroundColor(.secondary)
-                        
-                        ForEach(Array(submitters.enumerated()), id: \.offset) { index, sub in
+                    let submitters = Array(submission.submitters.prefix(5))
+                    HStack(spacing: 6) {
+                        ForEach(Array(submitters.enumerated()), id: \.offset) { _, sub in
                             if let user = sub.user {
-                                Button(action: {
-                                    selectedProfileId = user.id
-                                }) {
-                                    Text("\(user.displayName ?? user.username ?? "User")")
-                                        .font(.caption2)
-                                        .foregroundColor(.blue)
-                                        .underline()
+                                Button(action: { selectedProfileId = user.id }) {
+                                    ProfileAvatar(avatarUrl: user.avatar_url, size: 18)
                                 }
                                 .buttonStyle(PlainButtonStyle())
-                                
-                                if index < submitters.count - 1 {
-                                    Text(", ")
-                                        .font(.caption2)
-                                        .foregroundColor(.secondary)
-                                }
+                            } else {
+                                Circle()
+                                    .fill(Color.gray.opacity(0.2))
+                                    .frame(width: 18, height: 18)
                             }
                         }
-                        
-                        if submission.submitterCount > 3 {
-                            Text(" +\(submission.submitterCount - 3) more")
+                        if submission.submitterCount > 5 {
+                            Text("+\(submission.submitterCount - 5)")
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
                         }
@@ -281,6 +263,8 @@ struct SubmissionRow: View {
                 UserProfileView(userID: uuid)
             }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { onTapSong?() }
     }
 }
 

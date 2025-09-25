@@ -226,13 +226,13 @@ struct ScenarioCard: View {
                 print("[Scenario][ScenarioCard] Submit tapped")
             }
             .buttonStyle(ScenarioButtonStyle(color: .black, textColor: .gray))
-        } else if scenarioWithStats.canVote {
-            Button("Vote & View Songs") {
+        } else if scenarioWithStats.userHasSubmitted {
+            Button("View Songs") {
                 #if canImport(UIKit)
                 UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                 #endif
                 showingVotingView = true
-                print("[Scenario][ScenarioCard] Vote tapped")
+                print("[Scenario][ScenarioCard] View Songs tapped")
             }
             .buttonStyle(ScenarioButtonStyle(color: .blue))
         } else {

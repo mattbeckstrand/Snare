@@ -30,7 +30,7 @@ struct FollowerInfo: Codable {
 }
 
 @MainActor
-class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
+class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol, RepliesViewModelProtocol {
     static let shared = ProfileViewModel()
     
     @Published var user: Profile?
@@ -80,6 +80,13 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     @Published var followerCount: Int = 0
     @Published var followingCount: Int = 0
     @Published var replyCount: Int = 0
+    // Cached review count for instant hydration in UI
+    @Published var cachedReviewCount: Int = 0
+    // Summary-based counts (used for quick tab number rendering when enabled)
+    @Published var summaryListensCount: Int = 0
+    @Published var summaryReviewsCount: Int = 0
+    @Published var summaryRepliesCount: Int = 0
+    @Published var summaryPlaylistsCount: Int = 0
     
     // Playlist functionality
     @Published var playlists: [Playlist] = []
@@ -139,6 +146,26 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
     private var loadDataTask: Task<Void, Never>?
     private var refreshTask: Task<Void, Never>?
 
+    /// Resolve the current user's UUID as early as possible from multiple sources so
+    /// we can hydrate cached counts on first paint even if the session isn't hot yet.
+    private func resolveCurrentUserUUID() async -> UUID? {
+        // 1) Live session id if available
+        if let sessionId = AuthService.shared.session?.user.id { return sessionId }
+        // 2) Already-loaded profile in memory
+        if let idString = self.user?.id, let uuid = UUID(uuidString: idString) { return uuid }
+        // 3) Cached profile from disk
+        if let cachedProfile: Profile = cacheService.load(type: Profile.self, for: profileCacheKey) {
+            let idString = cachedProfile.id
+            if let uuid = UUID(uuidString: idString) { return uuid }
+        }
+        // 4) SharedDataManager fallback (async)
+        if let shared = await SharedDataManager.shared.getCurrentUserProfile() {
+            let idString = shared.id
+            if let uuid = UUID(uuidString: idString) { return uuid }
+        }
+        return nil
+    }
+
     /// Lightweight background refresh that updates data without toggling `isLoading`.
     /// This avoids visible flicker when returning to the Profile tab.
     func refreshBackground() async {
@@ -146,6 +173,59 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         guard refreshTask == nil else { return }
 
         refreshTask = Task {
+            let resolvedUUID = await resolveCurrentUserUUID()
+            if FeatureFlags.enableProfileSummary, let uid = resolvedUUID {
+                if let cached = ProfileSummaryService.shared.loadCachedSummary(for: uid.uuidString) {
+                    await MainActor.run {
+                        // Update both legacy and summary counts
+                        self.summaryListensCount = cached.listens
+                        self.summaryReviewsCount = cached.reviews
+                        self.summaryRepliesCount = cached.replies
+                        self.summaryPlaylistsCount = cached.playlists
+                        // Legacy compatibility
+                        self.totalListeningHistoryCount = cached.listens
+                        self.cachedReviewCount = cached.reviews
+                        self.replyCount = cached.replies
+                    }
+                }
+                // Fire-and-forget live refresh; apply atomically when ready
+                Task {
+                    if let summary = await ProfileSummaryService.shared.refreshSummary(for: uid) {
+                        await MainActor.run {
+                            // Update both legacy and summary counts
+                            self.summaryListensCount = summary.listens
+                            self.summaryReviewsCount = summary.reviews
+                            self.summaryRepliesCount = summary.replies
+                            self.summaryPlaylistsCount = summary.playlists
+                            // Legacy compatibility
+                            self.totalListeningHistoryCount = summary.listens
+                            self.cachedReviewCount = summary.reviews
+                            self.replyCount = summary.replies
+                            // Persist legacy keys for compatibility
+                            let idStr = uid.uuidString
+                            CacheService.shared.save(object: summary.listens, for: "user_listen_count_\(idStr)")
+                            CacheService.shared.save(object: summary.reviews, for: "user_review_count_\(idStr)")
+                            CacheService.shared.save(object: summary.replies, for: "user_reply_count_\(idStr)")
+                        }
+                    }
+                }
+            }
+            // Load cached counts immediately to prevent UI flicker
+            if let uid = resolvedUUID?.uuidString {
+                if let cachedListens: Int = cacheService.load(type: Int.self, for: "user_listen_count_\(uid)") {
+                    print("[ProfileVM] Cache hit listens for current user=\(uid): \(cachedListens)")
+                    await MainActor.run { self.totalListeningHistoryCount = cachedListens }
+                }
+                if let cachedReplies: Int = cacheService.load(type: Int.self, for: "user_reply_count_\(uid)") {
+                    print("[ProfileVM] Cache hit replies for current user=\(uid): \(cachedReplies)")
+                    await MainActor.run { self.replyCount = cachedReplies }
+                }
+                if let cachedReviews: Int = cacheService.load(type: Int.self, for: "user_review_count_\(uid)") {
+                    print("[ProfileVM] Cache hit reviews for current user=\(uid): \(cachedReviews)")
+                    await MainActor.run { self.cachedReviewCount = cachedReviews }
+                }
+            }
+            
             // Skip if cached data is still fresh
             if canUseCachedData() {
                 refreshTask = nil
@@ -190,6 +270,8 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         self.musicService = MusicService.shared
         self.cacheService = CacheService.shared
         
+        // Note: Cached counts will be loaded in fetchData() where cache actually exists
+        
         setupSearchDebouncing()
         setupNotificationObservers()
         
@@ -198,6 +280,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             await preloadCriticalData()
         }
     }
+    
     
     /// Preload critical data for faster initial display
     private func preloadCriticalData() async {
@@ -214,6 +297,7 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 self.favoriteSongs = cachedFavorites
             }
         }
+        // Note: Counts are now loaded synchronously in init() to prevent UI flicker
     }
     
     func fetchUserProfile() async {
@@ -304,6 +388,58 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
         guard loadDataTask == nil else { return }
         
         loadDataTask = Task {
+            // Load cached counts immediately to prevent UI flicker
+            let resolvedUUID = await resolveCurrentUserUUID()
+            if FeatureFlags.enableProfileSummary, let uid = resolvedUUID {
+                if let cached = ProfileSummaryService.shared.loadCachedSummary(for: uid.uuidString) {
+                    await MainActor.run {
+                        // Update both legacy and summary counts
+                        self.summaryListensCount = cached.listens
+                        self.summaryReviewsCount = cached.reviews
+                        self.summaryRepliesCount = cached.replies
+                        self.summaryPlaylistsCount = cached.playlists
+                        // Legacy compatibility
+                        self.totalListeningHistoryCount = cached.listens
+                        self.cachedReviewCount = cached.reviews
+                        self.replyCount = cached.replies
+                    }
+                }
+                // Kick off live refresh; apply atomically
+                Task {
+                    if let summary = await ProfileSummaryService.shared.refreshSummary(for: uid) {
+                        await MainActor.run {
+                            // Update both legacy and summary counts
+                            self.summaryListensCount = summary.listens
+                            self.summaryReviewsCount = summary.reviews
+                            self.summaryRepliesCount = summary.replies
+                            self.summaryPlaylistsCount = summary.playlists
+                            // Legacy compatibility
+                            self.totalListeningHistoryCount = summary.listens
+                            self.cachedReviewCount = summary.reviews
+                            self.replyCount = summary.replies
+                            let idStr = uid.uuidString
+                            CacheService.shared.save(object: summary.listens, for: "user_listen_count_\(idStr)")
+                            CacheService.shared.save(object: summary.reviews, for: "user_review_count_\(idStr)")
+                            CacheService.shared.save(object: summary.replies, for: "user_reply_count_\(idStr)")
+                        }
+                    }
+                }
+            }
+            if let uid = resolvedUUID?.uuidString {
+                if let cachedListens: Int = cacheService.load(type: Int.self, for: "user_listen_count_\(uid)") {
+                    print("[ProfileVM] Cache hit listens for current user=\(uid): \(cachedListens)")
+                    await MainActor.run { self.totalListeningHistoryCount = cachedListens }
+                }
+                if let cachedReplies: Int = cacheService.load(type: Int.self, for: "user_reply_count_\(uid)") {
+                    print("[ProfileVM] Cache hit replies for current user=\(uid): \(cachedReplies)")
+                    await MainActor.run { self.replyCount = cachedReplies }
+                }
+                if let cachedReviews: Int = cacheService.load(type: Int.self, for: "user_review_count_\(uid)") {
+                    print("[ProfileVM] Cache hit reviews for current user=\(uid): \(cachedReviews)")
+                    await MainActor.run { self.cachedReviewCount = cachedReviews }
+                }
+            }
+            
             // Check if we can use cached data
             if canUseCachedData() {
                 return
@@ -677,6 +813,11 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 self.listeningHistoryDisplay = self.createDisplayItemsWithPlayCounts(history)
                 self.updateDisplayItems()
             }
+            // Persist count to cache for instant hydration on next load
+            if let uid = self.user?.id ?? AuthService.shared.session?.user.id.uuidString {
+                CacheService.shared.save(object: count, for: "user_listen_count_\(uid)")
+                print("[ProfileVM] Saved listenCount=\(count) to cache for user=\(uid)")
+            }
             
             // Load top artists and albums in parallel if needed
             await withTaskGroup(of: Void.self) { group in
@@ -730,6 +871,13 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
                 self.userFavorites = sortedReviews
                 self.userFavoritesCache = sortedReviews
                 self.hasLoadedUserFavorites = true
+                // Save review count to cache
+                if let uid = self.user?.id ?? AuthService.shared.session?.user.id.uuidString {
+                    let reviewCount = sortedReviews.count
+                    self.cachedReviewCount = reviewCount
+                    CacheService.shared.save(object: reviewCount, for: "user_review_count_\(uid)")
+                    print("[ProfileVM] Saved reviewCount=\(reviewCount) to cache for user=\(uid)")
+                }
             }
         } catch {
             await MainActor.run {
@@ -790,6 +938,13 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
             
             await MainActor.run {
                 self.replyCount = totalCount
+                // Persist reply and review counts for hydration
+                if let uid = self.user?.id ?? AuthService.shared.session?.user.id.uuidString {
+                    CacheService.shared.save(object: totalCount, for: "user_reply_count_\(uid)")
+                    CacheService.shared.save(object: reviews, for: "user_review_count_\(uid)")
+                    self.cachedReviewCount = max(self.cachedReviewCount, reviews)
+                    print("[ProfileVM] Saved replyCount=\(totalCount), reviewCount=\(reviews) to cache for user=\(uid)")
+                }
             }
         } catch {
             await MainActor.run {

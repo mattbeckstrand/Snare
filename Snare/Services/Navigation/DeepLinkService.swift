@@ -147,6 +147,9 @@ class DeepLinkService: ObservableObject {
             } else if url.host == "password-reset" {
                 // Handle password reset deep link
                 handlePasswordResetURL(url)
+            } else if url.host == "email-confirm" {
+                // Handle email confirmation deep link
+                handleEmailConfirmURL(url)
             } else {
                 // Unknown host
             }
@@ -298,6 +301,35 @@ class DeepLinkService: ObservableObject {
         }
     }
     
+    private func handleEmailConfirmURL(_ url: URL) {
+        // Similar token/code handling as password reset, but we just set session and return
+        let urlComponents = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        
+        // If tokens are present directly, set the session
+        if let accessToken = urlComponents?.queryItems?.first(where: { $0.name == "access_token" })?.value,
+           let refreshToken = urlComponents?.queryItems?.first(where: { $0.name == "refresh_token" })?.value {
+            Task {
+                do {
+                    try await AuthService.shared.setSessionWithTokens(accessToken: accessToken, refreshToken: refreshToken)
+                } catch {
+                    // Silent failure; user can retry
+                }
+            }
+            return
+        }
+        
+        // Otherwise, try PKCE code exchange
+        if let code = urlComponents?.queryItems?.first(where: { $0.name == "code" })?.value {
+            Task {
+                do {
+                    _ = try await AuthService.shared.exchangeCodeForSession(code: code)
+                } catch {
+                    // Silent failure; user can retry
+                }
+            }
+        }
+    }
+
 
     
     // MARK: - Navigation Methods

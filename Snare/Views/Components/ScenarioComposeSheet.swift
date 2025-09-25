@@ -57,7 +57,7 @@ struct ScenarioComposeSheet: View {
             do {
                 let scenario = try await scenarioService.createUserScenario(
                     description: descriptionText,
-                    duration: 24 * 3600,
+                    duration: 12 * 3600,
                     visibility: .friends
                 )
                 print("[ScenarioCompose] Created scenario post id=\(scenario.id)")

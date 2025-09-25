@@ -13,6 +13,7 @@ struct ScenarioDetailView: View {
     @State private var winnerSubmissionIdOverride: UUID? = nil
     @State private var isSelectingWinner = false
     @State private var selectedSubmissionId: UUID? = nil
+    @State private var selectedSongForDetail: Song? = nil
 
     var body: some View {
         NavigationView {
@@ -133,8 +134,7 @@ struct ScenarioDetailView: View {
                                     if isSelectingWinner {
                                         selectedSubmissionId = submission.primarySubmission.id
                                     } else {
-                                        // Handle song tap (play preview, etc.)
-                                        handleSongTap(submission.song)
+                                        selectedSongForDetail = submission.song
                                     }
                                 }
                             }
@@ -144,7 +144,7 @@ struct ScenarioDetailView: View {
                         Color.clear.frame(height: 100)
                     }
                 }
-                .background(Color(.systemGroupedBackground))
+                .background(Color(.systemBackground))
             }
         }
         .navigationBarTitleDisplayMode(.inline)
@@ -187,6 +187,12 @@ struct ScenarioDetailView: View {
             if let owner = scenarioWithStats.scenario.ownerId, let uuid = UUID(uuidString: owner) {
                 ReportUserSheet(reportedUserId: uuid)
             }
+        }
+        .sheet(item: Binding<Song?>(
+            get: { selectedSongForDetail },
+            set: { selectedSongForDetail = $0 }
+        )) { song in
+            NewSongDetailView(song: song)
         }
         .confirmationDialog(
             "Delete Scenario?",

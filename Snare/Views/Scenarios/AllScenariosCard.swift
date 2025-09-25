@@ -126,14 +126,11 @@ struct AllScenariosCard: View {
                         primaryButton(title: "View Results", icon: "trophy") { onViewResults?(scenarioWithStats.scenario) }
                     } else {
                         if scenarioWithStats.canSubmit {
-                            // Show owner's overlay action only; avoid duplicate CTA here
-                            if scenarioWithStats.submissionCount == 0 {
-                                EmptyView()
-                            }
-                        } else if scenarioWithStats.canVote {
-                            primaryButton(title: "Vote & View Songs", icon: "hand.thumbsup") { onVoteSongs?(scenarioWithStats.scenario) }
+                            // Avoid duplicate CTA; submission handled by bottom-right overlay button
+                            EmptyView()
                         } else {
-                            primaryButton(title: "View Songs", icon: "music.note.list") { onVoteSongs?(scenarioWithStats.scenario) }
+                            // After submission, always open ScenarioDetailView
+                            primaryButton(title: "View Songs", icon: "music.note.list") { showDetail = true }
                         }
                     }
                 }
@@ -150,7 +147,7 @@ struct AllScenariosCard: View {
                     if let currentUserId = AuthService.shared.session?.user.id.uuidString,
                        let ownerId = scenarioWithStats.scenario.ownerId,
                        currentUserId.lowercased() == ownerId.lowercased() {
-                        Button(action: { onVoteSongs?(scenarioWithStats.scenario) }) {
+                        Button(action: { showDetail = true }) {
                             Text("View submissions (\(scenarioWithStats.submissionCount))")
                                 .font(.system(size: 14, weight: .medium))
                                 .foregroundColor(.secondary)
@@ -201,6 +198,8 @@ struct AllScenariosCard: View {
             print("[Scenarios][AllScenariosCard] tap detected scenario_id=\(scenarioWithStats.scenario.id) expired=\(scenarioWithStats.isExpired)")
             if scenarioWithStats.isExpired {
                 onViewResults?(scenarioWithStats.scenario)
+            } else if scenarioWithStats.canSubmit {
+                onSubmitSong?(scenarioWithStats.scenario)
             } else {
                 showDetail = true
             }

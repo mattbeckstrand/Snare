@@ -65,82 +65,11 @@ struct ArtistDetailView: View {
                     .padding(.bottom, 8)
                 }
 
-                // 6. Ratings Section (matches Song Detail layout)
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Ratings")
-                        .appTextStyle(.sectionTitle)
-                    
-                    RatingHistogramView(
-                        averageRating: stats?.averageRating ?? 0,
-                        totalRatings: stats?.reviewCount ?? 0,
-                        ratingDistribution: stats?.ratingDistribution ?? [:]
-                    )
-                    
-                    Button(action: { showCreateReviewSheet = true }) {
-                        HStack(spacing: 12) {
-                            // Icon with subtle background
-                            ZStack {
-                                Circle()
-                                    .fill(Color.accentColor.opacity(0.15))
-                                    .frame(width: 32, height: 32)
-                                Image(systemName: "plus")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundColor(.accentColor)
-                            }
-                            
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Review Artist")
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(.primary)
-                                Text("Share your thoughts about this artist")
-                                    .font(.system(size: 12, weight: .regular))
-                                    .foregroundColor(.secondary)
-                            }
-                            
-                            Spacer()
-                            
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundColor(.secondary)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 16)
-                                .fill(Color(.systemBackground))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 16)
-                                        .stroke(Color.accentColor.opacity(0.2), lineWidth: 1.5)
-                                )
-                        )
-                        .shadow(color: Color.black.opacity(0.05), radius: 8, x: 0, y: 2)
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    // Recommendation option removed
-                }
-                .padding(.horizontal)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
+                // Ratings and review call-to-action removed
 
-                // 8. Stats Cards (modern style)
-                if let stats = stats {
-                    HStack(spacing: 12) {
-                        StatCard(iconName: "headphones", label: "Listens", value: formatCount(stats.listenCount), color: .blue) {
-                            showListenersSheet = true
-                        }
-                        StatCard(iconName: "star.fill", label: "Reviews", value: formatCount(stats.reviewCount), color: .green) {
-                            showReviewsSheet = true
-                        }
-                        StatCard(iconName: "sparkles", label: "Discovers", value: formatCount(stats.shareCount), color: .purple)
-                    }
-                    .padding(.horizontal)
-                    .padding(.bottom, 16)
-                }
+                // Stats cards removed
                 
-                // Open in Music Provider Button
-                openInProviderButton
-                    .padding(.horizontal)
-                    .padding(.bottom, 4)
+                // Open in provider button removed
 
                 // 9. Community Reviews Section (Commentary) - moved to end
                 VStack(alignment: .leading, spacing: 16) {

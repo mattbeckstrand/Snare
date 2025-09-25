@@ -813,9 +813,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 let (allHistory, allReviews, discoveries) = await withTaskGroup(of: (String, Any?).self) { group in
                     group.addTask {
                         do {
-                            let history = try await SupabaseService.shared.fetchBulkMostRecentListeningHistory(
-                                userIds: userIdsToFetch.compactMap(UUID.init),
-                                limit: 20 // Only need recent activity for feed
+                            let history = try await ListeningHistoryService.shared.getRecentActivityForUsers(
+                                userIds: userIdsToFetch.compactMap(UUID.init)
                             )
                             return ("history", history)
                         } catch {
@@ -1048,6 +1047,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 .limit(100)
                 .execute()
                 .value
+            
+            let totalReviewsFetched = allReviews.count
 
             // Keep only meaningful reviews (text or rating) and exclude discovery shares (handled via discoveries table)
             allReviews = allReviews.filter { review in
@@ -1062,8 +1063,22 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 // Respect block filters and require attached user
                 let userId = review.user?.id.lowercased() ?? review.userId.lowercased()
                 let isBlocked = blockedUserIds.contains(userId) || usersWhoBlockedMe.contains(userId)
-                return hasContent && !isDiscoveryShare && !isBlocked && (review.user != nil)
+                
+                // Filter out posts from private accounts
+                let isPrivateAccount = review.user?.privacy_settings?.is_private_account ?? false
+                
+                #if DEBUG
+                if isPrivateAccount {
+                    print("For You feed: Filtering out post from private user: \(review.user?.username ?? "unknown")")
+                }
+                #endif
+                
+                return hasContent && !isDiscoveryShare && !isBlocked && !isPrivateAccount && (review.user != nil)
             }
+            
+            #if DEBUG
+            print("For You feed: Fetched \(totalReviewsFetched) reviews, filtered to \(allReviews.count) (excluded private accounts)")
+            #endif
 
             // Discoveries removed from For You feed (reviews-only)
 
@@ -1201,7 +1216,17 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
 
             recentReviews = recentReviews.filter { rev in
                 let ts = rev.createdAt
-                return ts > baseline && rev.user != nil && ((rev.review?.isEmpty == false) || (rev.rating ?? 0) > 0)
+                let hasContent = (rev.review?.isEmpty == false) || (rev.rating ?? 0) > 0
+                // Filter out posts from private accounts
+                let isPrivateAccount = rev.user?.privacy_settings?.is_private_account ?? false
+                
+                #if DEBUG
+                if isPrivateAccount {
+                    print("For You refresh: Filtering out post from private user: \(rev.user?.username ?? "unknown")")
+                }
+                #endif
+                
+                return ts > baseline && rev.user != nil && hasContent && !isPrivateAccount
             }
 
             // No recent discoveries fetched

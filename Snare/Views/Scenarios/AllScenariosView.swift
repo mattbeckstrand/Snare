@@ -15,7 +15,7 @@ struct AllScenariosView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                Color.blue.ignoresSafeArea(edges: .top)
+                AppColors.background.ignoresSafeArea(edges: .top)
                 
                 if isLoading {
                     VStack {
@@ -52,7 +52,7 @@ struct AllScenariosView: View {
                                         selectedScenarioForSubmission = scenario
                                     },
                                     onVoteSongs: { scenario in
-                                        selectedScenarioForVoting = scenario
+                                        selectedScenarioForResults = scenario
                                     },
                                     onPickWinner: { scenario in
                                         selectedScenarioForOwnerReview = scenario
@@ -65,7 +65,7 @@ struct AllScenariosView: View {
                     }
                 }
             }
-            .navigationTitle("SongDrops")
+            .navigationTitle("Scenarios")
             .navigationBarTitleDisplayMode(.large)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
