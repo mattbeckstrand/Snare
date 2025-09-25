@@ -144,7 +144,7 @@ struct ScenarioDetailView: View {
                         Color.clear.frame(height: 100)
                     }
                 }
-                .background(Color(.systemGroupedBackground))
+                .background(Color(.systemBackground))
             }
         }
         .navigationBarTitleDisplayMode(.inline)

@@ -19,11 +19,42 @@ struct FriendsView: View {
         case following = "Following"
     }
     
+    // MARK: - Custom Search Bar in Nav
+    private var searchBar: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundColor(.secondary)
+            TextField("Search people...", text: $searchText)
+                .textFieldStyle(.plain)
+                .disableAutocorrection(true)
+                .autocapitalization(.none)
+                .submitLabel(.search)
+                .onSubmit {
+                    Task { await performSearch(query: searchText) }
+                }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .background(Color(.systemGray5))
+        .cornerRadius(10)
+        .frame(maxWidth: .infinity)
+    }
+
     var body: some View {
         NavigationView {
             ZStack {
                 AppColors.background.ignoresSafeArea()
             VStack(spacing: 0) {
+                // Top search + add contacts header
+                HStack(spacing: 10) {
+                    searchBar
+                        .layoutPriority(1)
+                    addFriendsButtonView
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 4)
+                .padding(.bottom, 2)
+                .frame(maxWidth: .infinity)
                 // Tab Selector
                 tabSelector
                 
@@ -34,7 +65,7 @@ struct FriendsView: View {
                         LazyVStack(spacing: 0) {
                             peopleToFollowContent
                         }
-                        .padding(.top, 8)
+                        .padding(.top, 2)
                     }
                     .tag(FriendsTab.peopleToFollow)
                     
@@ -43,7 +74,7 @@ struct FriendsView: View {
                         LazyVStack(spacing: 0) {
                             followingContent
                         }
-                        .padding(.top, 8)
+                        .padding(.top, 2)
                     }
                     .tag(FriendsTab.following)
                 }
@@ -54,17 +85,10 @@ struct FriendsView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .navigationTitle("Friends")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    addFriendsButtonView
-                }
-            }
             .refreshable {
                 // PERF OPTIMIZATION: Use force refresh for pull-to-refresh
                 await viewModel.refreshAll(forceRefresh: true)
             }
-            .searchable(text: $searchText, prompt: "Search people...")
             .onChange(of: searchText) { newValue in
                 // Cancel previous search task
                 searchTask?.cancel()
@@ -162,8 +186,8 @@ struct FriendsView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.top, 6)
-        .padding(.bottom, 6)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
     }
     
     // MARK: - People to Follow Content
@@ -382,8 +406,8 @@ struct FriendsView: View {
                 .foregroundColor(.secondary)
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
 
             LazyVStack(spacing: 0) {
                 // Show only first 10 profiles initially
@@ -417,8 +441,8 @@ struct FriendsView: View {
                 Spacer()
             }
             .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 4)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
             
             // Following people list
             LazyVStack(spacing: 0) {
