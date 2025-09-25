@@ -234,7 +234,13 @@ class DeepLinkService: ObservableObject {
                 // No valid user ID found for profile navigation
             }
         case "messages":
-            // Navigate to messages - you may need to implement this based on your app structure
+            // Optional: navigate to a specific conversation if provided
+            if let conversationId = navigationData["conversationId"], !conversationId.isEmpty {
+                // TODO: Wire to messages UI to open conversationId directly if supported
+                // Placeholder: fall back to generic messages navigation
+            } else {
+                // Generic messages landing (hook into your messages UI state if applicable)
+            }
             break
         default:
             // Unknown navigation target

@@ -494,12 +494,22 @@ class DiscoveryCommentService: ObservableObject {
             .eq("id", value: mentionerId.uuidString)
             .execute()
             .value as [Profile]
-        
-        let mentionerName = mentionerProfile?.first?.displayName ?? 
-                           mentionerProfile?.first?.username ?? 
+
+        let mentionerName = mentionerProfile?.first?.displayName ??
+                           mentionerProfile?.first?.username ??
                            "Someone"
-        
-        // Notifications are now handled by database trigger
-        // No need to manually send notifications here
+
+        // Mirror review path: send a push for each mentioned user (skip self)
+        for mentionedUser in mentionedUsers {
+            if mentionedUser.id.lowercased() == mentionerId.uuidString.lowercased() { continue }
+            await SocialNotificationService.shared.sendMentionNotification(
+                to: mentionedUser.id,
+                from: mentionerName,
+                contentType: contentType,
+                contentId: contentId,
+                commentId: comment.id.uuidString,
+                commentContent: comment.content
+            )
+        }
     }
 } 

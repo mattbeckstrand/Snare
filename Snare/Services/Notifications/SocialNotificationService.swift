@@ -129,12 +129,22 @@ class SocialNotificationService: ObservableObject {
         
         var data: [String: Any] = [
             "type": "comment",
-            "contentType": "comment", // This is a comment on a comment
+            // Keep the parent entity context so deep links route correctly
+            "contentType": contentType, // "review" or "discovery"
+            // Original parent comment context (for DB record/reference)
             "contentId": parentCommentId, // The comment being replied to
-            "commentId": replyCommentId, // The new reply comment
+            // The newly created reply comment id used for scrolling
+            "commentId": replyCommentId,
             "commentContent": replyContent,
             "commenterName": replierName
         ]
+
+        // Also include the parent entity id explicitly for robust deep linking
+        if contentType == "review" {
+            data["reviewId"] = contentId
+        } else if contentType == "discovery" {
+            data["discoveryId"] = contentId
+        }
         
         if let replierId = replierId {
             data["commenterId"] = replierId
@@ -295,6 +305,10 @@ class SocialNotificationService: ObservableObject {
             "mentionerName": mentionerName,
             "commentContent": commentContent
         ]
+
+        // Provide parent info for comment_detail navigation
+        data["parentId"] = contentId
+        data["parentType"] = contentType
         
         await sendNotificationToUser(
             userId: userId,

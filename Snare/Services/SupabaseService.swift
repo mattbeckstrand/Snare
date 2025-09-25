@@ -659,6 +659,41 @@ class SupabaseService: ObservableObject {
             .insert(insert)
             .execute()
 
+        // After insert, notify other participants
+        do {
+            // Fetch sender profile for display name
+            let senderProfiles: [Profile] = try await client.database
+                .from("profiles")
+                .select()
+                .eq("id", value: userId)
+                .limit(1)
+                .execute()
+                .value
+            let senderName = senderProfiles.first?.displayName ?? senderProfiles.first?.username ?? "Someone"
+
+            // Fetch conversation participants
+            let conversations: [Conversation] = try await client.database
+                .from("conversations")
+                .select("id, participantIds:participant_ids, updatedAt:updated_at")
+                .eq("id", value: conversationId)
+                .limit(1)
+                .execute()
+                .value
+            if let convo = conversations.first {
+                let recipients = convo.participantIds.filter { $0.lowercased() != userId.lowercased() }
+                for recipientId in recipients {
+                    await SocialNotificationService.shared.sendMessageNotification(
+                        to: recipientId,
+                        from: senderName,
+                        messageContent: content,
+                        conversationId: conversationId
+                    )
+                }
+            }
+        } catch {
+            // Best-effort notification; ignore failures
+        }
+
         // Return minimal local model (optimistic)
         let decoder = ISO8601DateFormatter()
         let ts = decoder.date(from: insert.timestamp) ?? Date()
