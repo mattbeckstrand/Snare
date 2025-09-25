@@ -56,7 +56,7 @@ struct UserProfileView: View {
     @State private var showingReportUserSheet = false
     
     // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
-    @State private var repliesNavigationState: ProfileView.RepliesNavigationState? = nil
+    @State private var repliesNavigationState: RepliesNavigationState? = nil
     
     // Profile navigation for nested fullScreenCover presentation
     @State private var selectedProfileForNavigation: UUID? = nil
@@ -69,18 +69,27 @@ struct UserProfileView: View {
         case replies = "Replies"
     }
     
-    // Computed property to filter available tabs based on platform connections
+    // Computed property to filter available tabs based on listening history availability
     private var availableTabs: [ProfileTab] {
-        // Simplified logic to prevent glitching - only check Apple Music access
-        let hasAppleMusic = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-        
-        if hasAppleMusic {
-            // Apple Music users get all tabs
-            return ProfileTab.allCases
-        } else {
-            // Everyone else gets Reviews and Replies only
-            return [.reviews, .replies]
-        }
+        // Consider listening history "loaded" if any of these are true:
+        // - cached summary has listens > 0
+        // - viewModel.totalListeningHistoryCount > 0
+        // - listeningHistory array non-empty
+        let summary = getCachedProfileSummary()
+        let hasListeningHistory =
+            (summary?.listens ?? 0) > 0 ||
+            viewModel.totalListeningHistoryCount > 0 ||
+            !viewModel.listeningHistory.isEmpty
+        // 3 tabs when no history (Reviews, Playlists, Replies); 4 when history exists
+        return hasListeningHistory ? ProfileTab.allCases : [.reviews, .playlists, .replies]
+    }
+
+    // Read-only helper: pull a cached ProfileSummary snapshot for the viewed user
+    private func getCachedProfileSummary() -> ProfileSummary? {
+        guard FeatureFlags.enableProfileSummary else { return nil }
+        // Prefer the explicit user id (we are viewing another user)
+        let idString = userID.uuidString
+        return CacheService.shared.load(type: ProfileSummary.self, for: "profile_summary_\(idString)")
     }
     
     // Default to showing the first available tab
@@ -119,63 +128,56 @@ struct UserProfileView: View {
     
     // Helper: reviews count
     private var reviewsCount: Int {
-        return viewModel.userFavorites.count
+        // Prefer live favorites count; fallback to cachedReviewCount to avoid initial 0
+        let live = viewModel.userFavorites.count
+        return live > 0 ? live : viewModel.cachedReviewCount
     }
     
     // Helper: tab number - smooth loading with cached values to prevent glitchy behavior
     private func tabNumber(for tab: ProfileTab) -> String {
         // Use cached values when available to prevent flickering
         let hasCachedData = viewModel.user != nil || !viewModel.listeningHistory.isEmpty || viewModel.totalListeningHistoryCount > 0
+        var value = "—"
         
-        // If we have any cached data, show it immediately to prevent glitchy "—" behavior
         if hasCachedData {
             switch tab {
             case .listens:
-                // Check if user has access to listening history features
-                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-                
+                let hasAccess = FeatureFlags.enableProfileSummary || viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
                 if !hasAccess {
-                    return "0" // Show 0 instead of "—" to prevent glitchy behavior
-                }
-                
-                // Show cached count if available, otherwise show 0
-                if viewModel.totalListeningHistoryCount > 0 {
-                    return "\(viewModel.totalListeningHistoryCount)"
+                    value = "0"
+                } else if viewModel.totalListeningHistoryCount > 0 {
+                    value = "\(viewModel.totalListeningHistoryCount)"
                 } else if !viewModel.listeningHistory.isEmpty {
-                    return "\(viewModel.listeningHistory.count)"
+                    value = "\(viewModel.listeningHistory.count)"
+                } else if FeatureFlags.enableProfileSummary, viewModel.summaryPlaylistsCount >= 0 {
+                    value = "0"
                 } else {
-                    return "0" // Show 0 instead of "—" to prevent glitchy behavior
+                    value = "0"
                 }
-                
             case .reviews:
-                // Always show a number to prevent glitchy behavior
-                return "\(max(reviewsCount, 0))"
-                
+                value = "\(max(reviewsCount, 0))"
             case .playlists:
-                // Check if user has access to listening history features
-                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-                
+                let hasAccess = FeatureFlags.enableProfileSummary || viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
                 if !hasAccess {
-                    return "0" // Show 0 instead of "—" to prevent glitchy behavior
+                    value = "0"
+                } else if FeatureFlags.enableProfileSummary, viewModel.summaryPlaylistsCount > 0 {
+                    value = "\(viewModel.summaryPlaylistsCount)"
+                } else {
+                    value = "\(viewModel.playlists.count)"
                 }
-                
-                // Show count of playlists
-                return "\(viewModel.playlists.count)"
-                
             case .replies:
-                // Always show a number to prevent glitchy behavior
-                return "\(max(viewModel.replyCount, 0))"
+                value = "\(max(viewModel.replyCount, 0))"
             }
+        } else if viewModel.isLoading {
+            value = "..."
         }
         
-        // Show a subtle loading indicator instead of "—" to prevent jarring changes
-        if viewModel.isLoading {
-            return "..." // Subtle loading indicator
+        struct __TabLogCache { static var last: [String: String] = [:] }
+        if __TabLogCache.last[tab.rawValue] != value {
+            print("[UserProfileView] tabNumber tab=\(tab.rawValue) value=\(value) hasCachedData=\(hasCachedData) listensTotal=\(viewModel.totalListeningHistoryCount) historyItems=\(viewModel.listeningHistory.count) reviewsLive=\(viewModel.userFavorites.count) reviewsCached=\(viewModel.cachedReviewCount) replies=\(viewModel.replyCount) playlists=\(viewModel.playlists.count)")
+            __TabLogCache.last[tab.rawValue] = value
         }
-        
-        // Only show "—" if we have absolutely no data at all and not loading
-        // This prevents the glitchy flickering behavior
-        return "—"
+        return value
     }
     
     // Helper: get connected platforms
@@ -308,11 +310,7 @@ struct UserProfileView: View {
         }
         // Removed deep link listeners to prevent conflicts with ContentView navigation
         // Handle replies tab navigation state
-        .onChange(of: repliesNavigationState) { newState in
-            if let state = newState {
-                handleRepliesNavigation(state)
-            }
-        }
+        .onChange(of: repliesNavigationState) { _ in }
         // Listen for clear review state notification
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ClearReviewState"))) { _ in
             selectedReviewForDetail = nil
@@ -903,9 +901,11 @@ struct UserProfileView: View {
                     .padding(.top, 4)
                     .transition(.opacity.combined(with: .move(edge: .leading)))
             } else if selectedProfileTab == .replies {
-                UserRepliesView(viewModel: viewModel, searchText: repliesSearchText, navigationState: $repliesNavigationState, onProfileTapped: { profileId in
-                    selectedProfileForNavigation = profileId
-                })
+                RepliesView(viewModel: viewModel,
+                            searchText: repliesSearchText,
+                            navigationState: $repliesNavigationState,
+                            selectedReviewForDetail: $selectedReviewForDetail,
+                            activeDiscoveryForDetail: $activeDiscoveryForDetail)
                     .padding(.top, 4)
                     .transition(.opacity.combined(with: .move(edge: .leading)))
             }
@@ -1001,7 +1001,7 @@ struct UserProfileView: View {
     }
     
     // MARK: - Replies Navigation Handler
-    private func handleRepliesNavigation(_ state: ProfileView.RepliesNavigationState) {
+    private func handleRepliesNavigation(_ state: RepliesNavigationState) {
         Task {
             switch state {
             case .review(let reviewId):
@@ -2101,10 +2101,11 @@ struct UserPlaylistGridCard: View {
     }
 }
 
-struct UserRepliesView: View {
+// Removed in favor of shared RepliesView
+/* struct UserRepliesView: View {
     @ObservedObject var viewModel: UserProfileViewModel
     let searchText: String
-    @Binding var navigationState: ProfileView.RepliesNavigationState?
+    @Binding var navigationState: RepliesNavigationState?
     let onProfileTapped: (UUID) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var replies: [Codable] = []
@@ -2516,6 +2517,8 @@ struct UserRepliesView: View {
     private func loadReplies() {
         guard !isLoading else { return }
         isLoading = true
+        let start = CFAbsoluteTimeGetCurrent()
+        print("[UserProfileView] loadReplies start userId=\(viewModel.user?.id ?? "nil") pageSize=\(pageSize)")
         
         Task {
             do {
@@ -2548,10 +2551,14 @@ struct UserRepliesView: View {
                     self.hasMoreData = newReplies.count == pageSize || newReposts.count == pageSize
                     self.isLoading = false
                 }
+                let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+                print(String(format: "[UserProfileView] loadReplies done replies=%d reposts=%d reviews=%d discoveries=%d elapsed=%.1fms", newReplies.count, newReposts.count, self.reviews.count, newDiscoveries.count, elapsedMs))
             } catch {
                 await MainActor.run {
                     self.isLoading = false
                 }
+                let elapsedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000
+                print(String(format: "[UserProfileView] loadReplies error=%@ elapsed=%.1fms", String(describing: error.localizedDescription), elapsedMs))
             }
         }
     }
@@ -2595,16 +2602,9 @@ struct UserRepliesView: View {
             return .review(id: "")
         }
     }
-}
+} */
 
-extension UserRepliesView {
-    private func toImprovedParentType(_ parent: TwitterCommentRow.ParentType) -> ImprovedCommentRow.ParentType {
-        switch parent {
-        case .review(let id): return .review(id: id)
-        case .discovery(let id): return .discovery(id: id)
-        }
-    }
-}
+// NOTE: Former UserRepliesView helpers removed; using shared RepliesView now.
 
 // MARK: - Improved Comment Row
 struct ImprovedCommentRow: View {

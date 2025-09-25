@@ -30,8 +30,16 @@ final class AppleMusicDeduplicationService {
         }
 
          guard let lastSeen = await getLastSeenSongId(for: userId) else{
-            print("🎵 AppleMusicDedup: No lastSeenId found, processing all songs")
+            print("🎵 AppleMusicDedup: No lastSeenId found (local/server), processing all songs")
             return Array(songs.prefix(30))        
+        }
+
+        if let top = songs.first {
+            let topId = top.appleMusicId ?? top.id.uuidString
+            if topId == lastSeen {
+                print("🎵 AppleMusicDedup: Top id matches lastSeen (\(lastSeen)). No new songs.")
+                return []
+            }
         }
     
     
@@ -64,8 +72,23 @@ final class AppleMusicDeduplicationService {
     }
     
     private func getLastSeenSongId(for userId: UUID) async -> String? {
-        if let song = await ListeningHistoryService.shared.fetchLastListenedSong(for: userId.uuidString){
-            return song.appleMusicId ?? song.id.uuidString
+        // Prefer local cursor stored in UserDefaults first
+        if let data = UserDefaults.standard.data(forKey: lastSeenAppleMusicSongKey) {
+            if let last = try? JSONDecoder().decode(LastSeenSong.self, from: data), !last.songId.isEmpty {
+                print("🎵 AppleMusicDedup: Using local lastSeen from UserDefaults (json) -> \(last.songId)")
+                return last.songId
+            }
+        }
+        if let legacy = UserDefaults.standard.string(forKey: "apple_music_last_seen_id"), !legacy.isEmpty {
+            print("🎵 AppleMusicDedup: Using local lastSeen from UserDefaults (legacy) -> \(legacy)")
+            return legacy
+        }
+
+        // Fallback to server last listened only when local cursor is absent
+        if let song = await ListeningHistoryService.shared.fetchLastListenedSong(for: userId.uuidString) {
+            let serverId = song.appleMusicId ?? song.id.uuidString
+            print("🎵 AppleMusicDedup: Using server fallback lastSeen -> \(serverId)")
+            return serverId
         }
         return nil
     }

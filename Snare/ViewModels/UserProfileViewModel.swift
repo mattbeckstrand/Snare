@@ -1,7 +1,7 @@
 import SwiftUI
 
 @MainActor
-class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol {
+class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol, RepliesViewModelProtocol {
     @Published var user: Profile?
     @Published var userFavorites: [UserFavorite] = []
     @Published var favoriteSongs: [UserFavorite] = []
@@ -32,6 +32,10 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
     
     // Reply count
     @Published var replyCount: Int = 0
+    // Cached review count (for instant UI before favorites load)
+    @Published var cachedReviewCount: Int = 0
+    // Summary-based playlists count for quick tab numbers
+    @Published var summaryPlaylistsCount: Int = 0
     
     private var userID: UUID?
     private let profileService = ProfileService.shared
@@ -160,6 +164,43 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
         loadDataTask = Task {
             await PerformanceTracker.time("UserProfileViewModel.loadData") {
                 self.userID = userID
+                let uidString = userID.uuidString
+                // Hydrate counts from cache immediately to avoid initial 0 flicker
+                if FeatureFlags.enableProfileSummary {
+                    if let cached = ProfileSummaryService.shared.loadCachedSummary(for: uidString) {
+                        self.totalListeningHistoryCount = cached.listens
+                        self.cachedReviewCount = cached.reviews
+                        self.replyCount = cached.replies
+                        self.summaryPlaylistsCount = cached.playlists
+                    }
+                    // Live refresh of summary (atomic publish)
+                    Task {
+                        if let summary = await ProfileSummaryService.shared.refreshSummary(for: userID) {
+                            await MainActor.run {
+                                self.totalListeningHistoryCount = summary.listens
+                                self.cachedReviewCount = summary.reviews
+                                self.replyCount = summary.replies
+                                self.summaryPlaylistsCount = summary.playlists
+                                // Persist legacy keys for compatibility with existing UI
+                                CacheService.shared.save(object: summary.listens, for: "user_listen_count_\(uidString)")
+                                CacheService.shared.save(object: summary.reviews, for: "user_review_count_\(uidString)")
+                                CacheService.shared.save(object: summary.replies, for: "user_reply_count_\(uidString)")
+                            }
+                        }
+                    }
+                }
+                if let cachedListens: Int = CacheService.shared.load(type: Int.self, for: "user_listen_count_\(uidString)") {
+                    print("[UserProfileVM] Cache hit listens for user=\(uidString): \(cachedListens)")
+                    self.totalListeningHistoryCount = cachedListens
+                }
+                if let cachedReplies: Int = CacheService.shared.load(type: Int.self, for: "user_reply_count_\(uidString)") {
+                    print("[UserProfileVM] Cache hit replies for user=\(uidString): \(cachedReplies)")
+                    self.replyCount = cachedReplies
+                }
+                if let cachedReviews: Int = CacheService.shared.load(type: Int.self, for: "user_review_count_\(uidString)") {
+                    print("[UserProfileVM] Cache hit reviews for user=\(uidString): \(cachedReviews)")
+                    self.cachedReviewCount = cachedReviews
+                }
                 
                 // Check if listening history is already cached to avoid unnecessary loading state
                 let cacheKey = "\(userID.uuidString)_25_0" // Default limit and offset used in preloading
@@ -310,6 +351,12 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             self.favoriteSongs = self.userFavorites.filter { $0.itemType == "song" }
             self.favoriteAlbums = self.userFavorites.filter { $0.itemType == "album" }
             self.favoriteArtists = self.userFavorites.filter { $0.itemType == "artist" }
+
+            // Save review count to cache for instant hydration next load
+            let count = self.userFavorites.count
+            self.cachedReviewCount = count
+            CacheService.shared.save(object: count, for: "user_review_count_\(userID.uuidString)")
+            print("[UserProfileVM] Saved reviewCount=\(count) to cache for user=\(userID.uuidString)")
             
         } catch {
             // Improved error logging
@@ -348,6 +395,8 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             // Get the actual total count from the database
             let totalCount = try await supabaseService.getListeningHistoryCount(userId: userID)
             self.totalListeningHistoryCount = totalCount
+            CacheService.shared.save(object: totalCount, for: "user_listen_count_\(userID.uuidString)")
+            print("[UserProfileVM] Saved listenCount=\(totalCount) to cache for user=\(userID.uuidString)")
             
             // Get recent history for display (reduced for performance/UI)
             let historyLimit = 100
@@ -545,6 +594,11 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol 
             
             await MainActor.run {
                 self.replyCount = totalCount
+                // Persist both reply count and review count
+                CacheService.shared.save(object: totalCount, for: "user_reply_count_\(userID.uuidString)")
+                CacheService.shared.save(object: reviews, for: "user_review_count_\(userID.uuidString)")
+                self.cachedReviewCount = max(self.cachedReviewCount, reviews)
+                print("[UserProfileVM] Saved replyCount=\(totalCount), reviewCount=\(reviews) to cache for user=\(userID.uuidString)")
             }
         } catch {
             // Silently fail
