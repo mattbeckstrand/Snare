@@ -262,6 +262,8 @@ function prepareDeepLinkData(type: string | undefined, data: Record<string, any>
     
     // Comment data
     comment_id: data.comment_id || data.commentId,
+    // Also include camelCase for consumers that expect it
+    commentId: data.comment_id || data.commentId,
     comment_content: data.comment_content || data.commentContent,
     
     // User data - map to consistent field names for deep linking
@@ -272,6 +274,12 @@ function prepareDeepLinkData(type: string | undefined, data: Record<string, any>
     commenter_id: data.commenter_id || data.commenterId,
     commenter_name: data.commenter_name || data.commenterName,
     commenter_avatar_url: data.commenter_avatar_url || data.commenterAvatarUrl,
+
+    // Parent context for comment_detail navigation (provide both snake_case and camelCase)
+    parent_id: data.parent_id || data.parentId || data.review_id || data.reviewId || data.discovery_id || data.discoveryId,
+    parentId: data.parent_id || data.parentId || data.review_id || data.reviewId || data.discovery_id || data.discoveryId,
+    parent_type: data.parent_type || data.parentType || (data.review_id || data.reviewId ? 'review' : (data.discovery_id || data.discoveryId ? 'discovery' : undefined)),
+    parentType: data.parent_type || data.parentType || (data.review_id || data.reviewId ? 'review' : (data.discovery_id || data.discoveryId ? 'discovery' : undefined)),
     
     // For follow notifications, map follower_id to actor_id and user_id for consistency
     follower_id: data.follower_id || data.followerId,
@@ -295,7 +303,12 @@ function prepareDeepLinkData(type: string | undefined, data: Record<string, any>
     target = 'user_profile'
   } else if (type === 'like' || type === 'comment' || type === 'repost') {
     const contentType = data?.content_type || data?.contentType
-    target = contentType === 'review' ? 'review_detail' : 'discovery_detail'
+    // If the content is a comment, route to comment_detail; otherwise route to the parent entity
+    if (contentType === 'comment') {
+      target = 'comment_detail'
+    } else {
+      target = contentType === 'review' ? 'review_detail' : 'discovery_detail'
+    }
   } else if (type === 'mention') {
     target = 'comment_detail'
   } else if (type === 'message') {

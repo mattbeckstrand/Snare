@@ -209,9 +209,17 @@ class DeepLinkService: ObservableObject {
                 // No valid discovery ID found for discovery navigation
             }
         case "comment_detail":
-            if let commentId = navigationData["commentId"],
-               let parentId = navigationData["parentId"],
-               let parentType = navigationData["parentType"] {
+            // Accept both camelCase and snake_case param names
+            let commentIdParam = navigationData["commentId"] ?? navigationData["comment_id"]
+            let parentIdParam = navigationData["parentId"] ?? navigationData["parent_id"] ?? navigationData["review_id"] ?? navigationData["discovery_id"]
+            let parentTypeParam = navigationData["parentType"] ?? navigationData["parent_type"] ?? {
+                if navigationData["review_id"] != nil { return "review" }
+                if navigationData["discovery_id"] != nil { return "discovery" }
+                return nil
+            }()
+            if let commentId = commentIdParam,
+               let parentId = parentIdParam,
+               let parentType = parentTypeParam {
                 // Handle comment detail navigation
                 if let commentUUID = UUID(uuidString: commentId) {
                     let parentTypeEnum: TwitterCommentRow.ParentType = parentType == "discovery" ? .discovery(id: parentId) : .review(id: parentId)

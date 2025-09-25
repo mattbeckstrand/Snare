@@ -17,7 +17,9 @@ class SocialNotificationService: ObservableObject {
         contentId: String,
         commentId: String? = nil,
         contentTitle: String? = nil,
-        contentArtist: String? = nil
+        contentArtist: String? = nil,
+        parentType: String? = nil, // when liking a comment, provide parent entity type ("review"|"discovery")
+        parentId: String? = nil    // when liking a comment, provide the parent entity id
     ) async {
         let title = "New Like"
         let body: String
@@ -32,7 +34,6 @@ class SocialNotificationService: ObservableObject {
             "type": "like",
             "contentType": contentType,
             "contentId": contentId,
-            "reviewId": contentId, // Map contentId to reviewId for deep linking
             "likerName": likerName
         ]
         
@@ -49,6 +50,25 @@ class SocialNotificationService: ObservableObject {
         }
         if let artist = contentArtist {
             data["contentArtist"] = artist
+        }
+
+        // Map parent context appropriately
+        if contentType == "review" {
+            // contentId is the review id in this case
+            data["reviewId"] = contentId
+        } else if contentType == "discovery" {
+            data["discoveryId"] = contentId
+        } else if contentType == "comment" {
+            // For a comment like, include the parent context for robust deep linking
+            if let parentType = parentType, let parentId = parentId {
+                data["parentType"] = parentType
+                data["parentId"] = parentId
+                if parentType == "review" {
+                    data["reviewId"] = parentId
+                } else if parentType == "discovery" {
+                    data["discoveryId"] = parentId
+                }
+            }
         }
         
         await sendNotificationToUser(
@@ -127,19 +147,23 @@ class SocialNotificationService: ObservableObject {
         let title = "New Comment"
         let body = "\(replierName) commented on your comment"
         
+        // Normalize reply payloads so the content is the reply comment itself
         var data: [String: Any] = [
             "type": "comment",
-            // Keep the parent entity context so deep links route correctly
-            "contentType": contentType, // "review" or "discovery"
-            // Original parent comment context (for DB record/reference)
-            "contentId": parentCommentId, // The comment being replied to
-            // The newly created reply comment id used for scrolling
+            // Use comment content type so consumers route to comment detail
+            "contentType": "comment",
+            // The newly created reply comment id should be the primary content id
+            "contentId": replyCommentId,
+            // Keep explicit commentId field for consumers that look for it
             "commentId": replyCommentId,
             "commentContent": replyContent,
-            "commenterName": replierName
+            "commenterName": replierName,
+            // Provide parent context for deep linking
+            "parentId": contentId,
+            "parentType": contentType
         ]
 
-        // Also include the parent entity id explicitly for robust deep linking
+        // Also include legacy parent entity keys for backward compatibility
         if contentType == "review" {
             data["reviewId"] = contentId
         } else if contentType == "discovery" {

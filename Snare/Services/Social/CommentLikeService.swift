@@ -125,7 +125,9 @@ class CommentLikeService: ObservableObject {
                     contentId: commentId.uuidString, // Use comment ID for navigation
                     commentId: commentId.uuidString,
                     contentTitle: reviewData.title,
-                    contentArtist: reviewData.artist
+                    contentArtist: reviewData.artist,
+                    parentType: "review",
+                    parentId: comment.reviewId
                 )
                 return
             }
@@ -181,7 +183,9 @@ class CommentLikeService: ObservableObject {
                     contentId: commentId.uuidString, // Use comment ID for navigation
                     commentId: commentId.uuidString,
                     contentTitle: discoveryData.title,
-                    contentArtist: discoveryData.artist
+                    contentArtist: discoveryData.artist,
+                    parentType: "discovery",
+                    parentId: comment.discoveryId
                 )
             }
             
