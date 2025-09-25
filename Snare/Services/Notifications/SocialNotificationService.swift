@@ -313,7 +313,7 @@ class SocialNotificationService: ObservableObject {
         scenarioId: String,
         scenarioTitle: String
     ) async {
-        let title = "SongDrop ended"
+        let title = "Scenario ended"
         let body = "Results are posted."
         let type = "scenario_results"
 
@@ -340,7 +340,7 @@ class SocialNotificationService: ObservableObject {
         scenarioId: String
     ) async {
         let title = "You won!"
-        let body = "Your song won this SongDrop."
+        let body = "Your song won this Scenario."
         let type = "scenario_winner"
 
         let data: [String: Any] = [

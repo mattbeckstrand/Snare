@@ -17,7 +17,6 @@ struct ScenarioResultsView: View {
     @State private var results: ScenarioResults?
     @State private var isLoading = true
     @State private var errorMessage: String?
-    @State private var showingFriendsResults = false
     @State private var animateElements = false
     @State private var particleOffset: CGFloat = 0
     @State private var submissionsOrdered: [SubmissionWithSong] = []
@@ -36,22 +35,7 @@ struct ScenarioResultsView: View {
                     FrostedIconButton(systemName: "chevron.left", action: { dismiss() })
                     Spacer()
                     
-                    // Friends button with glassmorphism
-                    Button("Friends") {
-                        showingFriendsResults = true
-                    }
-                    .disabled(results == nil)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.accentColor)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color(.secondarySystemBackground))
-                    )
-                    .scaleEffect(animateElements ? 1 : 0.8)
-                    .opacity(animateElements ? 1 : 0)
-                    .animation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.4), value: animateElements)
+                    
 
                     // Top-right options menu (visible to all)
                     Menu {
@@ -96,11 +80,7 @@ struct ScenarioResultsView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingFriendsResults) {
-            if let results = results {
-                FriendsResultsView(results: results)
-            }
-        }
+        
         .sheet(isPresented: Binding<Bool>(
             get: { topReportUserId != nil },
             set: { _ in topReportUserId = nil }

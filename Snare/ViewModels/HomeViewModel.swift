@@ -813,9 +813,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 let (allHistory, allReviews, discoveries) = await withTaskGroup(of: (String, Any?).self) { group in
                     group.addTask {
                         do {
-                            let history = try await SupabaseService.shared.fetchBulkMostRecentListeningHistory(
-                                userIds: userIdsToFetch.compactMap(UUID.init),
-                                limit: 20 // Only need recent activity for feed
+                            let history = try await ListeningHistoryService.shared.getRecentActivityForUsers(
+                                userIds: userIdsToFetch.compactMap(UUID.init)
                             )
                             return ("history", history)
                         } catch {

@@ -325,6 +325,59 @@ class ScenarioService: ObservableObject {
             }
         }
 
+        // Enrich Song metadata (e.g., album) from songs table so downstream views have full info
+        do {
+            let songIds = Array(Set(result.map { $0.song.id.uuidString }))
+            if !songIds.isEmpty {
+                struct SongRow: Decodable {
+                    let id: UUID
+                    let title: String
+                    let artist: String
+                    let album: String
+                    let album_art_url: String?
+                    let release_date: Date?
+                }
+                let rows: [SongRow] = try await client.database
+                    .from("songs")
+                    .select("id,title,artist,album,album_art_url,release_date")
+                    .in("id", value: songIds)
+                    .execute()
+                    .value
+                var byId: [String: SongRow] = [:]
+                byId.reserveCapacity(rows.count)
+                for r in rows { byId[r.id.uuidString] = r }
+                // Map result to enriched songs when available
+                let enriched: [SubmissionWithSong] = result.map { group in
+                    let key = group.song.id.uuidString
+                    guard let r = byId[key] else { return group }
+                    let enrichedSong = Song(
+                        id: group.song.id,
+                        title: r.title,
+                        artist: r.artist,
+                        album: r.album,
+                        albumArtUrl: r.album_art_url ?? group.song.albumArtUrl,
+                        duration: group.song.duration,
+                        genre: group.song.genre,
+                        releaseDate: r.release_date ?? group.song.releaseDate,
+                        createdAt: group.song.createdAt,
+                        spotifyId: group.song.spotifyId,
+                        appleMusicId: group.song.appleMusicId,
+                        previewUrl: group.song.previewUrl,
+                        externalUrls: group.song.externalUrls,
+                        playedAt: group.song.playedAt,
+                        isrc: group.song.isrc,
+                        artistIDs: group.song.artistIDs,
+                        artistNames: group.song.artistNames,
+                        about: group.song.about,
+                        isExplicit: group.song.isExplicit
+                    )
+                    return SubmissionWithSong(song: enrichedSong, submitters: group.submitters, voteCount: group.voteCount)
+                }
+                return enriched
+            }
+        } catch {
+            print("[ScenarioService] Failed to enrich songs with album metadata: \(error)")
+        }
         return result
     }
     
@@ -985,7 +1038,7 @@ class ScenarioService: ObservableObject {
                 let playlist = Playlist(
                     id: pRow.id.uuidString,
                     name: pRow.title,
-                    description: "Top songs from this SongDrop",
+                    description: "Top songs from this scenario",
                     artworkUrl: nil,
                     owner: "You",
                     platform: "snare",

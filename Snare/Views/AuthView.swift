@@ -25,6 +25,8 @@ struct AuthView: View {
                 default:
                     EmptyView()
                 }
+            } else if authViewModel.pendingSignupEmail != nil {
+                confirmationPendingView
             } else {
                 // Auth form
                 loginSignupView
@@ -98,6 +100,35 @@ struct AuthView: View {
             }
         }
     }
+
+    private var confirmationPendingView: some View {
+        VStack(spacing: 24) {
+            Spacer()
+            BrandLogoView(size: 96)
+            if let email = authViewModel.pendingSignupEmail {
+                Text("Confirm your email")
+                    .appTextStyle(.title)
+                Text("We've sent a confirmation link to \(email). Tap the link to finish creating your account. Then return to the app.")
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(.secondary)
+                    .padding(.horizontal)
+            }
+            Button(action: { authViewModel.resendConfirmationEmail() }) {
+                Text(authViewModel.emailConfirmationResent ? "Confirmation email resent!" : "Resend email")
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(authViewModel.isLoading)
+
+            Button("Back to Log In") { authViewModel.returnToLoginPrefillingEmail() }
+            .font(.callout)
+            .foregroundColor(.secondary)
+            Spacer()
+        }
+        .padding()
+    }
     
     private var actionButtons: some View {
         VStack(spacing: 18) {
@@ -161,6 +192,12 @@ struct AuthView: View {
             .keyboardType(.emailAddress)
             .submitLabel(.done)
             .onSubmit { hideKeyboard() }
+            .onAppear {
+                if let prefill = authViewModel.loginPrefillEmail, email.isEmpty {
+                    email = prefill
+                    authViewModel.loginPrefillEmail = nil
+                }
+            }
     }
     
     private var passwordField: some View {

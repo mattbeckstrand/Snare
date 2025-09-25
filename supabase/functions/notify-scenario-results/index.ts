@@ -124,7 +124,7 @@ async function notifyUsersForScenario(
   apnsAvailable: boolean
 ): Promise<number> {
   let pushCount = 0;
-  const title = "SongDrop ended";
+  const title = "Scenario ended";
   const body = "Results are posted.";
   const type = "scenario_results";
 
