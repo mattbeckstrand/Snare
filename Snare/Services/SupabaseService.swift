@@ -566,10 +566,28 @@ class SupabaseService: ObservableObject {
                                 }
                                 let decoder = JSONDecoder()
                                 decoder.keyDecodingStrategy = .convertFromSnakeCase
-                                decoder.dateDecodingStrategy = .iso8601
+                                // Flexible ISO8601 date parsing (with/without fractional seconds)
+                                decoder.dateDecodingStrategy = .custom { decoder in
+                                    let container = try decoder.singleValueContainer()
+                                    let dateString = try container.decode(String.self)
+                                    let f1 = ISO8601DateFormatter()
+                                    f1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                                    if let d1 = f1.date(from: dateString) { return d1 }
+                                    let f2 = ISO8601DateFormatter()
+                                    f2.formatOptions = [.withInternetDateTime]
+                                    if let d2 = f2.date(from: dateString) { return d2 }
+                                    throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Expected ISO8601 date (with or without fractional seconds)"))
+                                }
+                                // PostgREST returns an array for insert+return=representation
                                 return Just(data)
                                     .setFailureType(to: Error.self)
-                                    .decode(type: Conversation.self, decoder: decoder)
+                                    .decode(type: [Conversation].self, decoder: decoder)
+                                    .tryMap { list in
+                                        guard let convo = list.first else {
+                                            throw NSError(domain: "SupabaseService", code: 500, userInfo: [NSLocalizedDescriptionKey: "Create returned empty result"])
+                                        }
+                                        return convo
+                                    }
                                     .mapError { $0 as Error }
                                     .eraseToAnyPublisher()
                             }
@@ -584,7 +602,18 @@ class SupabaseService: ObservableObject {
                             fallbackCheck.addValue(self.supabaseKey, forHTTPHeaderField: "apikey")
                             let decoder = JSONDecoder()
                             decoder.keyDecodingStrategy = .convertFromSnakeCase
-                            decoder.dateDecodingStrategy = .iso8601
+                            // Match flexible date handling used elsewhere
+                            decoder.dateDecodingStrategy = .custom { decoder in
+                                let container = try decoder.singleValueContainer()
+                                let dateString = try container.decode(String.self)
+                                let f1 = ISO8601DateFormatter()
+                                f1.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+                                if let d1 = f1.date(from: dateString) { return d1 }
+                                let f2 = ISO8601DateFormatter()
+                                f2.formatOptions = [.withInternetDateTime]
+                                if let d2 = f2.date(from: dateString) { return d2 }
+                                throw DecodingError.dataCorrupted(DecodingError.Context(codingPath: decoder.codingPath, debugDescription: "Expected ISO8601 date (with or without fractional seconds)"))
+                            }
                             return URLSession.shared.dataTaskPublisher(for: fallbackCheck)
                                 .mapError { $0 as Error }
                                 .map(\.data)
