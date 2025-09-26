@@ -242,9 +242,15 @@ struct ConversationThreadView: View {
                     Button(action: { showingAlbumPicker = true }) { Label("Album", systemImage: "opticaldisc") }
                     Button(action: { showingArtistPicker = true }) { Label("Artist", systemImage: "person.crop.square") }
                 } label: {
-                    Image(systemName: "plus.circle")
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundColor(.accentColor)
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundColor(.white)
+                        .padding(10)
+                        .background(
+                            Circle()
+                                .fill(Color.accentColor)
+                        )
+                        .shadow(color: Color.accentColor.opacity(0.10), radius: 2, x: 0, y: 1)
                 }
                 .sheet(isPresented: $showingSongPicker) {
                     SongSearchSheet(selectedSong: Binding(get: { viewModel.attachedSong }, set: { viewModel.attachedSong = $0 }))
