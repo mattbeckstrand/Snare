@@ -1,0 +1,335 @@
+import Foundation
+
+@MainActor
+class OnboardingTools: ObservableObject {
+    static let shared = OnboardingTools()
+    
+    private let profileService = ProfileService.shared
+    private let platformConnectionService = PlatformConnectionService.shared
+    private let reviewService = UnifiedReviewService.shared
+    private let authService = AuthService.shared
+    
+    private init() {}
+    
+    // MARK: - Tool Definitions
+    
+    static let availableTools: [AITool] = [
+        AITool(function: AIFunction(
+            name: "updateDisplayName",
+            description: "Update the user's display name",
+            parameters: AIParameters(
+                properties: [
+                    "displayName": AIProperty(type: "string", description: "The user's preferred display name")
+                ],
+                required: ["displayName"]
+            )
+        )),
+        
+        AITool(function: AIFunction(
+            name: "updateBio",
+            description: "Update the user's bio/about section",
+            parameters: AIParameters(
+                properties: [
+                    "bio": AIProperty(type: "string", description: "The user's bio text")
+                ],
+                required: ["bio"]
+            )
+        )),
+        
+        AITool(function: AIFunction(
+            name: "updateWebsiteLink",
+            description: "Update the user's website link",
+            parameters: AIParameters(
+                properties: [
+                    "link": AIProperty(type: "string", description: "The user's website URL")
+                ],
+                required: ["link"]
+            )
+        )),
+        
+        AITool(function: AIFunction(
+            name: "connectMusicAccount",
+            description: "Guide user to connect their music streaming account",
+            parameters: AIParameters(
+                properties: [
+                    "platform": AIProperty(type: "string", description: "Music platform to connect", enumValues: ["apple_music", "spotify"])
+                ],
+                required: ["platform"]
+            )
+        )),
+        
+        AITool(function: AIFunction(
+            name: "createFirstReview",
+            description: "Help user create their first music review",
+            parameters: AIParameters(
+                properties: [
+                    "itemType": AIProperty(type: "string", description: "Type of item to review", enumValues: ["song", "album", "artist"]),
+                    "itemName": AIProperty(type: "string", description: "Name of the song, album, or artist"),
+                    "artistName": AIProperty(type: "string", description: "Artist name (for songs and albums)"),
+                    "reviewText": AIProperty(type: "string", description: "The review text content"),
+                    "rating": AIProperty(type: "number", description: "Rating from 0.5 to 5.0 in 0.5 increments")
+                ],
+                required: ["itemType", "itemName", "reviewText", "rating"]
+            )
+        )),
+        
+        AITool(function: AIFunction(
+            name: "setMusicTaste",
+            description: "Set user's music taste preferences for personalized recommendations",
+            parameters: AIParameters(
+                properties: [
+                    "favoriteGenres": AIProperty(type: "string", description: "Comma-separated list of favorite genres"),
+                    "favoriteArtists": AIProperty(type: "string", description: "Comma-separated list of favorite artists"),
+                    "description": AIProperty(type: "string", description: "Brief description of their music taste")
+                ],
+                required: ["description"]
+            )
+        )),
+        
+        AITool(function: AIFunction(
+            name: "completeOnboarding",
+            description: "Mark onboarding as complete and navigate to main app",
+            parameters: AIParameters(
+                properties: [:],
+                required: []
+            )
+        ))
+    ]
+    
+    // MARK: - Tool Execution
+    
+    func executeTool(name: String, arguments: [String: Any]) async throws -> String {
+        print("[OnboardingTools] Executing tool: \(name) with arguments: \(arguments)")
+        
+        switch name {
+        case "updateDisplayName":
+            return try await updateDisplayName(arguments: arguments)
+        case "updateBio":
+            return try await updateBio(arguments: arguments)
+        case "updateWebsiteLink":
+            return try await updateWebsiteLink(arguments: arguments)
+        case "connectMusicAccount":
+            return try await connectMusicAccount(arguments: arguments)
+        case "createFirstReview":
+            return try await createFirstReview(arguments: arguments)
+        case "setMusicTaste":
+            return try await setMusicTaste(arguments: arguments)
+        case "completeOnboarding":
+            return try await completeOnboarding()
+        default:
+            throw OnboardingToolError.unknownTool(name)
+        }
+    }
+    
+    // MARK: - Tool Implementations
+    
+    private func updateDisplayName(arguments: [String: Any]) async throws -> String {
+        guard let displayName = arguments["displayName"] as? String else {
+            throw OnboardingToolError.missingArgument("displayName")
+        }
+        
+        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
+            throw OnboardingToolError.userNotFound
+        }
+        
+        var updatedProfile = currentUser
+        updatedProfile.display_name = displayName
+        
+        _ = try await profileService.updateProfile(updatedProfile)
+        
+        return "✅ Display name updated to '\(displayName)'"
+    }
+    
+    private func updateBio(arguments: [String: Any]) async throws -> String {
+        guard let bio = arguments["bio"] as? String else {
+            throw OnboardingToolError.missingArgument("bio")
+        }
+        
+        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
+            throw OnboardingToolError.userNotFound
+        }
+        
+        var updatedProfile = currentUser
+        updatedProfile.bio = bio
+        
+        _ = try await profileService.updateProfile(updatedProfile)
+        
+        return "✅ Bio updated successfully"
+    }
+    
+    private func updateWebsiteLink(arguments: [String: Any]) async throws -> String {
+        guard let link = arguments["link"] as? String else {
+            throw OnboardingToolError.missingArgument("link")
+        }
+        
+        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
+            throw OnboardingToolError.userNotFound
+        }
+        
+        var updatedProfile = currentUser
+        updatedProfile.website_links = [link]
+        
+        _ = try await profileService.updateProfile(updatedProfile)
+        
+        return "✅ Website link added: \(link)"
+    }
+    
+    private func connectMusicAccount(arguments: [String: Any]) async throws -> String {
+        guard let platform = arguments["platform"] as? String else {
+            throw OnboardingToolError.missingArgument("platform")
+        }
+        
+        // Return instructions for the user to manually connect
+        switch platform.lowercased() {
+        case "apple_music":
+            // Post notification to trigger Apple Music connection UI
+            NotificationCenter.default.post(name: .connectAppleMusic, object: nil)
+            return "🎵 Great choice! I'll open the Apple Music connection screen for you. This will allow us to sync your listening history and playlists."
+        case "spotify":
+            // Post notification to trigger Spotify connection UI
+            NotificationCenter.default.post(name: .connectSpotify, object: nil)
+            return "🎵 Perfect! I'll open the Spotify connection screen for you. This will let us access your listening history and playlists."
+        default:
+            throw OnboardingToolError.invalidArgument("platform", platform)
+        }
+    }
+    
+    private func createFirstReview(arguments: [String: Any]) async throws -> String {
+        guard let itemType = arguments["itemType"] as? String,
+              let itemName = arguments["itemName"] as? String,
+              let reviewText = arguments["reviewText"] as? String,
+              let rating = arguments["rating"] as? Double else {
+            throw OnboardingToolError.missingArgument("itemType, itemName, reviewText, or rating")
+        }
+        
+        // Create a basic item to review based on type
+        switch itemType.lowercased() {
+        case "song":
+            let artistName = arguments["artistName"] as? String ?? "Unknown Artist"
+            let song = Song(
+                id: UUID(),
+                title: itemName,
+                artist: artistName,
+                album: nil,
+                albumArtUrl: nil,
+                duration: 0,
+                genre: nil,
+                releaseDate: nil,
+                createdAt: Date(),
+                spotifyId: nil,
+                appleMusicId: nil,
+                previewUrl: nil,
+                externalUrls: nil,
+                playedAt: nil,
+                isrc: nil
+            )
+            
+            try await reviewService.updateReview(for: song, review: reviewText, rating: rating)
+            return "🎵 Awesome! Your first review for '\(itemName)' by \(artistName) has been posted with a \(String(format: "%.1f", rating))⭐ rating!"
+            
+        case "album":
+            let artistName = arguments["artistName"] as? String ?? "Unknown Artist"
+            let album = Album(
+                id: UUID(),
+                title: itemName,
+                artist: artistName,
+                artworkUrl: nil,
+                releaseDate: nil,
+                totalTracks: nil,
+                genres: nil,
+                createdAt: Date(),
+                appleMusicId: nil,
+                spotifyId: nil,
+                previewUrl: nil,
+                externalUrls: nil
+            )
+            
+            try await reviewService.updateReview(for: album, review: reviewText, rating: rating)
+            return "💿 Fantastic! Your review of the album '\(itemName)' by \(artistName) is now live with a \(String(format: "%.1f", rating))⭐ rating!"
+            
+        case "artist":
+            try await reviewService.updateReview(for: itemName, review: reviewText, rating: rating)
+            return "👨‍🎤 Perfect! Your review of \(itemName) has been posted with a \(String(format: "%.1f", rating))⭐ rating!"
+            
+        default:
+            throw OnboardingToolError.invalidArgument("itemType", itemType)
+        }
+    }
+    
+    private func setMusicTaste(arguments: [String: Any]) async throws -> String {
+        guard let description = arguments["description"] as? String else {
+            throw OnboardingToolError.missingArgument("description")
+        }
+        
+        let favoriteGenres = arguments["favoriteGenres"] as? String
+        let favoriteArtists = arguments["favoriteArtists"] as? String
+        
+        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
+            throw OnboardingToolError.userNotFound
+        }
+        
+        var updatedProfile = currentUser
+        
+        // Set favorite genre to first genre if provided
+        if let genres = favoriteGenres?.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces) {
+            updatedProfile.favoriteGenre = genres
+        }
+        
+        // Set favorite artist to first artist if provided
+        if let artists = favoriteArtists?.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces) {
+            updatedProfile.favoriteArtist = artists
+        }
+        
+        // Store the full description in bio if bio is empty
+        if updatedProfile.bio?.isEmpty != false {
+            updatedProfile.bio = "Music taste: \(description)"
+        }
+        
+        _ = try await profileService.updateProfile(updatedProfile)
+        
+        return "🎶 Perfect! I've saved your music taste preferences. This will help me give you better recommendations!"
+    }
+    
+    private func completeOnboarding() async throws -> String {
+        // Mark onboarding as complete
+        UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+        
+        // Post notification to navigate to main app
+        NotificationCenter.default.post(name: .onboardingCompleted, object: nil)
+        
+        return "🎉 Welcome to Snare! You're all set up and ready to discover amazing music. Let's explore your For You feed!"
+    }
+}
+
+// MARK: - Errors
+
+enum OnboardingToolError: LocalizedError {
+    case unknownTool(String)
+    case missingArgument(String)
+    case invalidArgument(String, String)
+    case userNotFound
+    case executionFailed(String)
+    
+    var errorDescription: String? {
+        switch self {
+        case .unknownTool(let name):
+            return "Unknown tool: \(name)"
+        case .missingArgument(let arg):
+            return "Missing required argument: \(arg)"
+        case .invalidArgument(let arg, let value):
+            return "Invalid value '\(value)' for argument: \(arg)"
+        case .userNotFound:
+            return "Current user not found"
+        case .executionFailed(let reason):
+            return "Tool execution failed: \(reason)"
+        }
+    }
+}
+
+// MARK: - Notification Names
+
+extension Notification.Name {
+    static let connectAppleMusic = Notification.Name("connectAppleMusic")
+    static let connectSpotify = Notification.Name("connectSpotify")
+    static let onboardingCompleted = Notification.Name("onboardingCompleted")
+}

@@ -12,6 +12,7 @@ struct ContentView: View {
     @AppStorage("lastSelectedTab") private var lastSelectedTab = 0
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @AppStorage("isFirstLaunchAfterOnboarding") private var isFirstLaunchAfterOnboarding = false
+    @State private var showOnboardingFlow = false
     @State private var showReviewDetail = false
     @State private var showDiscoveryDetail = false
     @State private var showUserProfile = false
@@ -88,6 +89,12 @@ struct ContentView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SwitchToTab")), perform: handleSwitchToTabNotification)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowNotifications")), perform: handleShowNotificationsNotification)
+        .onReceive(NotificationCenter.default.publisher(for: .onboardingCompleted)) { _ in
+            hasCompletedOnboarding = true
+            showOnboardingFlow = false
+            // Navigate to For You (Home) tab
+            selectedTab = 0
+        }
         .onChange(of: showNotifications, perform: handleShowNotificationsChange)
         .onChange(of: showSongDetail) { _, isShowing in print("[ContentView][NavDiag] showSongDetail = \(isShowing)") }
         .onChange(of: showAlbumDetail) { _, isShowing in print("[ContentView][NavDiag] showAlbumDetail = \(isShowing)") }
@@ -169,9 +176,9 @@ struct ContentView: View {
                 .tag(2)
             
             LazyTabContent(isSelected: selectedTab == 3) {
-                FriendsView()
+                ChatView(isOnboarding: false)
             }
-            .tabItem { Label("Friends", systemImage: "person.2") }
+            .tabItem { Label("Assistant", systemImage: "message") }
             .tag(3)
             
             LazyTabContent(isSelected: selectedTab == 4) {
@@ -201,6 +208,10 @@ struct ContentView: View {
         )
         .fullScreenCover(isPresented: $showNotifications) {
             NotificationView().environmentObject(DeepLinkService.shared)
+        }
+        .fullScreenCover(isPresented: $showOnboardingFlow) {
+            OnboardingFlowView()
+                .environmentObject(authViewModel)
         }
         .onChange(of: showNotifications) { isShowing in
             if !isShowing {
@@ -380,6 +391,15 @@ struct ContentView: View {
     // MARK: - Event Handlers
     
     private func handleOnAppear() {
+        // Check if user needs onboarding
+        if !hasCompletedOnboarding && authViewModel.isAuthenticated {
+            // Delay onboarding slightly to ensure UI is ready
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                showOnboardingFlow = true
+            }
+            return
+        }
+        
         // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager
         // Only handle tab restoration and first-time user notification permissions here
         

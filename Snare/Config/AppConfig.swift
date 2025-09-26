@@ -16,6 +16,9 @@ final class AppConfig: ObservableObject {
     let appleTeamId: String
     let appleMusicDeveloperToken: String
     
+    // OpenAI configuration
+    let openAIAPIKey: String
+    
     // Add error state
     @Published var configurationError: String?
     let isConfigurationValid: Bool
@@ -32,6 +35,7 @@ final class AppConfig: ObservableObject {
             spotifyRedirectUri = ""
             appleTeamId = ""
             appleMusicDeveloperToken = ""
+            openAIAPIKey = ""
             isConfigurationValid = false
             configurationError = "Could not load Info.plist configuration file"
             return
@@ -49,6 +53,9 @@ final class AppConfig: ObservableObject {
         // Load Apple Music configuration
         appleTeamId = plist["APPLE_TEAM_ID"] as? String ?? ""
         appleMusicDeveloperToken = plist["APPLE_MUSIC_DEVELOPER_TOKEN"] as? String ?? ""
+        
+        // Load OpenAI configuration
+        openAIAPIKey = plist["OPENAI_API_KEY"] as? String ?? ""
         
         // Validate required configuration
         if supabaseUrl.isEmpty || supabaseAnonKey.isEmpty {

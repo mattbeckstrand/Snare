@@ -297,6 +297,11 @@ struct DiscoverView: View {
             } else {
                 // Friends carousel at the top
                 friendsCarouselSection
+                
+                // People to follow section
+                FriendsCarouselView()
+                    .environmentObject(authViewModel)
+                    .padding(.vertical, 8)
 
                 VStack(spacing: 0) {
                     // Scenarios header
