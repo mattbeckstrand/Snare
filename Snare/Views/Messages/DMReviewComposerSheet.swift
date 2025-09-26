@@ -179,7 +179,9 @@ struct DMReviewComposerSheet: View {
                                     if text.count <= 200 { return text }
                                     return String(text.prefix(197)) + "…"
                                 }()
-                            )
+                            ),
+                            album: nil,
+                            artist: nil
                         )
                         _ = try await SupabaseService.shared.sendDirectMessageAsync(
                             conversationId: conversation.id,

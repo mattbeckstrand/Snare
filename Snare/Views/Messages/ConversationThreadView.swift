@@ -3,10 +3,14 @@ import SwiftUI
 struct ConversationThreadView: View {
     @StateObject var viewModel: ConversationThreadViewModel
     @State private var selectedSongForDetail: Song? = nil
+    @State private var selectedAlbumForDetail: Album? = nil
+    @State private var selectedArtistForDetail: String? = nil
     @State private var selectedReviewForDetail: UserFavorite? = nil
     @State private var profileToShow: UUID? = nil
     @State private var isProfileActive: Bool = false
     @State private var showingSongPicker: Bool = false
+    @State private var showingAlbumPicker: Bool = false
+    @State private var showingArtistPicker: Bool = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -35,6 +39,8 @@ struct ConversationThreadView: View {
                             MessageBubble(
                                 message: msg,
                                 selectedSong: $selectedSongForDetail,
+                                selectedAlbum: $selectedAlbumForDetail,
+                                selectedArtistName: $selectedArtistForDetail,
                                 selectedReview: $selectedReviewForDetail,
                                 otherAvatarUrl: viewModel.otherParticipant?.avatar_url,
                                 otherUserId: viewModel.otherParticipant?.id
@@ -128,6 +134,32 @@ struct ConversationThreadView: View {
 
                 NavigationLink(
                     destination: Group {
+                        if let album = selectedAlbumForDetail {
+                            AlbumDetailView(album: album)
+                        } else { EmptyView() }
+                    },
+                    isActive: Binding(
+                        get: { selectedAlbumForDetail != nil },
+                        set: { if !$0 { selectedAlbumForDetail = nil } }
+                    )
+                ) { EmptyView() }
+                .hidden()
+
+                NavigationLink(
+                    destination: Group {
+                        if let artistName = selectedArtistForDetail {
+                            ArtistDetailView(artistName: artistName)
+                        } else { EmptyView() }
+                    },
+                    isActive: Binding(
+                        get: { selectedArtistForDetail != nil },
+                        set: { if !$0 { selectedArtistForDetail = nil } }
+                    )
+                ) { EmptyView() }
+                .hidden()
+
+                NavigationLink(
+                    destination: Group {
                         if let review = selectedReviewForDetail {
                             ReviewDetailView(favorite: review, profile: review.user)
                         } else {
@@ -167,20 +199,70 @@ struct ConversationThreadView: View {
                 }
                 .padding(.horizontal, 4)
                 .transition(.opacity)
+            } else if let album = viewModel.attachedAlbum {
+                HStack(spacing: 8) {
+                    AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: { Color.gray.opacity(0.2) }
+                    .frame(width: 50, height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(album.title).font(.subheadline).fontWeight(.semibold).lineLimit(1)
+                        Text(album.artist).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                    Button(action: { viewModel.attachedAlbum = nil }) {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                    }
+                }
+                .padding(.horizontal, 4)
+                .transition(.opacity)
+            } else if let artist = viewModel.attachedArtist {
+                HStack(spacing: 8) {
+                    AsyncImage(url: URL(string: artist.artworkURL ?? "")) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: { Color.gray.opacity(0.2) }
+                    .frame(width: 50, height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(artist.name).font(.subheadline).fontWeight(.semibold).lineLimit(1)
+                        Text("Artist").font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Button(action: { viewModel.attachedArtist = nil }) {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                    }
+                }
+                .padding(.horizontal, 4)
+                .transition(.opacity)
             }
             HStack(alignment: .bottom, spacing: 8) {
-                Button(action: { showingSongPicker = true }) {
-                    Image(systemName: "music.note.list")
+                Menu {
+                    Button(action: { showingSongPicker = true }) { Label("Song", systemImage: "music.note") }
+                    Button(action: { showingAlbumPicker = true }) { Label("Album", systemImage: "opticaldisc") }
+                    Button(action: { showingArtistPicker = true }) { Label("Artist", systemImage: "person.crop.square") }
+                } label: {
+                    Image(systemName: "plus.circle")
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundColor(.accentColor)
                 }
-                .buttonStyle(.plain)
                 .sheet(isPresented: $showingSongPicker) {
                     SongSearchSheet(selectedSong: Binding(get: { viewModel.attachedSong }, set: { viewModel.attachedSong = $0 }))
                 }
-                .onChange(of: viewModel.attachedSong) { newValue in
-                    if newValue != nil { showingSongPicker = false }
+                .sheet(isPresented: $showingAlbumPicker) {
+                    SongSearchSheet(
+                        selectedSong: Binding(get: { viewModel.attachedSong }, set: { viewModel.attachedSong = $0 }),
+                        allowRecent: false,
+                        onAlbumSelected: { album in viewModel.attachedAlbum = album },
+                        albumsOnly: true
+                    )
                 }
+                .sheet(isPresented: $showingArtistPicker) {
+                    ArtistSearchSheet(selectedArtist: Binding(get: { viewModel.attachedArtist }, set: { viewModel.attachedArtist = $0 }))
+                }
+                .onChange(of: viewModel.attachedSong) { newValue in if newValue != nil { showingSongPicker = false } }
+                .onChange(of: viewModel.attachedAlbum) { newValue in if newValue != nil { showingAlbumPicker = false } }
+                .onChange(of: viewModel.attachedArtist) { newValue in if newValue != nil { showingArtistPicker = false } }
 
                 TextField("Message", text: $viewModel.draft, axis: .vertical)
                     .tint(.blue)
@@ -198,10 +280,10 @@ struct ConversationThreadView: View {
                     Image(systemName: "paperplane.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .padding(10)
-                        .background(Circle().fill(Color.accentColor.opacity((viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && viewModel.attachedSong == nil) ? 0.3 : 1.0)))
+                        .background(Circle().fill(Color.accentColor.opacity((viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && viewModel.attachedSong == nil && viewModel.attachedAlbum == nil && viewModel.attachedArtist == nil) ? 0.3 : 1.0)))
                         .foregroundColor(.white)
                 }
-                .disabled(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && viewModel.attachedSong == nil)
+                .disabled(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && viewModel.attachedSong == nil && viewModel.attachedAlbum == nil && viewModel.attachedArtist == nil)
             }
         }
         .padding(.vertical, 10)
@@ -224,6 +306,8 @@ private extension ConversationThreadView {
 private struct MessageBubble: View {
     let message: DirectMessage
     @Binding var selectedSong: Song?
+    @Binding var selectedAlbum: Album?
+    @Binding var selectedArtistName: String?
     @Binding var selectedReview: UserFavorite?
     let otherAvatarUrl: String?
     let otherUserId: String?
@@ -256,6 +340,70 @@ private struct MessageBubble: View {
                     onAlbumArtTapped: { selectedSong = song },
                     onRowTapped: { selectedSong = song }
                 )
+                .padding(.bottom, 2)
+            }
+            // Attachment (album) if present
+            if message.messageType == "album", let album = message.attachment?.album {
+                HStack(alignment: .center, spacing: 12) {
+                    AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: { Color.gray.opacity(0.2) }
+                    .frame(width: 50, height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(album.title)
+                            .font(.subheadline).fontWeight(.semibold)
+                            .lineLimit(1)
+                        Text(album.artist)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.gray.opacity(0.12))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
+                )
+                .contentShape(Rectangle())
+                .onTapGesture { selectedAlbum = album.toAlbum() }
+                .padding(.bottom, 2)
+            }
+            // Attachment (artist) if present
+            if message.messageType == "artist", let artist = message.attachment?.artist {
+                HStack(alignment: .center, spacing: 12) {
+                    AsyncImage(url: URL(string: artist.artworkURL ?? "")) { image in
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } placeholder: { Color.gray.opacity(0.2) }
+                    .frame(width: 50, height: 50)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(artist.name)
+                            .font(.subheadline).fontWeight(.semibold)
+                            .lineLimit(1)
+                        Text("Artist")
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(10)
+                .background(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .fill(Color.gray.opacity(0.12))
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
+                )
+                .contentShape(Rectangle())
+                .onTapGesture { selectedArtistName = artist.name }
                 .padding(.bottom, 2)
             }
             // Attachment (review) if present

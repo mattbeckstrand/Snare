@@ -369,6 +369,8 @@ struct SongSearchSheet: View {
     var allowRecent: Bool = true
     // Optional callback to enable album selection in results
     var onAlbumSelected: ((Album) -> Void)? = nil
+    // When true, the sheet shows albums only (no songs)
+    var albumsOnly: Bool = false
     
     // Recent plays support
     enum PickerMode: String, CaseIterable { case recent = "Recent", search = "Search" }
@@ -402,7 +404,7 @@ struct SongSearchSheet: View {
                     searchArea
                 }
             }
-            .navigationTitle("Select Song")
+            .navigationTitle(albumsOnly ? "Select Album" : "Select Song")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -470,7 +472,7 @@ struct SongSearchSheet: View {
             // Search bar
             HStack {
                 Image(systemName: "magnifyingglass").foregroundColor(.gray)
-                TextField("Search songs…", text: $searchText)
+                TextField(albumsOnly ? "Search albums…" : "Search songs…", text: $searchText)
                     .textFieldStyle(RoundedBorderTextFieldStyle())
                     .onChange(of: searchText) { newValue in
                         searchSongs(query: newValue)
@@ -483,6 +485,52 @@ struct SongSearchSheet: View {
             if isSearching {
                 ProgressView("Searching…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if albumsOnly {
+                List(albumResults) { album in
+                    Button(action: {
+                        onAlbumSelected?(album)
+                        dismiss()
+                    }) {
+                        HStack(spacing: 12) {
+                            AsyncImage(url: URL(string: album.artworkUrl)) { image in
+                                image
+                                    .resizable()
+                                    .aspectRatio(contentMode: .fill)
+                            } placeholder: {
+                                RoundedRectangle(cornerRadius: 6)
+                                    .fill(Color(.systemGray5))
+                                    .overlay(
+                                        Image(systemName: "opticaldisc")
+                                            .foregroundColor(.gray)
+                                            .font(.caption)
+                                    )
+                            }
+                            .frame(width: 44, height: 44)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(album.title)
+                                    .font(.body)
+                                    .fontWeight(.medium)
+                                    .lineLimit(1)
+                                    .foregroundColor(.primary)
+                                Text(album.artist)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .lineLimit(1)
+                            }
+                            Spacer()
+                            Text("ALBUM")
+                                .font(.caption2.bold())
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(Color.purple))
+                        }
+                    }
+                    .buttonStyle(PlainButtonStyle())
+                    .padding(.vertical, 4)
+                }
+                .listStyle(PlainListStyle())
             } else if searchResults.isEmpty && (onAlbumSelected == nil || albumResults.isEmpty) && !searchText.isEmpty {
                 Text("No results found")
                     .foregroundColor(.secondary)
@@ -580,10 +628,17 @@ struct SongSearchSheet: View {
         
         Task<Void, Never>(priority: .userInitiated) {
             do {
-                async let songsTask = UnifiedSongService.shared.searchSongs(query: query)
-                async let albumsTask: [Album] = onAlbumSelected == nil ? [] : (try await musicServiceManager.searchAlbums(query: query))
-                let songs = try await songsTask
-                let albums = try await albumsTask
+                let songs: [Song]
+                let albums: [Album]
+                if albumsOnly {
+                    songs = []
+                    albums = try await musicServiceManager.searchAlbums(query: query)
+                } else {
+                    async let songsTask = UnifiedSongService.shared.searchSongs(query: query)
+                    async let albumsTask: [Album] = onAlbumSelected == nil ? [] : (try await musicServiceManager.searchAlbums(query: query))
+                    songs = try await songsTask
+                    albums = try await albumsTask
+                }
                 // Sort by closeness to text (prefix → case-insensitive contains)
                 let lower = query.lowercased()
                 let sortedSongs = songs.sorted { a, b in

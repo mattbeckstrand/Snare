@@ -61,6 +61,8 @@ struct DirectMessage: Identifiable, Codable {
 struct MessageAttachment: Codable {
     let song: AttachedSong?
     let review: AttachedReview?
+    let album: AttachedAlbum?
+    let artist: AttachedArtist?
 }
 
 struct AttachedSong: Codable {
@@ -101,4 +103,37 @@ struct AttachedReview: Codable {
     let artworkUrl: String?
     let rating: Double?
     let snippet: String?
+}
+
+struct AttachedAlbum: Codable {
+    let id: String?
+    let title: String
+    let artist: String
+    let artworkUrl: String
+    let appleMusicId: String?
+    let spotifyId: String?
+
+    func toAlbum() -> Album {
+        let uuid = UUID(uuidString: id ?? "") ?? UUID()
+        return Album(
+            id: uuid,
+            title: title,
+            artist: artist,
+            artworkUrl: artworkUrl,
+            releaseDate: nil,
+            totalTracks: nil,
+            genres: nil,
+            createdAt: Date(),
+            appleMusicId: appleMusicId,
+            spotifyId: spotifyId,
+            previewUrl: nil,
+            externalUrls: nil
+        )
+    }
+}
+
+struct AttachedArtist: Codable {
+    let id: String
+    let name: String
+    let artworkURL: String?
 }

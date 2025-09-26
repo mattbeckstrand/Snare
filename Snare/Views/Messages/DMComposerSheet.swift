@@ -126,13 +126,18 @@ struct DMComposerSheet: View {
                 Task {
                     do {
                         print("[DMComposer] Sending message to convo=\(conversation.id)")
-                        let attached = MessageAttachment(song: AttachedSong(
-                            id: song.id.uuidString,
-                            title: song.title,
-                            artist: song.artist,
-                            album: song.album,
-                            albumArtUrl: song.albumArtUrl
-                        ), review: nil)
+                        let attached = MessageAttachment(
+                            song: AttachedSong(
+                                id: song.id.uuidString,
+                                title: song.title,
+                                artist: song.artist,
+                                album: song.album,
+                                albumArtUrl: song.albumArtUrl
+                            ),
+                            review: nil,
+                            album: nil,
+                            artist: nil
+                        )
                         _ = try await SupabaseService.shared.sendDirectMessageAsync(
                             conversationId: conversation.id,
                             content: text,

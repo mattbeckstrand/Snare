@@ -8,6 +8,8 @@ final class ConversationThreadViewModel: ObservableObject {
     @Published var messages: [DirectMessage] = []
     @Published var draft: String = ""
     @Published var attachedSong: Song? = nil
+    @Published var attachedAlbum: Album? = nil
+    @Published var attachedArtist: Artist? = nil
     @Published var isLoadingMore: Bool = false
     @Published var hasMore: Bool = true
     @Published var otherParticipant: Profile? = nil
@@ -82,11 +84,15 @@ final class ConversationThreadViewModel: ObservableObject {
 
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if text.isEmpty && attachedSong == nil { return }
+        if text.isEmpty && attachedSong == nil && attachedAlbum == nil && attachedArtist == nil { return }
         let pending = text
         let pendingSong = attachedSong
+        let pendingAlbum = attachedAlbum
+        let pendingArtist = attachedArtist
         draft = ""
         attachedSong = nil
+        attachedAlbum = nil
+        attachedArtist = nil
         Task {
             do {
                 var sent: DirectMessage
@@ -97,11 +103,48 @@ final class ConversationThreadViewModel: ObservableObject {
                         artist: song.artist,
                         album: song.album,
                         albumArtUrl: song.albumArtUrl
-                    ), review: nil)
+                    ), review: nil, album: nil, artist: nil)
                     sent = try await supabase.sendDirectMessageAsync(
                         conversationId: conversationId,
                         content: pending.isEmpty ? "" : pending,
                         messageType: "song",
+                        attachment: attached
+                    )
+                } else if let album = pendingAlbum {
+                    let attached = MessageAttachment(
+                        song: nil,
+                        review: nil,
+                        album: AttachedAlbum(
+                            id: album.id.uuidString,
+                            title: album.title,
+                            artist: album.artist,
+                            artworkUrl: album.artworkUrl,
+                            appleMusicId: album.appleMusicId,
+                            spotifyId: album.spotifyId
+                        ),
+                        artist: nil
+                    )
+                    sent = try await supabase.sendDirectMessageAsync(
+                        conversationId: conversationId,
+                        content: pending.isEmpty ? "" : pending,
+                        messageType: "album",
+                        attachment: attached
+                    )
+                } else if let artist = pendingArtist {
+                    let attached = MessageAttachment(
+                        song: nil,
+                        review: nil,
+                        album: nil,
+                        artist: AttachedArtist(
+                            id: artist.id,
+                            name: artist.name,
+                            artworkURL: artist.artworkURL
+                        )
+                    )
+                    sent = try await supabase.sendDirectMessageAsync(
+                        conversationId: conversationId,
+                        content: pending.isEmpty ? "" : pending,
+                        messageType: "artist",
                         attachment: attached
                     )
                 } else {
