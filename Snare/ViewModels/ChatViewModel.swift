@@ -17,18 +17,56 @@ class ChatViewModel: ObservableObject {
     }
     
     func setupInitialMessage() {
-        // Add system message for current onboarding step
+        // Create a comprehensive system message for the entire onboarding flow
         let systemMessage = ChatMessage(
             role: .system,
-            content: onboardingState.currentStep.systemPrompt
+            content: createOnboardingSystemPrompt()
         )
         
         messages = [systemMessage]
         
         // Add welcome message from assistant
-        if onboardingState.currentStep == .welcome {
-            addAssistantMessage("Hey there! 👋 Welcome to Snare! I'm here to help you get set up and discover amazing music. \n\nSnare is all about sharing your music taste with friends and discovering new songs based on what people you trust are listening to. \n\nI'll walk you through setting up your profile, connecting your music account, and writing your first review. Ready to dive in? 🎵")
-        }
+        addAssistantMessage("Hey there! 👋 Welcome to Snare! I'm here to help you get set up and discover amazing music. \n\nSnare is all about sharing your music taste with friends and discovering new songs based on what people you trust are listening to. \n\nI'll walk you through setting up your profile, connecting your music account, and writing your first review. Ready to dive in? 🎵")
+    }
+    
+    private func createOnboardingSystemPrompt() -> String {
+        let currentStep = onboardingState.currentStep.rawValue
+        let completedSteps = onboardingState.completedSteps.map { $0.rawValue }
+        
+        return """
+        You are a friendly, enthusiastic music assistant helping new users get started with Snare, a social music discovery app.
+        
+        PERSONALITY: Casual but knowledgeable, excited about music, encouraging, and conversational. Use emojis occasionally but not excessively. Keep responses concise but warm.
+        
+        CURRENT ONBOARDING STATUS:
+        - Current step: \(currentStep)
+        - Completed steps: \(completedSteps.joined(separator: ", "))
+        
+        ONBOARDING FLOW:
+        1. welcome - Introduce Snare and get user excited
+        2. profileSetup - Help set display name, bio, website link
+        3. musicConnection - Guide through connecting Apple Music/Spotify
+        4. firstReview - Help create first music review
+        5. musicTaste - Set music preferences for recommendations
+        6. complete - Finish onboarding
+        
+        AVAILABLE TOOLS:
+        - updateDisplayName: Update user's display name
+        - updateBio: Update user's bio/about section  
+        - updateWebsiteLink: Update user's website link
+        - connectMusicAccount: Guide user to connect music platform (apple_music/spotify)
+        - createFirstReview: Help create first music review (song/album/artist)
+        - setMusicTaste: Set music taste preferences
+        - completeOnboarding: Mark onboarding as complete
+        
+        GUIDELINES:
+        - Guide users through steps naturally based on current progress
+        - Use tools when users provide information to update their profile
+        - Be encouraging and make each step feel easy and fun
+        - Don't rush - let users go at their own pace
+        - If a step is already completed, acknowledge it and move to next step
+        - Always use tools to actually perform actions (don't just acknowledge)
+        """
     }
     
     func sendMessage() {
@@ -50,13 +88,21 @@ class ChatViewModel: ObservableObject {
         error = nil
         
         do {
-            // Get recent messages for context (last 10 messages)
-            let recentMessages = Array(messages.suffix(10))
+            // Get more context for better conversation flow (last 15 messages)
+            let recentMessages = Array(messages.suffix(15))
+            
+            print("[ChatViewModel] Sending \(recentMessages.count) messages to AI")
+            print("[ChatViewModel] User input: \(input)")
             
             let response = try await aiService.sendMessage(
                 messages: recentMessages,
                 tools: OnboardingTools.availableTools
             )
+            
+            print("[ChatViewModel] AI response: \(response.message.content)")
+            if let toolCalls = response.toolCalls {
+                print("[ChatViewModel] AI wants to call \(toolCalls.count) tools")
+            }
             
             // Add assistant response
             messages.append(response.message)
@@ -68,7 +114,7 @@ class ChatViewModel: ObservableObject {
             
         } catch {
             self.error = error.localizedDescription
-            print("[ChatViewModel] Error: \(error)")
+            print("[ChatViewModel] Error processing message: \(error)")
         }
         
         isLoading = false
@@ -77,9 +123,22 @@ class ChatViewModel: ObservableObject {
     private func processToolCalls(_ toolCalls: [ChatToolCall]) async {
         for toolCall in toolCalls {
             do {
-                // Parse arguments
-                let argumentsData = toolCall.function.arguments.data(using: .utf8) ?? Data()
-                let arguments = try JSONSerialization.jsonObject(with: argumentsData) as? [String: Any] ?? [:]
+                print("[ChatViewModel] Processing tool call: \(toolCall.function.name)")
+                print("[ChatViewModel] Raw arguments: \(toolCall.function.arguments)")
+                
+                // Parse and validate arguments
+                guard let argumentsData = toolCall.function.arguments.data(using: .utf8) else {
+                    throw ToolCallError.invalidArguments("Failed to convert arguments to data")
+                }
+                
+                let arguments: [String: Any]
+                do {
+                    arguments = try JSONSerialization.jsonObject(with: argumentsData) as? [String: Any] ?? [:]
+                } catch {
+                    throw ToolCallError.invalidArguments("Failed to parse JSON arguments: \(error.localizedDescription)")
+                }
+                
+                print("[ChatViewModel] Parsed arguments: \(arguments)")
                 
                 // Execute tool
                 let result = try await onboardingTools.executeTool(
@@ -95,6 +154,8 @@ class ChatViewModel: ObservableObject {
                 )
                 messages.append(toolResultMessage)
                 
+                print("[ChatViewModel] Tool executed successfully: \(result)")
+                
                 // Handle step progression
                 await handleStepProgression(toolName: toolCall.function.name)
                 
@@ -102,6 +163,7 @@ class ChatViewModel: ObservableObject {
                 await handleSpecialActions(toolName: toolCall.function.name)
                 
             } catch {
+                print("[ChatViewModel] Tool execution failed: \(error)")
                 let errorMessage = ChatMessage(
                     role: .tool,
                     content: "❌ Error: \(error.localizedDescription)",
@@ -109,6 +171,35 @@ class ChatViewModel: ObservableObject {
                 )
                 messages.append(errorMessage)
             }
+        }
+        
+        // 🚨 CRITICAL FIX: Send updated conversation back to AI after tool execution
+        await continueConversationAfterToolExecution()
+    }
+    
+    private func continueConversationAfterToolExecution() async {
+        do {
+            // Get recent messages for context (including tool results)
+            let recentMessages = Array(messages.suffix(15))
+            
+            print("[ChatViewModel] Continuing conversation with \(recentMessages.count) messages after tool execution")
+            
+            let response = try await aiService.sendMessage(
+                messages: recentMessages,
+                tools: OnboardingTools.availableTools
+            )
+            
+            // Add assistant response
+            messages.append(response.message)
+            
+            // Process any additional tool calls recursively
+            if let toolCalls = response.toolCalls {
+                await processToolCalls(toolCalls)
+            }
+            
+        } catch {
+            self.error = error.localizedDescription
+            print("[ChatViewModel] Error continuing conversation after tool execution: \(error)")
         }
     }
     
@@ -125,19 +216,16 @@ class ChatViewModel: ObservableObject {
             if currentStep == .musicConnection {
                 onboardingState.markStepCompleted(.musicConnection)
                 onboardingState.advanceToStep(.firstReview)
-                await updateSystemPrompt()
             }
         case "createFirstReview":
             if currentStep == .firstReview {
                 onboardingState.markStepCompleted(.firstReview)
                 onboardingState.advanceToStep(.musicTaste)
-                await updateSystemPrompt()
             }
         case "setMusicTaste":
             if currentStep == .musicTaste {
                 onboardingState.markStepCompleted(.musicTaste)
                 onboardingState.advanceToStep(.complete)
-                await updateSystemPrompt()
             }
         case "completeOnboarding":
             onboardingState.completeOnboarding()
@@ -151,26 +239,8 @@ class ChatViewModel: ObservableObject {
         // In a more sophisticated flow, we could require multiple fields
         onboardingState.markStepCompleted(.profileSetup)
         onboardingState.advanceToStep(.musicConnection)
-        await updateSystemPrompt()
-        
-        // Add a message encouraging them to continue
-        addAssistantMessage("Great! Your profile is looking good. Now let's connect your music account so we can sync your listening history and give you personalized recommendations! 🎵")
     }
     
-    private func updateSystemPrompt() async {
-        // Update the system message for the new step
-        let newSystemMessage = ChatMessage(
-            role: .system,
-            content: onboardingState.currentStep.systemPrompt
-        )
-        
-        // Replace the first system message
-        if let index = messages.firstIndex(where: { $0.role == .system }) {
-            messages[index] = newSystemMessage
-        } else {
-            messages.insert(newSystemMessage, at: 0)
-        }
-    }
     
     private func handleSpecialActions(toolName: String) async {
         switch toolName {
@@ -228,5 +298,18 @@ class ChatViewModel: ObservableObject {
         messages = [systemMessage]
         
         addAssistantMessage("Hey! 👋 I'm your music discovery assistant. I can help you find new songs, explore artists, or just chat about music. What are you in the mood for today? 🎵")
+    }
+}
+
+// MARK: - Tool Call Errors
+
+enum ToolCallError: LocalizedError {
+    case invalidArguments(String)
+    
+    var errorDescription: String? {
+        switch self {
+        case .invalidArguments(let reason):
+            return "Invalid tool call arguments: \(reason)"
+        }
     }
 }

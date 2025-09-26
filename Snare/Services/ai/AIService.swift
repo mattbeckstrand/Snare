@@ -29,7 +29,7 @@ class AIService: ObservableObject {
         }
         
         let request = ChatCompletionRequest(
-            model: "gpt-4",
+            model: "gpt-4o-mini", // Using more recent, efficient model
             messages: messages.map { $0.toAPIMessage() },
             temperature: temperature,
             tools: tools?.map { $0.toAPITool() }
@@ -47,6 +47,12 @@ class AIService: ObservableObject {
         let jsonData = try JSONEncoder().encode(request)
         urlRequest.httpBody = jsonData
         
+        // Debug logging
+        print("[AIService] Sending request to OpenAI with \(request.messages.count) messages")
+        if let tools = request.tools {
+            print("[AIService] Available tools: \(tools.map { $0.function.name })")
+        }
+        
         let (data, response) = try await URLSession.shared.data(for: urlRequest)
         
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -55,13 +61,20 @@ class AIService: ObservableObject {
         
         guard httpResponse.statusCode == 200 else {
             let errorMessage = String(data: data, encoding: .utf8) ?? "Unknown error"
+            print("[AIService] API Error \(httpResponse.statusCode): \(errorMessage)")
             throw AIError.apiError(httpResponse.statusCode, errorMessage)
         }
         
         let completion = try JSONDecoder().decode(ChatCompletionResponse.self, from: data)
         
         guard let choice = completion.choices.first else {
+            print("[AIService] No choices in API response")
             throw AIError.noResponse
+        }
+        
+        print("[AIService] Received response with content: \(choice.message.content ?? "nil")")
+        if let toolCalls = choice.message.tool_calls {
+            print("[AIService] AI requested \(toolCalls.count) tool calls: \(toolCalls.map { $0.function.name })")
         }
         
         return ChatResponse(

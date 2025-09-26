@@ -101,77 +101,114 @@ class OnboardingTools: ObservableObject {
     func executeTool(name: String, arguments: [String: Any]) async throws -> String {
         print("[OnboardingTools] Executing tool: \(name) with arguments: \(arguments)")
         
-        switch name {
-        case "updateDisplayName":
-            return try await updateDisplayName(arguments: arguments)
-        case "updateBio":
-            return try await updateBio(arguments: arguments)
-        case "updateWebsiteLink":
-            return try await updateWebsiteLink(arguments: arguments)
-        case "connectMusicAccount":
-            return try await connectMusicAccount(arguments: arguments)
-        case "createFirstReview":
-            return try await createFirstReview(arguments: arguments)
-        case "setMusicTaste":
-            return try await setMusicTaste(arguments: arguments)
-        case "completeOnboarding":
-            return try await completeOnboarding()
-        default:
-            throw OnboardingToolError.unknownTool(name)
+        do {
+            let result: String
+            switch name {
+            case "updateDisplayName":
+                result = try await updateDisplayName(arguments: arguments)
+            case "updateBio":
+                result = try await updateBio(arguments: arguments)
+            case "updateWebsiteLink":
+                result = try await updateWebsiteLink(arguments: arguments)
+            case "connectMusicAccount":
+                result = try await connectMusicAccount(arguments: arguments)
+            case "createFirstReview":
+                result = try await createFirstReview(arguments: arguments)
+            case "setMusicTaste":
+                result = try await setMusicTaste(arguments: arguments)
+            case "completeOnboarding":
+                result = try await completeOnboarding()
+            default:
+                throw OnboardingToolError.unknownTool(name)
+            }
+            
+            print("[OnboardingTools] Tool \(name) completed successfully: \(result)")
+            return result
+            
+        } catch let error as OnboardingToolError {
+            print("[OnboardingTools] Tool \(name) failed with OnboardingToolError: \(error)")
+            throw error
+        } catch {
+            print("[OnboardingTools] Tool \(name) failed with unexpected error: \(error)")
+            throw OnboardingToolError.executionFailed("Unexpected error: \(error.localizedDescription)")
         }
     }
     
     // MARK: - Tool Implementations
     
     private func updateDisplayName(arguments: [String: Any]) async throws -> String {
-        guard let displayName = arguments["displayName"] as? String else {
+        guard let displayName = arguments["displayName"] as? String, !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw OnboardingToolError.missingArgument("displayName")
         }
         
-        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
-            throw OnboardingToolError.userNotFound
+        let trimmedDisplayName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        print("[OnboardingTools] Updating display name to: '\(trimmedDisplayName)'")
+        
+        do {
+            guard let currentUser = try await profileService.fetchCurrentUserProfileAsync() else {
+                throw OnboardingToolError.userNotFound
+            }
+            
+            var updatedProfile = currentUser
+            updatedProfile.display_name = trimmedDisplayName
+            
+            _ = try await profileService.updateProfile(updatedProfile)
+            
+            return "✅ Display name updated to '\(trimmedDisplayName)'"
+        } catch {
+            print("[OnboardingTools] Failed to update display name: \(error)")
+            throw OnboardingToolError.executionFailed("Failed to update display name: \(error.localizedDescription)")
         }
-        
-        var updatedProfile = currentUser
-        updatedProfile.display_name = displayName
-        
-        _ = try await profileService.updateProfile(updatedProfile)
-        
-        return "✅ Display name updated to '\(displayName)'"
     }
     
     private func updateBio(arguments: [String: Any]) async throws -> String {
-        guard let bio = arguments["bio"] as? String else {
+        guard let bio = arguments["bio"] as? String, !bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw OnboardingToolError.missingArgument("bio")
         }
         
-        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
-            throw OnboardingToolError.userNotFound
+        let trimmedBio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
+        print("[OnboardingTools] Updating bio to: '\(trimmedBio)'")
+        
+        do {
+            guard let currentUser = try await profileService.fetchCurrentUserProfileAsync() else {
+                throw OnboardingToolError.userNotFound
+            }
+            
+            var updatedProfile = currentUser
+            updatedProfile.bio = trimmedBio
+            
+            _ = try await profileService.updateProfile(updatedProfile)
+            
+            return "✅ Bio updated successfully"
+        } catch {
+            print("[OnboardingTools] Failed to update bio: \(error)")
+            throw OnboardingToolError.executionFailed("Failed to update bio: \(error.localizedDescription)")
         }
-        
-        var updatedProfile = currentUser
-        updatedProfile.bio = bio
-        
-        _ = try await profileService.updateProfile(updatedProfile)
-        
-        return "✅ Bio updated successfully"
     }
     
     private func updateWebsiteLink(arguments: [String: Any]) async throws -> String {
-        guard let link = arguments["link"] as? String else {
+        guard let link = arguments["link"] as? String, !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw OnboardingToolError.missingArgument("link")
         }
         
-        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
-            throw OnboardingToolError.userNotFound
+        let trimmedLink = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        print("[OnboardingTools] Updating website link to: '\(trimmedLink)'")
+        
+        do {
+            guard let currentUser = try await profileService.fetchCurrentUserProfileAsync() else {
+                throw OnboardingToolError.userNotFound
+            }
+            
+            var updatedProfile = currentUser
+            updatedProfile.website_links = [trimmedLink]
+            
+            _ = try await profileService.updateProfile(updatedProfile)
+            
+            return "✅ Website link added: \(trimmedLink)"
+        } catch {
+            print("[OnboardingTools] Failed to update website link: \(error)")
+            throw OnboardingToolError.executionFailed("Failed to update website link: \(error.localizedDescription)")
         }
-        
-        var updatedProfile = currentUser
-        updatedProfile.website_links = [link]
-        
-        _ = try await profileService.updateProfile(updatedProfile)
-        
-        return "✅ Website link added: \(link)"
     }
     
     private func connectMusicAccount(arguments: [String: Any]) async throws -> String {
