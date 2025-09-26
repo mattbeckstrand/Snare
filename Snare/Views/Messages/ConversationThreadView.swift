@@ -6,6 +6,7 @@ struct ConversationThreadView: View {
     @State private var selectedReviewForDetail: UserFavorite? = nil
     @State private var profileToShow: UUID? = nil
     @State private var isProfileActive: Bool = false
+    @State private var showingSongPicker: Bool = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -156,8 +157,31 @@ struct ConversationThreadView: View {
     }
 
     private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        VStack(spacing: 6) {
+            if let song = viewModel.attachedSong {
+                HStack(spacing: 8) {
+                    SongRow(song: song, isSelected: true)
+                    Button(action: { viewModel.attachedSong = nil }) {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                    }
+                }
+                .padding(.horizontal, 4)
+                .transition(.opacity)
+            }
             HStack(alignment: .bottom, spacing: 8) {
+                Button(action: { showingSongPicker = true }) {
+                    Image(systemName: "music.note.list")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundColor(.accentColor)
+                }
+                .buttonStyle(.plain)
+                .sheet(isPresented: $showingSongPicker) {
+                    SongSearchSheet(selectedSong: Binding(get: { viewModel.attachedSong }, set: { viewModel.attachedSong = $0 }))
+                }
+                .onChange(of: viewModel.attachedSong) { newValue in
+                    if newValue != nil { showingSongPicker = false }
+                }
+
                 TextField("Message", text: $viewModel.draft, axis: .vertical)
                     .tint(.blue)
                     .textFieldStyle(.plain)
@@ -169,14 +193,15 @@ struct ConversationThreadView: View {
                     )
                     .lineLimit(1...5)
                     .animation(.spring(response: 0.25, dampingFraction: 0.9), value: viewModel.draft)
+
                 Button(action: viewModel.send) {
                     Image(systemName: "paperplane.fill")
                         .font(.system(size: 16, weight: .semibold))
                         .padding(10)
-                        .background(Circle().fill(Color.accentColor.opacity(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.3 : 1.0)))
+                        .background(Circle().fill(Color.accentColor.opacity((viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && viewModel.attachedSong == nil) ? 0.3 : 1.0)))
                         .foregroundColor(.white)
                 }
-                .disabled(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(viewModel.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && viewModel.attachedSong == nil)
             }
         }
         .padding(.vertical, 10)

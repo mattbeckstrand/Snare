@@ -7,6 +7,7 @@ final class ConversationThreadViewModel: ObservableObject {
     @Published var errorMessage: String?
     @Published var messages: [DirectMessage] = []
     @Published var draft: String = ""
+    @Published var attachedSong: Song? = nil
     @Published var isLoadingMore: Bool = false
     @Published var hasMore: Bool = true
     @Published var otherParticipant: Profile? = nil
@@ -81,12 +82,31 @@ final class ConversationThreadViewModel: ObservableObject {
 
     func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        if text.isEmpty && attachedSong == nil { return }
         let pending = text
+        let pendingSong = attachedSong
         draft = ""
+        attachedSong = nil
         Task {
             do {
-                let sent = try await supabase.sendDirectMessageAsync(conversationId: conversationId, content: pending)
+                var sent: DirectMessage
+                if let song = pendingSong {
+                    let attached = MessageAttachment(song: AttachedSong(
+                        id: song.id.uuidString,
+                        title: song.title,
+                        artist: song.artist,
+                        album: song.album,
+                        albumArtUrl: song.albumArtUrl
+                    ), review: nil)
+                    sent = try await supabase.sendDirectMessageAsync(
+                        conversationId: conversationId,
+                        content: pending.isEmpty ? "" : pending,
+                        messageType: "song",
+                        attachment: attached
+                    )
+                } else {
+                    sent = try await supabase.sendDirectMessageAsync(conversationId: conversationId, content: pending)
+                }
                 messages.append(sent)
                 
                 // Analytics: DM sent
