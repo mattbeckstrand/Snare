@@ -132,6 +132,20 @@ struct AuthView: View {
     
     private var actionButtons: some View {
         VStack(spacing: 18) {
+            // Apple Sign In button
+            ConnectedSignInWithAppleButton(style: .native)
+                .environmentObject(authViewModel)
+            
+            // Divider with "or" text
+            HStack {
+                VStack { Divider() }
+                Text("or")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                VStack { Divider() }
+            }
+            .padding(.vertical, 8)
+            
             actionButton
             toggleAuthModeButton
             termsAndPrivacyLinks
