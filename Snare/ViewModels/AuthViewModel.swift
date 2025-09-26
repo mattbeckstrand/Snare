@@ -285,6 +285,38 @@ class AuthViewModel: ObservableObject {
         }
     }
     
+    func signInWithAppleNative() async throws {
+        isLoading = true
+        error = nil
+        
+        do {
+            _ = try await authService.signInWithAppleNative()
+            await MainActor.run {
+                self.isLoading = false
+            }
+            
+            // Track successful Apple Sign In
+            PostHogSDK.shared.capture("auth_apple_signin_success")
+            
+        } catch {
+            await MainActor.run {
+                self.isLoading = false
+                if let authError = error as? AuthError {
+                    self.error = authError.localizedDescription
+                } else {
+                    self.error = error.localizedDescription
+                }
+            }
+            
+            // Track failed Apple Sign In
+            PostHogSDK.shared.capture("auth_apple_signin_failed", properties: [
+                "error": error.localizedDescription
+            ])
+            
+            throw error
+        }
+    }
+    
     func signUp(email: String, password: String, username: String) {
         isLoading = true
         error = nil

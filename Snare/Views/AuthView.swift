@@ -1,4 +1,5 @@
 import SwiftUI
+import AuthenticationServices
 
 struct AuthView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
@@ -133,6 +134,26 @@ struct AuthView: View {
     private var actionButtons: some View {
         VStack(spacing: 18) {
             actionButton
+            
+            // Divider with "or" text
+            HStack {
+                Rectangle()
+                    .frame(height: 1)
+                    .foregroundColor(.secondary.opacity(0.3))
+                Text("or")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                Rectangle()
+                    .frame(height: 1)
+                    .foregroundColor(.secondary.opacity(0.3))
+            }
+            .padding(.vertical, 8)
+            
+            // Apple Sign In Button
+            SignInWithAppleButton(customStyle: true) {
+                try await handleAppleSignIn()
+            }
+            
             toggleAuthModeButton
             termsAndPrivacyLinks
         }
@@ -273,6 +294,17 @@ struct AuthView: View {
             authViewModel.signUp(email: email, password: password, username: username)
         } else {
             authViewModel.signIn(email: email, password: password)
+        }
+    }
+    
+    private func handleAppleSignIn() async throws {
+        print("[AuthView] Apple Sign In button tapped")
+        do {
+            try await authViewModel.signInWithAppleNative()
+            print("[AuthView] Apple Sign In completed successfully")
+        } catch {
+            print("[AuthView] Apple Sign In failed: \(error)")
+            throw error
         }
     }
 

@@ -250,7 +250,8 @@ class AuthService {
         }
     }
     
-    /// Sign in with Apple
+    /// Sign in with Apple using native AuthenticationServices (deprecated OAuth version)
+    @available(*, deprecated, message: "Use signInWithAppleNative() for native authentication flow")
     func signInWithApple() async throws -> Session {
         guard let client = client else {
             throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
@@ -268,6 +269,84 @@ class AuthService {
             return session
         } catch {
             throw error
+        }
+    }
+    
+    /// Sign in with Apple using native AuthenticationServices framework
+    /// This method provides Face ID / Touch ID authentication and returns a Supabase session
+    func signInWithAppleNative() async throws -> Session {
+        guard let client = client else {
+            throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
+        print("[AuthService] Starting native Apple Sign In flow")
+        
+        do {
+            // Use the native Apple Sign In service to get credentials
+            let appleCredential = try await AppleSignInService.shared.triggerAppleLogin()
+            print("[AuthService] Got Apple credential for user: \(appleCredential.userID.prefix(8))...")
+            
+            // Use Supabase's Apple provider with the identity token
+            // This verifies the Apple JWT and creates/signs in the user
+            let session = try await client.auth.signInWithIdToken(
+                credentials: OpenIDConnectCredentials(
+                    provider: .apple,
+                    idToken: appleCredential.identityToken
+                )
+            )
+            
+            await MainActor.run {
+                self.session = session
+                print("[AuthService] Native Apple Sign In success user=\(session.user.id.uuidString.prefix(8)) token=\(session.accessToken.prefix(8))…")
+            }
+            
+            // If this is a first-time sign-in and we have user info, update the profile
+            if let email = appleCredential.email, let displayName = appleCredential.displayName {
+                print("[AuthService] First-time Apple Sign In detected, updating profile with email: \(email), name: \(displayName)")
+                await updateProfileWithAppleInfo(email: email, displayName: displayName)
+            }
+            
+            // Register device token after sign in
+            await PushNotificationService.shared.registerDeviceTokenIfNeeded()
+            
+            return session
+            
+        } catch {
+            print("[AuthService] Native Apple Sign In failed: \(error)")
+            throw error
+        }
+    }
+    
+    /// Update user profile with Apple Sign In information (email and display name)
+    private func updateProfileWithAppleInfo(email: String, displayName: String) async {
+        guard let client = client, let userId = session?.user.id else {
+            print("[AuthService] Cannot update profile - no client or session")
+            return
+        }
+        
+        do {
+            // Update the profile in Supabase with Apple-provided information
+            struct AppleProfileUpdate: Encodable {
+                let email: String?
+                let display_name: String?
+            }
+            
+            let updateData = AppleProfileUpdate(
+                email: email,
+                display_name: displayName
+            )
+            
+            try await client
+                .from("profiles")
+                .update(updateData)
+                .eq("id", value: userId.uuidString)
+                .execute()
+                
+            print("[AuthService] Successfully updated profile with Apple info")
+            
+        } catch {
+            // Don't fail the auth flow if profile update fails
+            print("[AuthService] Failed to update profile with Apple info: \(error)")
         }
     }
     
