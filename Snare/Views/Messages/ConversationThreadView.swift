@@ -4,6 +4,8 @@ struct ConversationThreadView: View {
     @StateObject var viewModel: ConversationThreadViewModel
     @State private var selectedSongForDetail: Song? = nil
     @State private var selectedReviewForDetail: UserFavorite? = nil
+    @State private var profileToShow: UUID? = nil
+    @State private var isProfileActive: Bool = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,8 +54,40 @@ struct ConversationThreadView: View {
 
             composer
         }
-        .navigationTitle(viewModel.otherParticipant?.displayName ?? viewModel.otherParticipant?.username ?? threadTitle)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 8) {
+                    if let p = viewModel.otherParticipant {
+                        Button(action: {
+                            if let uuid = UUID(uuidString: p.id) {
+                                profileToShow = uuid
+                                isProfileActive = true
+                            }
+                        }) {
+                            HStack(spacing: 8) {
+                                ProfileAvatar.small(avatarUrl: p.avatar_url, userId: p.id)
+                                    .frame(width: 28, height: 28)
+                                Text(p.displayName ?? p.username ?? "")
+                                    .font(.headline)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(Color.gray.opacity(0.25))
+                                .frame(width: 28, height: 28)
+                            Text("Messages")
+                                .font(.headline)
+                                .redacted(reason: .placeholder)
+                        }
+                    }
+                }
+            }
+        }
         .onAppear { viewModel.load() }
         .onDisappear { viewModel.stopRealtime() }
         .background(
@@ -98,6 +132,18 @@ struct ConversationThreadView: View {
                     )
                 ) { EmptyView() }
                 .hidden()
+
+                NavigationLink(
+                    destination: Group {
+                        if let uid = profileToShow {
+                            ProfileNavigationHelper.profileView(for: uid, showCustomNavBar: true)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: $isProfileActive
+                ) { EmptyView() }
+                .hidden()
             }
         )
     }
@@ -111,14 +157,11 @@ struct ConversationThreadView: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color(UIColor.secondarySystemBackground))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(Color(UIColor.secondarySystemFill))
                     )
                     .lineLimit(1...5)
+                    .animation(.spring(response: 0.25, dampingFraction: 0.9), value: viewModel.draft)
                 Button(action: viewModel.send) {
                     Image(systemName: "paperplane.fill")
                         .font(.system(size: 16, weight: .semibold))
@@ -131,13 +174,7 @@ struct ConversationThreadView: View {
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
-        .background(.ultraThinMaterial)
-        .overlay(
-            Rectangle()
-                .fill(Color.primary.opacity(0.06))
-                .frame(height: 0.5)
-                .frame(maxHeight: .infinity, alignment: .top), alignment: .top
-        )
+        .background(Color.clear)
     }
 }
 
@@ -250,22 +287,14 @@ private struct MessageBubble: View {
             if !message.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(message.content)
                     .padding(12)
-                    .background(
-                        ZStack {
-                            if isMine {
-                                LinearGradient(colors: [Color.accentColor.opacity(0.95), Color.accentColor.opacity(0.8)], startPoint: .topLeading, endPoint: .bottomTrailing)
-                            } else {
-                                Color.gray.opacity(0.15)
-                            }
-                        }
-                    )
+                    .background(isMine ? Color.accentColor : Color(UIColor.secondarySystemBackground))
                     .foregroundColor(isMine ? .white : .primary)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(isMine ? 0.0 : 0.06), lineWidth: isMine ? 0 : 0.5)
+                            .strokeBorder(Color.primary.opacity(isMine ? 0.0 : 0.08), lineWidth: isMine ? 0 : 0.5)
                     )
-                    .shadow(color: isMine ? Color.accentColor.opacity(0.25) : Color.black.opacity(0.05), radius: 8, x: 0, y: 3)
+                    .shadow(color: isMine ? Color.accentColor.opacity(0.15) : Color.black.opacity(0.03), radius: 4, x: 0, y: 1)
             }
             Text(Self.timestampFormatter.string(from: message.timestamp))
                 .font(.caption2)
