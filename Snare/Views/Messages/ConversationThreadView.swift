@@ -4,6 +4,8 @@ struct ConversationThreadView: View {
     @StateObject var viewModel: ConversationThreadViewModel
     @State private var selectedSongForDetail: Song? = nil
     @State private var selectedReviewForDetail: UserFavorite? = nil
+    @State private var profileToShow: UUID? = nil
+    @State private var isProfileActive: Bool = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,8 +54,40 @@ struct ConversationThreadView: View {
 
             composer
         }
-        .navigationTitle(viewModel.otherParticipant?.displayName ?? viewModel.otherParticipant?.username ?? threadTitle)
+        .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                HStack(spacing: 8) {
+                    if let p = viewModel.otherParticipant {
+                        Button(action: {
+                            if let uuid = UUID(uuidString: p.id) {
+                                profileToShow = uuid
+                                isProfileActive = true
+                            }
+                        }) {
+                            HStack(spacing: 8) {
+                                ProfileAvatar.small(avatarUrl: p.avatar_url, userId: p.id)
+                                    .frame(width: 28, height: 28)
+                                Text(p.displayName ?? p.username ?? "")
+                                    .font(.headline)
+                                    .lineLimit(1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    } else {
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(Color.gray.opacity(0.25))
+                                .frame(width: 28, height: 28)
+                            Text("Messages")
+                                .font(.headline)
+                                .redacted(reason: .placeholder)
+                        }
+                    }
+                }
+            }
+        }
         .onAppear { viewModel.load() }
         .onDisappear { viewModel.stopRealtime() }
         .background(
@@ -96,6 +130,18 @@ struct ConversationThreadView: View {
                         get: { selectedReviewForDetail != nil },
                         set: { if !$0 { selectedReviewForDetail = nil } }
                     )
+                ) { EmptyView() }
+                .hidden()
+
+                NavigationLink(
+                    destination: Group {
+                        if let uid = profileToShow {
+                            ProfileNavigationHelper.profileView(for: uid, showCustomNavBar: true)
+                        } else {
+                            EmptyView()
+                        }
+                    },
+                    isActive: $isProfileActive
                 ) { EmptyView() }
                 .hidden()
             }

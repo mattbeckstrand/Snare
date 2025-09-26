@@ -112,7 +112,7 @@ final class ConversationThreadViewModel: ObservableObject {
         do {
             let convos: [Conversation] = try await supabase.client.database
                 .from("conversations")
-                .select("id, participantIds:participant_ids")
+                .select("id, participantIds:participant_ids, updatedAt:updated_at")
                 .eq("id", value: conversationId)
                 .limit(1)
                 .execute()
