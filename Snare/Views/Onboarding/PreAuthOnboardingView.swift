@@ -6,12 +6,14 @@ struct PreAuthOnboardingView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @Environment(\.dismiss) private var dismiss
     
+    // Post-auth modal states
+    @State private var showProfileModal = false
+    @State private var showMusicProviderModal = false
+    @State private var isPostAuthFlow = false
+    
     var body: some View {
         NavigationView {
             VStack(spacing: 0) {
-                // Header
-                preAuthHeader
-                
                 // Messages
                 ScrollViewReader { proxy in
                     ScrollView {
@@ -57,8 +59,8 @@ struct PreAuthOnboardingView: View {
                     }
                 }
                 
-                // Input area (hide when sign-in options are shown)
-                if !viewModel.showSignInOptions {
+                // Input area (hide when sign-in options are shown or in post-auth modal flow)
+                if !viewModel.showSignInOptions && !showProfileModal && !showMusicProviderModal {
                     chatInput
                 }
             }
@@ -66,32 +68,36 @@ struct PreAuthOnboardingView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
+        .sheet(isPresented: $showProfileModal) {
+            PostAuthOnboardingModalView(onComplete: {
+                // After profile setup, show AI message and then music provider modal
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    viewModel.addPostAuthMessage("Great! Your profile looks fantastic. Now let's set up your music provider so I can give you personalized recommendations.")
+                    
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        showMusicProviderModal = true
+                    }
+                }
+            })
+            .environmentObject(authViewModel)
+        }
+        .sheet(isPresented: $showMusicProviderModal) {
+            PostAuthMusicProviderModalView(onComplete: {
+                // After music provider setup, finish the onboarding with AI message
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    viewModel.addPostAuthMessage("Perfect! 🎵 You're all set up. Welcome to Snare! Feel free to ask me anything about music, or start exploring your personalized recommendations.")
+                    
+                    // Mark onboarding as complete
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                        NotificationCenter.default.post(name: .preAuthOnboardingCompleted, object: nil)
+                    }
+                }
+            })
+            .environmentObject(MusicPlatformAuthViewModel.shared)
+            .environmentObject(authViewModel)
+        }
     }
     
-    private var preAuthHeader: some View {
-        VStack(spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Welcome to Snare")
-                        .font(.system(size: 24, weight: .bold))
-                        .foregroundColor(.primary)
-                    
-                    Text("Let's discover your music taste")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
-                
-                Spacer()
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 20)
-            .padding(.bottom, 8)
-            
-            Divider()
-                .background(Color.secondary.opacity(0.3))
-        }
-        .background(AppColors.background)
-    }
     
     private var chatInput: some View {
         VStack(spacing: 0) {
@@ -218,8 +224,17 @@ struct PreAuthOnboardingView: View {
         if authViewModel.isAuthenticated {
             // Apply collected data to profile after successful auth
             await applyCollectedDataToProfile(collectedData)
-            viewModel.completeOnboarding()
-            NotificationCenter.default.post(name: .preAuthOnboardingCompleted, object: nil)
+            
+            // Continue in the same chat with post-auth flow
+            await MainActor.run {
+                isPostAuthFlow = true
+                // Add welcome message and trigger profile modal
+                viewModel.addPostAuthMessage("Awesome! Welcome to Snare! 🎉 Now let's set up your profile so other music lovers can find you.")
+                
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                    showProfileModal = true
+                }
+            }
         }
     }
     
@@ -233,8 +248,17 @@ struct PreAuthOnboardingView: View {
         if authViewModel.isAuthenticated {
             // Apply collected data to profile after successful auth
             await applyCollectedDataToProfile(collectedData)
-            viewModel.completeOnboarding()
-            NotificationCenter.default.post(name: .preAuthOnboardingCompleted, object: nil)
+            
+            // Continue in the same chat with post-auth flow
+            await MainActor.run {
+                isPostAuthFlow = true
+                // Add welcome message and trigger profile modal
+                viewModel.addPostAuthMessage("Awesome! Welcome to Snare! 🎉 Now let's set up your profile so other music lovers can find you.")
+                
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                    showProfileModal = true
+                }
+            }
         }
     }
     

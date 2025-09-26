@@ -88,6 +88,10 @@ class PreAuthChatViewModel: ObservableObject {
         isLoading = false
     }
     
+    // Tracks if we're waiting for a follow-up response
+    @Published var awaitingFollowUpResponse = false
+    private var pendingFollowUpQuestions: [String] = []
+    
     private func handleConversationFlow(userInput: String) async {
         guard let step = currentStep else { 
             // If no current step, start the conversation
@@ -110,6 +114,34 @@ class PreAuthChatViewModel: ObservableObject {
         let transition = getTransition(for: responseTone)
         await MainActor.run {
             addAssistantMessage(transition)
+        }
+        
+        // Check if we should ask a follow-up question first
+        if !awaitingFollowUpResponse && step.followUpQuestions != nil && !step.followUpQuestions!.isEmpty {
+            // 30% chance to ask a follow-up question for more natural conversation
+            if Int.random(in: 1...10) <= 3, let followUpQuestions = step.followUpQuestions {
+                await MainActor.run {
+                    awaitingFollowUpResponse = true
+                    pendingFollowUpQuestions = followUpQuestions
+                }
+                
+                // Small pause before follow-up
+                try? await Task.sleep(nanoseconds: 1_000_000_000) // 1.0 seconds
+                
+                let randomFollowUp = followUpQuestions.randomElement() ?? followUpQuestions[0]
+                await MainActor.run {
+                    addAssistantMessage(randomFollowUp)
+                }
+                return
+            }
+        }
+        
+        // Reset follow-up state if we were waiting for one
+        if awaitingFollowUpResponse {
+            await MainActor.run {
+                awaitingFollowUpResponse = false
+                pendingFollowUpQuestions = []
+            }
         }
         
         // Small pause before moving to next question
@@ -214,6 +246,8 @@ class PreAuthChatViewModel: ObservableObject {
         currentInput = ""
         error = nil
         showSignInOptions = false
+        awaitingFollowUpResponse = false
+        pendingFollowUpQuestions = []
         onboardingState.resetOnboarding()
         setupInitialMessage()
     }
@@ -233,5 +267,11 @@ class PreAuthChatViewModel: ObservableObject {
     
     func getQuickReplies() -> [String]? {
         return currentStep?.quickReplies
+    }
+    
+    /// Add a message after authentication for continuing the onboarding flow
+    func addPostAuthMessage(_ content: String) {
+        let message = ChatMessage(role: .assistant, content: content)
+        messages.append(message)
     }
 }
