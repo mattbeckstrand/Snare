@@ -136,8 +136,10 @@ struct UserSearchView: View {
             Spacer()
             Image(systemName: "chevron.right").foregroundColor(Color(UIColor.tertiaryLabel))
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        .contentShape(Rectangle())
     }
 
     private func suggestedRowSkeleton() -> some View {
@@ -159,11 +161,11 @@ struct UserSearchView: View {
         isSearching = true
         Task {
             do {
-                // Simple search by username
+                // Search by username OR display_name
                 let resp: [Profile] = try await SupabaseService.shared.client.database
                     .from("profiles")
                     .select()
-                    .ilike("username", value: "%\(q)%")
+                    .or("username.ilike.%\(q)%,display_name.ilike.%\(q)%")
                     .limit(30)
                     .execute()
                     .value
