@@ -26,11 +26,17 @@ struct ConversationThreadView: View {
                             }
                             .padding(.vertical, 4)
                         }
-                        ForEach(viewModel.messages) { msg in
+                        ForEach(Array(viewModel.messages.enumerated()), id: \.element.id) { index, msg in
+                            if index == 0 || Self.isDifferentDay(viewModel.messages[index - 1].timestamp, msg.timestamp) {
+                                DaySeparator(date: msg.timestamp)
+                                    .padding(.vertical, 6)
+                            }
                             MessageBubble(
                                 message: msg,
                                 selectedSong: $selectedSongForDetail,
-                                selectedReview: $selectedReviewForDetail
+                                selectedReview: $selectedReviewForDetail,
+                                otherAvatarUrl: viewModel.otherParticipant?.avatar_url,
+                                otherUserId: viewModel.otherParticipant?.id
                             )
                             .id(msg.id)
                         }
@@ -38,6 +44,7 @@ struct ConversationThreadView: View {
                     .padding(.horizontal, 12)
                     .padding(.top, 12)
                 }
+                .scrollIndicators(.hidden)
                 .onChange(of: viewModel.messages.count) { _ in
                     if let last = viewModel.messages.last {
                         // Avoid heavy animation on initial large loads
@@ -180,12 +187,21 @@ struct ConversationThreadView: View {
 
 private extension ConversationThreadView {
     var threadTitle: String { "Chat" }
+
+    static func isDifferentDay(_ a: Date, _ b: Date) -> Bool {
+        let cal = Calendar.current
+        let c1 = cal.dateComponents([.year, .month, .day], from: a)
+        let c2 = cal.dateComponents([.year, .month, .day], from: b)
+        return c1.year != c2.year || c1.month != c2.month || c1.day != c2.day
+    }
 }
 
 private struct MessageBubble: View {
     let message: DirectMessage
     @Binding var selectedSong: Song?
     @Binding var selectedReview: UserFavorite?
+    let otherAvatarUrl: String?
+    let otherUserId: String?
     var isMine: Bool {
         guard let myId = AuthService.shared.session?.user.id.uuidString else { return false }
         return myId.lowercased() == message.senderId.lowercased()
@@ -197,7 +213,7 @@ private struct MessageBubble: View {
                 Spacer(minLength: 48)
                 bubble
             } else {
-                AvatarDot()
+                IncomingAvatar(avatarUrl: otherAvatarUrl, userId: otherUserId)
                 bubble
                 Spacer(minLength: 48)
             }
@@ -294,7 +310,7 @@ private struct MessageBubble: View {
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .strokeBorder(Color.primary.opacity(isMine ? 0.0 : 0.08), lineWidth: isMine ? 0 : 0.5)
                     )
-                    .shadow(color: isMine ? Color.accentColor.opacity(0.15) : Color.black.opacity(0.03), radius: 4, x: 0, y: 1)
+                    .shadow(color: isMine ? Color.accentColor.opacity(0.10) : Color.black.opacity(0.02), radius: isMine ? 2 : 1, x: 0, y: 1)
             }
             Text(Self.timestampFormatter.string(from: message.timestamp))
                 .font(.caption2)
@@ -310,12 +326,43 @@ private struct MessageBubble: View {
     }()
 }
 
-private struct AvatarDot: View {
+private struct IncomingAvatar: View {
+    let avatarUrl: String?
+    let userId: String?
     var body: some View {
-        Circle()
-            .fill(Color.gray.opacity(0.25))
-            .overlay { Image(systemName: "person.fill").font(.caption).foregroundColor(.secondary) }
-            .frame(width: 28, height: 28)
+        Group {
+            if let id = userId {
+                ProfileAvatar.small(avatarUrl: avatarUrl, userId: id)
+            } else {
+                Circle()
+                    .fill(Color.gray.opacity(0.25))
+                    .overlay { Image(systemName: "person.fill").font(.caption).foregroundColor(.secondary) }
+            }
+        }
+        .frame(width: 28, height: 28)
+    }
+}
+
+private struct DaySeparator: View {
+    let date: Date
+    private static let formatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateStyle = .medium
+        f.timeStyle = .none
+        return f
+    }()
+    var label: String {
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "Today" }
+        if cal.isDateInYesterday(date) { return "Yesterday" }
+        return Self.formatter.string(from: date)
+    }
+    var body: some View {
+        HStack {
+            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 0.5)
+            Text(label).font(.caption).foregroundColor(.secondary)
+            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 0.5)
+        }
     }
 }
 

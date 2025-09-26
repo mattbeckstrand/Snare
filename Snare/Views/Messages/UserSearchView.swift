@@ -44,19 +44,26 @@ struct UserSearchView: View {
 
                         // Results list (recently messaged when query empty)
                         LazyVStack(spacing: 0) {
-                            ForEach(results, id: \.id) { profile in
-                                Button {
-                                    onSelect(profile)
-                                    dismiss()
-                                } label: {
-                                    suggestedRow(profile: profile)
+                            if results.isEmpty && isSearching {
+                                ForEach(0..<6, id: \.self) { _ in
+                                    suggestedRowSkeleton()
                                 }
-                                .buttonStyle(PlainButtonStyle())
+                            } else {
+                                ForEach(results, id: \.id) { profile in
+                                    Button {
+                                        onSelect(profile)
+                                        dismiss()
+                                    } label: {
+                                        suggestedRow(profile: profile)
+                                    }
+                                    .buttonStyle(PlainButtonStyle())
+                                }
                             }
                         }
                         .padding(.top, 4)
                     }
                 }
+                .scrollIndicators(.hidden)
 
                 if isSearching { ProgressView() }
             }
@@ -128,6 +135,19 @@ struct UserSearchView: View {
             }
             Spacer()
             Image(systemName: "chevron.right").foregroundColor(Color(UIColor.tertiaryLabel))
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private func suggestedRowSkeleton() -> some View {
+        HStack(spacing: 12) {
+            Circle().fill(Color.gray.opacity(0.25)).frame(width: 40, height: 40).shimmer()
+            VStack(alignment: .leading, spacing: 6) {
+                RoundedRectangle(cornerRadius: 4).fill(Color.gray.opacity(0.3)).frame(height: 14).shimmer()
+                RoundedRectangle(cornerRadius: 4).fill(Color.gray.opacity(0.2)).frame(width: 120, height: 12).shimmer()
+            }
+            Spacer()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

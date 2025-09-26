@@ -18,30 +18,24 @@ struct ConversationRowView: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ZStack {
+            ZStack(alignment: .bottomTrailing) {
                 AvatarView(url: avatarURL)
-                    .frame(width: 52, height: 52)
+                    .frame(width: 56, height: 56)
                 if isUnread {
                     Circle()
-                        .stroke(LinearGradient(colors: [Color.blue.opacity(0.9), Color.purple.opacity(0.9)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 2)
-                        .frame(width: 56, height: 56)
+                        .fill(Color.blue)
+                        .frame(width: 10, height: 10)
+                        .overlay(Circle().stroke(Color.white, lineWidth: 2))
+                        .offset(x: 2, y: 2)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(title)
-                        .font(.headline.weight(isUnread ? .bold : .regular))
+                        .font(.system(size: 17, weight: isUnread ? .semibold : .regular))
                         .foregroundColor(.primary)
                         .lineLimit(1)
-                    if isUnread {
-                        Text("NEW")
-                            .font(.caption2).fontWeight(.bold)
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background(Capsule().fill(Color.blue))
-                    }
                     Spacer(minLength: 8)
                     if let ts = timestamp {
                         Text(Self.timestampFormatter.string(from: ts))
@@ -50,26 +44,21 @@ struct ConversationRowView: View {
                     }
                 }
                 Text(subtitle)
-                    .font(.subheadline.weight(isUnread ? .semibold : .regular))
-                    .foregroundColor(isUnread ? .primary : .secondary)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
                     .lineLimit(2)
             }
         }
         .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(
-                    LinearGradient(colors: [
-                        Color(UIColor.secondarySystemBackground),
-                        Color(UIColor.secondarySystemBackground).opacity(0.9)
-                    ], startPoint: .topLeading, endPoint: .bottomTrailing)
-                )
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(UIColor.systemBackground))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
         )
-        .shadow(color: Color.black.opacity(0.10), radius: 10, x: 0, y: 6)
+        .shadow(color: Color.black.opacity(0.03), radius: 3, x: 0, y: 1)
         .contentShape(Rectangle())
     }
 
@@ -98,6 +87,39 @@ private struct AvatarView: View {
             }
         }
         .clipShape(Circle())
+    }
+}
+
+// Skeleton for conversation row during loading
+struct ConversationRowSkeleton: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle()
+                .fill(Color.gray.opacity(0.25))
+                .frame(width: 56, height: 56)
+                .shimmer()
+            VStack(alignment: .leading, spacing: 8) {
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(Color.gray.opacity(0.3))
+                    .frame(height: 16)
+                    .shimmer()
+                RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    .fill(Color.gray.opacity(0.2))
+                    .frame(height: 12)
+                    .frame(maxWidth: 220, alignment: .leading)
+                    .shimmer()
+            }
+        }
+        .padding(14)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(UIColor.systemBackground))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
+        )
+        .shadow(color: Color.black.opacity(0.03), radius: 3, x: 0, y: 1)
     }
 }
 

@@ -14,7 +14,7 @@ final class ConversationThreadViewModel: ObservableObject {
     let conversationId: String
     private let supabase = SupabaseService.shared
     private var cancellables: Set<AnyCancellable> = []
-    private let pageSize: Int = 50
+    private let pageSize: Int = 30
     private var oldestMessageDate: Date? = nil
     private var didStartRealtime: Bool = false
 
