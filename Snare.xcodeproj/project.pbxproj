@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		EB57938B2E78C07C0051DDB1 /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = EB57938A2E78C07C0051DDB1 /* PostHog */; };
 		F122B0DE2E143FF100BA2D36 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = F122B0DD2E143FF100BA2D36 /* Supabase */; };
+		F13DFAEA2E872F13000A1921 /* GoogleSignIn in Frameworks */ = {isa = PBXBuildFile; productRef = F13DFAE92E872F13000A1921 /* GoogleSignIn */; };
+		F13DFAEC2E872F13000A1921 /* GoogleSignInSwift in Frameworks */ = {isa = PBXBuildFile; productRef = F13DFAEB2E872F13000A1921 /* GoogleSignInSwift */; };
 		F1B5765E2E427D13009BCA58 /* Kingfisher in Frameworks */ = {isa = PBXBuildFile; productRef = F1B5765D2E427D13009BCA58 /* Kingfisher */; };
 /* End PBXBuildFile section */
 
@@ -74,7 +76,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F13DFAEC2E872F13000A1921 /* GoogleSignInSwift in Frameworks */,
 				EB57938B2E78C07C0051DDB1 /* PostHog in Frameworks */,
+				F13DFAEA2E872F13000A1921 /* GoogleSignIn in Frameworks */,
 				F1B5765E2E427D13009BCA58 /* Kingfisher in Frameworks */,
 				F122B0DE2E143FF100BA2D36 /* Supabase in Frameworks */,
 			);
@@ -151,6 +155,8 @@
 				F122B0DD2E143FF100BA2D36 /* Supabase */,
 				F1B5765D2E427D13009BCA58 /* Kingfisher */,
 				EB57938A2E78C07C0051DDB1 /* PostHog */,
+				F13DFAE92E872F13000A1921 /* GoogleSignIn */,
+				F13DFAEB2E872F13000A1921 /* GoogleSignInSwift */,
 			);
 			productName = Snare;
 			productReference = F122AFAF2E143E0F00BA2D36 /* Snare.app */;
@@ -232,6 +238,7 @@
 				EBE325892DC72A3100784985 /* XCRemoteSwiftPackageReference "supabase-swift" */,
 				F1226AB82E131FBE00EF3863 /* XCRemoteSwiftPackageReference "Kingfisher" */,
 				F1A4FEC32E74D2BF00DC69AC /* XCRemoteSwiftPackageReference "posthog-ios" */,
+				F13DFAE82E872F13000A1921 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = EBFE92F32D978F48005AA086 /* Products */;
@@ -636,6 +643,14 @@
 				minimumVersion = 8.3.3;
 			};
 		};
+		F13DFAE82E872F13000A1921 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/google/GoogleSignIn-iOS";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 9.0.0;
+			};
+		};
 		F1A4FEC32E74D2BF00DC69AC /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/PostHog/posthog-ios";
@@ -656,6 +671,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = EBE325892DC72A3100784985 /* XCRemoteSwiftPackageReference "supabase-swift" */;
 			productName = Supabase;
+		};
+		F13DFAE92E872F13000A1921 /* GoogleSignIn */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F13DFAE82E872F13000A1921 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignIn;
+		};
+		F13DFAEB2E872F13000A1921 /* GoogleSignInSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F13DFAE82E872F13000A1921 /* XCRemoteSwiftPackageReference "GoogleSignIn-iOS" */;
+			productName = GoogleSignInSwift;
 		};
 		F1B5765D2E427D13009BCA58 /* Kingfisher */ = {
 			isa = XCSwiftPackageProductDependency;
