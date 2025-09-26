@@ -84,6 +84,7 @@ struct DMComposerSheet: View {
                 }
                 .padding(.vertical, 16)
             }
+            .scrollIndicators(.hidden)
             .background(Color(UIColor.systemBackground).ignoresSafeArea())
             .navigationTitle("New Message")
             .navigationBarTitleDisplayMode(.inline)

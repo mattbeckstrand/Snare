@@ -27,9 +27,19 @@ struct ConversationThreadLauncherView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if isLoading {
-                VStack(spacing: 8) {
-                    ProgressView()
-                    Text("Starting chat…").font(.subheadline).foregroundColor(.secondary)
+                VStack(spacing: 12) {
+                    Circle()
+                        .fill(Color.gray.opacity(0.2))
+                        .frame(width: 64, height: 64)
+                        .overlay(
+                            ProgressView().progressViewStyle(CircularProgressViewStyle())
+                        )
+                    Text("Starting chat…")
+                        .font(.headline)
+                        .foregroundColor(.primary)
+                    Text("Creating a secure thread")
+                        .font(.footnote)
+                        .foregroundColor(.secondary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

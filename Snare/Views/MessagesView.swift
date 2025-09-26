@@ -24,8 +24,16 @@ struct MessagesView: View {
 
                 Group {
                     if viewModel.isLoading {
-                        ProgressView()
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        ScrollView {
+                            LazyVStack(spacing: 12) {
+                                ForEach(0..<6, id: \.self) { _ in
+                                    ConversationRowSkeleton()
+                                        .padding(.horizontal, 16)
+                                }
+                            }
+                            .padding(.top, 16)
+                        }
+                        .scrollIndicators(.hidden)
                     } else if viewModel.items.isEmpty {
                         emptyState
                     } else {
