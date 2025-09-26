@@ -60,15 +60,17 @@ struct FriendsCarouselView: View {
                     HStack(spacing: 16) {
                         ForEach(friendsViewModel.recommendedPeople.prefix(10)) { person in
                             FriendSuggestionCard(
-                                person: person,
+                                recommendedPerson: person,
                                 onTap: {
-                                    if let userId = UUID(uuidString: person.id) {
+                                    if let userId = UUID(uuidString: person.profile.id) {
                                         selectedProfileForNavigation = userId
                                     }
                                 },
                                 onFollow: {
                                     Task {
-                                        await friendsViewModel.followUser(person)
+                                        if let userId = UUID(uuidString: person.profile.id) {
+                                            try? await RelationshipService.shared.follow(userId: userId)
+                                        }
                                     }
                                 }
                             )
@@ -95,7 +97,7 @@ struct FriendsCarouselView: View {
 }
 
 struct FriendSuggestionCard: View {
-    let person: Profile
+    let recommendedPerson: RecommendedPerson
     let onTap: () -> Void
     let onFollow: () -> Void
     
@@ -105,9 +107,9 @@ struct FriendSuggestionCard: View {
         VStack(spacing: 10) {
             // Profile picture
             ProfileAvatar(
-                avatarUrl: person.avatar_url,
+                avatarUrl: recommendedPerson.profile.avatar_url,
                 size: 70,
-                userId: person.id
+                userId: recommendedPerson.profile.id
             )
             .onTapGesture {
                 onTap()
@@ -115,13 +117,13 @@ struct FriendSuggestionCard: View {
             
             // Name
             VStack(spacing: 4) {
-                Text(person.displayName ?? person.username ?? "Unknown")
+                Text(recommendedPerson.profile.displayName ?? recommendedPerson.profile.username ?? "Unknown")
                     .appTextStyle(.secondary)
                     .fontWeight(.medium)
                     .lineLimit(1)
                     .frame(width: 80)
                 
-                if let username = person.username {
+                if let username = recommendedPerson.profile.username {
                     Text("@\(username)")
                         .appTextStyle(.caption)
                         .foregroundColor(.secondary)

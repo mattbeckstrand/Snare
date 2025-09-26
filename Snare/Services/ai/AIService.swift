@@ -29,7 +29,7 @@ class AIService: ObservableObject {
         }
         
         let request = ChatCompletionRequest(
-            model: "gpt-4",
+            model: "gpt-4o-mini", // Using more recent, efficient model
             messages: messages.map { $0.toAPIMessage() },
             temperature: temperature,
             tools: tools?.map { $0.toAPITool() }
@@ -47,6 +47,12 @@ class AIService: ObservableObject {
         let jsonData = try JSONEncoder().encode(request)
         urlRequest.httpBody = jsonData
         
+        // Debug logging
+        print("[AIService] Sending request to OpenAI with \(request.messages.count) messages")
+        if let tools = request.tools {
+            print("[AIService] Available tools: \(tools.map { $0.function.name })")
+        }
+        
         let (data, response) = try await URLSession.shared.data(for: urlRequest)
         
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -55,29 +61,39 @@ class AIService: ObservableObject {
         
         guard httpResponse.statusCode == 200 else {
             let errorMessage = String(data: data, encoding: .utf8) ?? "Unknown error"
+            print("[AIService] API Error \(httpResponse.statusCode): \(errorMessage)")
             throw AIError.apiError(httpResponse.statusCode, errorMessage)
         }
         
         let completion = try JSONDecoder().decode(ChatCompletionResponse.self, from: data)
         
         guard let choice = completion.choices.first else {
+            print("[AIService] No choices in API response")
             throw AIError.noResponse
+        }
+        
+        print("[AIService] Received response with content: \(choice.message.content ?? "nil")")
+        if let toolCalls = choice.message.tool_calls {
+            print("[AIService] AI requested \(toolCalls.count) tool calls: \(toolCalls.map { $0.function.name })")
+        }
+        
+        let assistantToolCalls = choice.message.tool_calls?.map { toolCall in
+            ChatToolCall(
+                id: toolCall.id,
+                function: ChatFunction(
+                    name: toolCall.function.name,
+                    arguments: toolCall.function.arguments
+                )
+            )
         }
         
         return ChatResponse(
             message: ChatMessage(
                 role: .assistant,
-                content: choice.message.content ?? ""
+                content: choice.message.content ?? "",
+                toolCalls: assistantToolCalls
             ),
-            toolCalls: choice.message.tool_calls?.map { toolCall in
-                ChatToolCall(
-                    id: toolCall.id,
-                    function: ChatFunction(
-                        name: toolCall.function.name,
-                        arguments: toolCall.function.arguments
-                    )
-                )
-            }
+            toolCalls: assistantToolCalls
         )
     }
 }
@@ -105,7 +121,7 @@ struct ChatMessage: Codable, Identifiable {
         self.toolCallId = toolCallId
     }
     
-    func toAPIMessage() -> APIMessage {
+    fileprivate func toAPIMessage() -> APIMessage {
         APIMessage(
             role: role.rawValue,
             content: content,
@@ -118,8 +134,7 @@ struct ChatMessage: Codable, Identifiable {
 struct ChatToolCall: Codable {
     let id: String
     let function: ChatFunction
-    
-    func toAPIToolCall() -> APIToolCall {
+    fileprivate func toAPIToolCall() -> APIToolCall {
         APIToolCall(
             id: id,
             type: "function",
@@ -222,7 +237,7 @@ struct AITool: Codable {
     let type: String = "function"
     let function: AIFunction
     
-    func toAPITool() -> APITool {
+    fileprivate func toAPITool() -> APITool {
         APITool(type: type, function: function)
     }
 }
@@ -247,11 +262,17 @@ struct AIParameters: Codable {
 struct AIProperty: Codable {
     let type: String
     let description: String
-    let enum: [String]?
-    
+    let enumValues: [String]?
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case description
+        case enumValues = "enum"
+    }
+
     init(type: String, description: String, enumValues: [String]? = nil) {
         self.type = type
         self.description = description
-        self.enum = enumValues
+        self.enumValues = enumValues
     }
 }

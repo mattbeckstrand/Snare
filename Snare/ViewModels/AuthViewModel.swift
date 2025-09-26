@@ -154,6 +154,7 @@ class AuthViewModel: ObservableObject {
         do {
             // PHASE 1 OPTIMIZATION: Load critical profile data first
             let profile = try await profileService.fetchCurrentUserProfileAsync()
+            print("[AuthViewModel] Profile loaded - onboarding_completed: \(profile.onboarding_completed?.description ?? "nil"), onboarding_step: \(profile.onboarding_step ?? "nil")")
             await MainActor.run {
                 self.user = profile
                 // Analytics: ensure identify after profile is available so person properties populate
@@ -174,12 +175,27 @@ class AuthViewModel: ObservableObject {
             
             // Route based on server-truth fields
             if profile.onboarding_completed == true {
+                // Sync local cache to match server state
+                let localCompleted = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+                if !localCompleted {
+                    print("[AuthViewModel] Server shows onboarding complete, syncing local cache")
+                    UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+                    // Broadcast completion to update UI state
+                    NotificationCenter.default.post(name: .onboardingCompleted, object: nil)
+                }
                 await MainActor.run {
                     self.isLoadingOnboarding = false
                     self.authState = .complete
                     self.cachedAuthState = .complete
                 }
                 return
+            } else {
+                // If server shows not completed but local cache says completed, clear local cache
+                let localCompleted = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+                if localCompleted {
+                    print("[AuthViewModel] Server shows onboarding not complete, clearing stale local cache")
+                    UserDefaults.standard.set(false, forKey: "hasCompletedOnboarding")
+                }
             }
             let step = profile.onboarding_step ?? "profile"
             let state: AuthState

@@ -55,6 +55,34 @@ struct ContentView: View {
     @State private var hideNowPlayingBar: Bool = false
     @State private var tabBarHeight: CGFloat = 83
     
+    // Computed property to check if user needs onboarding based on server state
+    private var needsOnboarding: Bool {
+        // Allow onboarding checks during signup flow when we have a valid session but isAuthenticated is still false
+        guard authViewModel.isAuthenticated || authViewModel.authState != .signedOut else { 
+            print("[ContentView] needsOnboarding: not authenticated and signed out, returning false")
+            return false 
+        }
+        
+        if !authViewModel.isAuthenticated && authViewModel.authState != .signedOut {
+            print("[ContentView] needsOnboarding: using fallback - not fully authenticated but have valid session (authState: \(authViewModel.authState))")
+        }
+        
+        let serverCompleted = authViewModel.user?.onboarding_completed
+        let localCompleted = hasCompletedOnboarding
+        
+        let result: Bool
+        if let serverCompleted = serverCompleted {
+            result = !serverCompleted
+            print("[ContentView] needsOnboarding: using server state - serverCompleted: \(serverCompleted), result: \(result)")
+        } else {
+            result = !localCompleted
+            print("[ContentView] needsOnboarding: server state nil, using local - localCompleted: \(localCompleted), result: \(result)")
+            print("[ContentView] needsOnboarding: authViewModel.user is \(authViewModel.user == nil ? "nil" : "loaded"), authState: \(authViewModel.authState)")
+        }
+        
+        return result
+    }
+    
     var body: some View {
         mainTabView
         .safeAreaInset(edge: .bottom) {
@@ -391,13 +419,23 @@ struct ContentView: View {
     // MARK: - Event Handlers
     
     private func handleOnAppear() {
-        // Check if user needs onboarding
-        if !hasCompletedOnboarding && authViewModel.isAuthenticated {
+        print("[ContentView] handleOnAppear called - isAuthenticated: \(authViewModel.isAuthenticated), authState: \(authViewModel.authState)")
+        print("[ContentView] handleOnAppear - user profile loaded: \(authViewModel.user != nil), onboarding_completed: \(authViewModel.user?.onboarding_completed?.description ?? "nil")")
+        
+        // Check if user needs onboarding based on server state
+        let onboardingNeeded = needsOnboarding
+        print("[ContentView] handleOnAppear - needsOnboarding result: \(onboardingNeeded)")
+        
+        if onboardingNeeded {
+            print("[ContentView] User needs onboarding - server completed: \(authViewModel.user?.onboarding_completed?.description ?? "nil"), local completed: \(hasCompletedOnboarding)")
             // Delay onboarding slightly to ensure UI is ready
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                print("[ContentView] Showing onboarding flow after delay")
                 showOnboardingFlow = true
             }
             return
+        } else {
+            print("[ContentView] User does not need onboarding, proceeding to main app")
         }
         
         // PHASE 1 OPTIMIZATION: Data loading is now handled by StartupPerformanceManager

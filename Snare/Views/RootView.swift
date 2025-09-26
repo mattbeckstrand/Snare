@@ -50,19 +50,7 @@ struct RootView: View {
                 case .signedOut:
                     AuthView()
         .environmentObject(authViewModel)
-                case .onboardingProfile:
-                    ProfileCreationView()
-        .environmentObject(authViewModel)
-                case .onboardingPlatform:
-                    MusicPlatformConnectView(context: .onboarding)
-        .environmentObject(MusicPlatformAuthViewModel.shared)
-                case .onboardingNotifications:
-                    GenrePickerView()
-                        .environmentObject(authViewModel)
-                case .onboardingWelcome:
-                    AlbumPickerView()
-                        .environmentObject(authViewModel)
-                case .complete:
+                case .complete, .onboardingProfile, .onboardingPlatform, .onboardingNotifications, .onboardingWelcome:
                     ZStack {
                         AppColors.background.ignoresSafeArea()
                         ContentView()

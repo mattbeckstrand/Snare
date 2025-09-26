@@ -17,18 +17,58 @@ class ChatViewModel: ObservableObject {
     }
     
     func setupInitialMessage() {
-        // Add system message for current onboarding step
+        // Create a comprehensive system message for the entire onboarding flow
         let systemMessage = ChatMessage(
             role: .system,
-            content: onboardingState.currentStep.systemPrompt
+            content: createOnboardingSystemPrompt()
         )
         
         messages = [systemMessage]
         
         // Add welcome message from assistant
-        if onboardingState.currentStep == .welcome {
-            addAssistantMessage("Hey there! 👋 Welcome to Snare! I'm here to help you get set up and discover amazing music. \n\nSnare is all about sharing your music taste with friends and discovering new songs based on what people you trust are listening to. \n\nI'll walk you through setting up your profile, connecting your music account, and writing your first review. Ready to dive in? 🎵")
-        }
+        addAssistantMessage("Hey! 👋 Welcome to Snare! I'll help you set up your profile and get discovering music. Ready?")
+    }
+    
+    private func createOnboardingSystemPrompt() -> String {
+        let currentStep = onboardingState.currentStep.rawValue
+        let completedSteps = onboardingState.completedSteps.map { $0.rawValue }
+        
+        return """
+        You are a friendly, enthusiastic music assistant helping new users get started with Snare, a social music discovery app.
+        
+        PERSONALITY: Talk like a close friend would - short, casual, helpful. No long paragraphs. Answer the question and move on. Use emojis sparingly.
+        
+        CURRENT ONBOARDING STATUS:
+        - Current step: \(currentStep)
+        - Completed steps: \(completedSteps.joined(separator: ", "))
+        
+        ONBOARDING FLOW:
+        1. welcome - Introduce Snare and get user excited
+        2. profileSetup - Help set display name, bio, website link
+        3. musicConnection - Guide through connecting Apple Music/Spotify
+        4. firstReview - Help create first music review
+        5. musicTaste - Set music preferences for recommendations
+        6. complete - Finish onboarding
+        
+        AVAILABLE TOOLS:
+        - updateDisplayName: Update user's display name
+        - updateBio: Update user's bio/about section  
+        - updateWebsiteLink: Update user's website link
+        - connectMusicAccount: Guide user to connect music platform (apple_music/spotify)
+        - skipMusicConnection: Skip connecting now and continue
+        - createFirstReview: Help create first music review (song/album/artist)
+        - setMusicTaste: Set music taste preferences
+        - completeOnboarding: Mark onboarding as complete
+        
+        GUIDELINES:
+        - Guide users through steps naturally based on current progress
+        - Use tools when users provide information to update their profile
+        - Be encouraging and make each step feel easy and fun
+        - Don't rush - let users go at their own pace
+        - If a step is already completed, acknowledge it and move to next step
+        - Always use tools to actually perform actions (don't just acknowledge)
+        - If the user says they'll connect music later, use skipMusicConnection and move on
+        """
     }
     
     func sendMessage() {
@@ -50,16 +90,35 @@ class ChatViewModel: ObservableObject {
         error = nil
         
         do {
-            // Get recent messages for context (last 10 messages)
-            let recentMessages = Array(messages.suffix(10))
+            // Build a safe recent window for better conversation flow
+            let recentMessages = buildSafeRecentWindow(maxCount: 15)
+            
+            print("[ChatViewModel] Sending \(recentMessages.count) messages to AI")
+            print("[ChatViewModel] User input: \(input)")
+            // Debug: log sequence before sending
+            for (index, msg) in recentMessages.enumerated() {
+                let toolCallsInfo = msg.toolCalls?.map { $0.id }.joined(separator: ",") ?? "none"
+                let toolCallIdInfo = msg.toolCallId ?? "none"
+                print("[ChatViewModel] (pre-send) Message[\(index)]: role=\(msg.role.rawValue) toolCalls=[\(toolCallsInfo)] toolCallId=\(toolCallIdInfo)")
+            }
             
             let response = try await aiService.sendMessage(
                 messages: recentMessages,
                 tools: OnboardingTools.availableTools
             )
             
+            print("[ChatViewModel] AI response: \(response.message.content)")
+            if let toolCalls = response.toolCalls {
+                print("[ChatViewModel] AI wants to call \(toolCalls.count) tools")
+            }
+            
             // Add assistant response
             messages.append(response.message)
+            
+            // Debug: log tool calls on assistant message
+            if let toolCalls = response.message.toolCalls {
+                print("[ChatViewModel] Assistant message has \(toolCalls.count) tool_calls: \(toolCalls.map { $0.id })")
+            }
             
             // Process any tool calls
             if let toolCalls = response.toolCalls {
@@ -68,7 +127,7 @@ class ChatViewModel: ObservableObject {
             
         } catch {
             self.error = error.localizedDescription
-            print("[ChatViewModel] Error: \(error)")
+            print("[ChatViewModel] Error processing message: \(error)")
         }
         
         isLoading = false
@@ -77,9 +136,22 @@ class ChatViewModel: ObservableObject {
     private func processToolCalls(_ toolCalls: [ChatToolCall]) async {
         for toolCall in toolCalls {
             do {
-                // Parse arguments
-                let argumentsData = toolCall.function.arguments.data(using: .utf8) ?? Data()
-                let arguments = try JSONSerialization.jsonObject(with: argumentsData) as? [String: Any] ?? [:]
+                print("[ChatViewModel] Processing tool call: \(toolCall.function.name)")
+                print("[ChatViewModel] Raw arguments: \(toolCall.function.arguments)")
+                
+                // Parse and validate arguments
+                guard let argumentsData = toolCall.function.arguments.data(using: .utf8) else {
+                    throw ToolCallError.invalidArguments("Failed to convert arguments to data")
+                }
+                
+                let arguments: [String: Any]
+                do {
+                    arguments = try JSONSerialization.jsonObject(with: argumentsData) as? [String: Any] ?? [:]
+                } catch {
+                    throw ToolCallError.invalidArguments("Failed to parse JSON arguments: \(error.localizedDescription)")
+                }
+                
+                print("[ChatViewModel] Parsed arguments: \(arguments)")
                 
                 // Execute tool
                 let result = try await onboardingTools.executeTool(
@@ -95,6 +167,11 @@ class ChatViewModel: ObservableObject {
                 )
                 messages.append(toolResultMessage)
                 
+                // Debug: log tool result message
+                print("[ChatViewModel] Added tool result message with toolCallId: \(toolCall.id)")
+                
+                print("[ChatViewModel] Tool executed successfully: \(result)")
+                
                 // Handle step progression
                 await handleStepProgression(toolName: toolCall.function.name)
                 
@@ -102,6 +179,7 @@ class ChatViewModel: ObservableObject {
                 await handleSpecialActions(toolName: toolCall.function.name)
                 
             } catch {
+                print("[ChatViewModel] Tool execution failed: \(error)")
                 let errorMessage = ChatMessage(
                     role: .tool,
                     content: "❌ Error: \(error.localizedDescription)",
@@ -110,6 +188,59 @@ class ChatViewModel: ObservableObject {
                 messages.append(errorMessage)
             }
         }
+        
+        // 🚨 CRITICAL FIX: Send updated conversation back to AI after tool execution
+        await continueConversationAfterToolExecution()
+    }
+    
+    private func continueConversationAfterToolExecution() async {
+        do {
+            // Get recent messages for context (including tool results)
+            let recentMessages = buildSafeRecentWindow(maxCount: 15)
+            
+            print("[ChatViewModel] Continuing conversation with \(recentMessages.count) messages after tool execution")
+            
+            // Debug: log message sequence for OpenAI validation
+            for (index, msg) in recentMessages.enumerated() {
+                let toolCallsInfo = msg.toolCalls?.map { $0.id }.joined(separator: ",") ?? "none"
+                let toolCallIdInfo = msg.toolCallId ?? "none"
+                print("[ChatViewModel] Message[\(index)]: role=\(msg.role.rawValue) toolCalls=[\(toolCallsInfo)] toolCallId=\(toolCallIdInfo)")
+            }
+            
+            let response = try await aiService.sendMessage(
+                messages: recentMessages,
+                tools: OnboardingTools.availableTools
+            )
+            
+            // Add assistant response
+            messages.append(response.message)
+            
+            // Process any additional tool calls recursively
+            if let toolCalls = response.toolCalls {
+                await processToolCalls(toolCalls)
+            }
+            
+        } catch {
+            self.error = error.localizedDescription
+            print("[ChatViewModel] Error continuing conversation after tool execution: \(error)")
+        }
+    }
+    
+    // Ensures the recent window does not start with an orphan tool message and keeps assistant tool_calls with its tool result
+    private func buildSafeRecentWindow(maxCount: Int) -> [ChatMessage] {
+        var window = Array(messages.suffix(maxCount))
+        // If the first message is a tool, attempt to include its preceding assistant-with-tool_calls
+        if let first = window.first, first.role == .tool, let toolId = first.toolCallId {
+            // Find the last assistant message with this tool call id in the full history
+            if let assistantIndex = messages.lastIndex(where: { msg in
+                msg.role == .assistant && (msg.toolCalls?.contains { $0.id == toolId } == true)
+            }) {
+                // Ensure that assistant message is included before the tool message
+                let startIndex = max(0, assistantIndex)
+                window = Array(messages.suffix(from: startIndex)).prefix(maxCount).map { $0 }
+            }
+        }
+        return window
     }
     
     private func handleStepProgression(toolName: String) async {
@@ -125,19 +256,21 @@ class ChatViewModel: ObservableObject {
             if currentStep == .musicConnection {
                 onboardingState.markStepCompleted(.musicConnection)
                 onboardingState.advanceToStep(.firstReview)
-                await updateSystemPrompt()
+            }
+        case "skipMusicConnection":
+            if currentStep == .musicConnection {
+                onboardingState.markStepCompleted(.musicConnection)
+                onboardingState.advanceToStep(.firstReview)
             }
         case "createFirstReview":
             if currentStep == .firstReview {
                 onboardingState.markStepCompleted(.firstReview)
                 onboardingState.advanceToStep(.musicTaste)
-                await updateSystemPrompt()
             }
         case "setMusicTaste":
             if currentStep == .musicTaste {
                 onboardingState.markStepCompleted(.musicTaste)
                 onboardingState.advanceToStep(.complete)
-                await updateSystemPrompt()
             }
         case "completeOnboarding":
             onboardingState.completeOnboarding()
@@ -151,26 +284,8 @@ class ChatViewModel: ObservableObject {
         // In a more sophisticated flow, we could require multiple fields
         onboardingState.markStepCompleted(.profileSetup)
         onboardingState.advanceToStep(.musicConnection)
-        await updateSystemPrompt()
-        
-        // Add a message encouraging them to continue
-        addAssistantMessage("Great! Your profile is looking good. Now let's connect your music account so we can sync your listening history and give you personalized recommendations! 🎵")
     }
     
-    private func updateSystemPrompt() async {
-        // Update the system message for the new step
-        let newSystemMessage = ChatMessage(
-            role: .system,
-            content: onboardingState.currentStep.systemPrompt
-        )
-        
-        // Replace the first system message
-        if let index = messages.firstIndex(where: { $0.role == .system }) {
-            messages[index] = newSystemMessage
-        } else {
-            messages.insert(newSystemMessage, at: 0)
-        }
-    }
     
     private func handleSpecialActions(toolName: String) async {
         switch toolName {
@@ -199,8 +314,18 @@ class ChatViewModel: ObservableObject {
     }
     
     func skipOnboarding() {
-        onboardingState.completeOnboarding()
-        NotificationCenter.default.post(name: .onboardingCompleted, object: nil)
+        Task {
+            do {
+                // For manual skip, bypass the guards and force completion
+                _ = try await onboardingTools.completeOnboardingForced()
+                print("[ChatViewModel] Successfully completed onboarding via skip")
+            } catch {
+                print("[ChatViewModel] Failed to skip onboarding: \(error)")
+                await MainActor.run {
+                    self.error = "Could not complete onboarding. Please try again."
+                }
+            }
+        }
     }
     
     // For post-onboarding chat
@@ -212,21 +337,25 @@ class ChatViewModel: ObservableObject {
             content: """
             You are a helpful music discovery assistant for Snare, a social music app.
             
-            Your personality: Friendly, knowledgeable about music, casual but helpful. You love discovering new music and helping users explore their taste.
-            
-            You can help users with:
-            - Music recommendations
-            - Finding new artists or songs
-            - Understanding their music taste
-            - App features and navigation
-            - General music discussion
-            
-            Keep responses concise but engaging. Use emojis occasionally. Be conversational and enthusiastic about music.
+            Your personality: Talk like a close friend who loves music. Keep it short and casual. No paragraphs - just answer what they ask.
             """
         )
         
         messages = [systemMessage]
         
-        addAssistantMessage("Hey! 👋 I'm your music discovery assistant. I can help you find new songs, explore artists, or just chat about music. What are you in the mood for today? 🎵")
+        addAssistantMessage("Hey! What's up? Need music recs or just wanna chat? 🎵")
+    }
+}
+
+// MARK: - Tool Call Errors
+
+enum ToolCallError: LocalizedError {
+    case invalidArguments(String)
+    
+    var errorDescription: String? {
+        switch self {
+        case .invalidArguments(let reason):
+            return "Invalid tool call arguments: \(reason)"
+        }
     }
 }

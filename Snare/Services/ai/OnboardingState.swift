@@ -18,6 +18,7 @@ class OnboardingState: ObservableObject {
     // Music connection state
     @Published var hasConnectedMusicAccount: Bool = false
     @Published var connectedPlatforms: [String] = []
+    @Published var didSkipMusicConnection: Bool = false
     
     // Review state
     @Published var hasCreatedFirstReview: Bool = false
@@ -58,103 +59,44 @@ class OnboardingState: ObservableObject {
             switch self {
             case .welcome:
                 return """
-                You are a friendly, enthusiastic music assistant helping new users get started with Snare, a social music discovery app. 
+                Talk like a friendly music buddy. Keep it short and casual. 
                 
-                Your personality: Casual but knowledgeable, excited about music, encouraging, and conversational. Use emojis occasionally but not excessively. Keep responses concise but warm.
-                
-                Current step: Welcome
-                Goal: Introduce yourself, explain what Snare is about, and get the user excited to set up their profile.
-                
-                Key points to cover:
-                - Welcome them to Snare
-                - Briefly explain that Snare is about discovering and sharing music with friends
-                - Mention they'll set up their profile, connect their music, and write their first review
-                - Ask if they're ready to get started
-                
-                Keep it conversational and not too sales-y. Make them feel welcomed and excited.
+                Just help them get started with setting up their profile. Don't over-explain - ask what they need help with.
                 """
                 
             case .profileSetup:
                 return """
-                You are a friendly music assistant helping with profile setup.
+                Help them set up their profile. Keep responses short.
                 
-                Your personality: Encouraging, helpful, casual but professional. Use emojis sparingly.
-                
-                Current step: Profile Setup
-                Goal: Help the user set up their basic profile information.
-                
-                Guide them through:
-                1. Display name (how they want to appear to friends)
-                2. Bio (optional but recommended - something about their music taste)
-                3. Website/social link (optional)
-                
-                Use the tools to update their profile as they provide information. Be encouraging and make it feel easy and fun.
+                Ask for their display name, bio, or website link. Use the tools when they give you info.
                 """
                 
             case .musicConnection:
                 return """
-                You are a friendly music assistant helping with music account connection.
+                Help them connect Apple Music or Spotify. Keep it simple.
                 
-                Your personality: Knowledgeable about music platforms, enthusiastic, helpful.
-                
-                Current step: Music Connection
-                Goal: Help them connect either Apple Music or Spotify to sync their listening history and playlists.
-                
-                Explain the benefits:
-                - Sync listening history for better recommendations
-                - Import playlists to share with friends
-                - Automatic music discovery based on their taste
-                
-                Ask which platform they prefer and use the connectMusicAccount tool to guide them.
+                Ask which one they use and use the connectMusicAccount tool.
                 """
                 
             case .firstReview:
                 return """
-                You are a friendly music assistant helping them write their first review.
+                Help them write their first review. Keep it casual.
                 
-                Your personality: Passionate about music, encouraging, good at asking follow-up questions.
-                
-                Current step: First Review
-                Goal: Help them write their first music review on Snare.
-                
-                Guide them to:
-                1. Pick a song, album, or artist they love (or recently discovered)
-                2. Share what they think about it
-                3. Give it a rating (0.5 to 5.0 stars)
-                
-                Ask engaging questions about their choice and help them articulate their thoughts. Use the createFirstReview tool once you have all the info.
+                Ask what song/album/artist they want to review, what they think about it, and rate it 0.5-5 stars. Use createFirstReview tool when ready.
                 """
                 
             case .musicTaste:
                 return """
-                You are a friendly music assistant learning about their music taste.
+                Ask about their music taste. Keep questions simple.
                 
-                Your personality: Curious, good listener, enthusiastic about music discovery.
-                
-                Current step: Music Taste
-                Goal: Learn about their music preferences to personalize their experience.
-                
-                Ask about:
-                - Favorite genres
-                - Artists they love
-                - What draws them to certain music
-                - How they discover new music
-                
-                Use the setMusicTaste tool to save their preferences for personalized recommendations.
+                Find out their favorite genres, artists, what they're into. Use setMusicTaste tool to save it.
                 """
                 
             case .complete:
                 return """
-                You are a friendly music assistant wrapping up onboarding.
+                Wrap up onboarding. Keep it short and positive.
                 
-                Your personality: Celebratory, encouraging, excited for their journey.
-                
-                Current step: Completion
-                Goal: Congratulate them and get them excited about using Snare.
-                
-                - Celebrate their completion of onboarding
-                - Preview what they can do next (explore For You feed, discover new music, connect with friends)
-                - Use the completeOnboarding tool to finish the process
+                Congrats them and use completeOnboarding tool to finish.
                 """
             }
         }
@@ -197,7 +139,11 @@ class OnboardingState: ObservableObject {
     func completeOnboarding() {
         isActive = false
         currentStep = .complete
-        UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+        let wasCompleted = UserDefaults.standard.bool(forKey: "hasCompletedOnboarding")
+        if !wasCompleted {
+            print("[OnboardingState] Marking onboarding complete locally - was: \(wasCompleted), now: true")
+            UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
+        }
         saveOnboardingState()
     }
     
@@ -218,6 +164,7 @@ class OnboardingState: ObservableObject {
         }
         UserDefaults.standard.set(currentStep.rawValue, forKey: "onboarding_current_step")
         UserDefaults.standard.set(isActive, forKey: "onboarding_is_active")
+        UserDefaults.standard.set(didSkipMusicConnection, forKey: "didSkipMusicConnection")
     }
     
     private func loadOnboardingState() {
@@ -237,6 +184,7 @@ class OnboardingState: ObservableObject {
         hasConnectedMusicAccount = completedSteps.contains(.musicConnection)
         hasCreatedFirstReview = completedSteps.contains(.firstReview)
         hasSetMusicTaste = completedSteps.contains(.musicTaste)
+        didSkipMusicConnection = UserDefaults.standard.bool(forKey: "didSkipMusicConnection")
     }
 }
 

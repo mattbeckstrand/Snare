@@ -26,6 +26,15 @@ class OnboardingTools: ObservableObject {
         )),
         
         AITool(function: AIFunction(
+            name: "skipMusicConnection",
+            description: "Skip connecting a music account for now and continue onboarding",
+            parameters: AIParameters(
+                properties: [:],
+                required: []
+            )
+        )),
+        
+        AITool(function: AIFunction(
             name: "updateBio",
             description: "Update the user's bio/about section",
             parameters: AIParameters(
@@ -101,77 +110,110 @@ class OnboardingTools: ObservableObject {
     func executeTool(name: String, arguments: [String: Any]) async throws -> String {
         print("[OnboardingTools] Executing tool: \(name) with arguments: \(arguments)")
         
-        switch name {
-        case "updateDisplayName":
-            return try await updateDisplayName(arguments: arguments)
-        case "updateBio":
-            return try await updateBio(arguments: arguments)
-        case "updateWebsiteLink":
-            return try await updateWebsiteLink(arguments: arguments)
-        case "connectMusicAccount":
-            return try await connectMusicAccount(arguments: arguments)
-        case "createFirstReview":
-            return try await createFirstReview(arguments: arguments)
-        case "setMusicTaste":
-            return try await setMusicTaste(arguments: arguments)
-        case "completeOnboarding":
-            return try await completeOnboarding()
-        default:
-            throw OnboardingToolError.unknownTool(name)
+        do {
+            let result: String
+            switch name {
+            case "updateDisplayName":
+                result = try await updateDisplayName(arguments: arguments)
+            case "updateBio":
+                result = try await updateBio(arguments: arguments)
+            case "updateWebsiteLink":
+                result = try await updateWebsiteLink(arguments: arguments)
+            case "connectMusicAccount":
+                result = try await connectMusicAccount(arguments: arguments)
+            case "createFirstReview":
+                result = try await createFirstReview(arguments: arguments)
+            case "setMusicTaste":
+                result = try await setMusicTaste(arguments: arguments)
+            case "completeOnboarding":
+                result = try await completeOnboarding()
+            case "skipMusicConnection":
+                result = try await skipMusicConnection()
+            default:
+                throw OnboardingToolError.unknownTool(name)
+            }
+            
+            print("[OnboardingTools] Tool \(name) completed successfully: \(result)")
+            return result
+            
+        } catch let error as OnboardingToolError {
+            print("[OnboardingTools] Tool \(name) failed with OnboardingToolError: \(error)")
+            throw error
+        } catch {
+            print("[OnboardingTools] Tool \(name) failed with unexpected error: \(error)")
+            throw OnboardingToolError.executionFailed("Unexpected error: \(error.localizedDescription)")
         }
     }
     
     // MARK: - Tool Implementations
     
     private func updateDisplayName(arguments: [String: Any]) async throws -> String {
-        guard let displayName = arguments["displayName"] as? String else {
+        guard let displayName = arguments["displayName"] as? String, !displayName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw OnboardingToolError.missingArgument("displayName")
         }
         
-        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
-            throw OnboardingToolError.userNotFound
+        let trimmedDisplayName = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        print("[OnboardingTools] Updating display name to: '\(trimmedDisplayName)'")
+        
+        do {
+            let currentUser = try await profileService.fetchCurrentUserProfileAsync()
+            
+            var updatedProfile = currentUser
+            updatedProfile.display_name = trimmedDisplayName
+            
+            _ = try await profileService.updateProfile(updatedProfile)
+            
+            return "✅ Display name updated to '\(trimmedDisplayName)'"
+        } catch {
+            print("[OnboardingTools] Failed to update display name: \(error)")
+            throw OnboardingToolError.executionFailed("Failed to update display name: \(error.localizedDescription)")
         }
-        
-        var updatedProfile = currentUser
-        updatedProfile.display_name = displayName
-        
-        _ = try await profileService.updateProfile(updatedProfile)
-        
-        return "✅ Display name updated to '\(displayName)'"
     }
     
     private func updateBio(arguments: [String: Any]) async throws -> String {
-        guard let bio = arguments["bio"] as? String else {
+        guard let bio = arguments["bio"] as? String, !bio.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw OnboardingToolError.missingArgument("bio")
         }
         
-        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
-            throw OnboardingToolError.userNotFound
+        let trimmedBio = bio.trimmingCharacters(in: .whitespacesAndNewlines)
+        print("[OnboardingTools] Updating bio to: '\(trimmedBio)'")
+        
+        do {
+            let currentUser = try await profileService.fetchCurrentUserProfileAsync()
+            
+            var updatedProfile = currentUser
+            updatedProfile.bio = trimmedBio
+            
+            _ = try await profileService.updateProfile(updatedProfile)
+            
+            return "✅ Bio updated successfully"
+        } catch {
+            print("[OnboardingTools] Failed to update bio: \(error)")
+            throw OnboardingToolError.executionFailed("Failed to update bio: \(error.localizedDescription)")
         }
-        
-        var updatedProfile = currentUser
-        updatedProfile.bio = bio
-        
-        _ = try await profileService.updateProfile(updatedProfile)
-        
-        return "✅ Bio updated successfully"
     }
     
     private func updateWebsiteLink(arguments: [String: Any]) async throws -> String {
-        guard let link = arguments["link"] as? String else {
+        guard let link = arguments["link"] as? String, !link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw OnboardingToolError.missingArgument("link")
         }
         
-        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
-            throw OnboardingToolError.userNotFound
+        let trimmedLink = link.trimmingCharacters(in: .whitespacesAndNewlines)
+        print("[OnboardingTools] Updating website link to: '\(trimmedLink)'")
+        
+        do {
+            let currentUser = try await profileService.fetchCurrentUserProfileAsync()
+            
+            var updatedProfile = currentUser
+            updatedProfile.website_links = [trimmedLink]
+            
+            _ = try await profileService.updateProfile(updatedProfile)
+            
+            return "✅ Website link added: \(trimmedLink)"
+        } catch {
+            print("[OnboardingTools] Failed to update website link: \(error)")
+            throw OnboardingToolError.executionFailed("Failed to update website link: \(error.localizedDescription)")
         }
-        
-        var updatedProfile = currentUser
-        updatedProfile.website_links = [link]
-        
-        _ = try await profileService.updateProfile(updatedProfile)
-        
-        return "✅ Website link added: \(link)"
     }
     
     private func connectMusicAccount(arguments: [String: Any]) async throws -> String {
@@ -210,8 +252,8 @@ class OnboardingTools: ObservableObject {
                 id: UUID(),
                 title: itemName,
                 artist: artistName,
-                album: nil,
-                albumArtUrl: nil,
+                album: "",
+                albumArtUrl: "",
                 duration: 0,
                 genre: nil,
                 releaseDate: nil,
@@ -233,7 +275,7 @@ class OnboardingTools: ObservableObject {
                 id: UUID(),
                 title: itemName,
                 artist: artistName,
-                artworkUrl: nil,
+                artworkUrl: "",
                 releaseDate: nil,
                 totalTracks: nil,
                 genres: nil,
@@ -264,25 +306,20 @@ class OnboardingTools: ObservableObject {
         let favoriteGenres = arguments["favoriteGenres"] as? String
         let favoriteArtists = arguments["favoriteArtists"] as? String
         
-        guard let currentUser = try? await profileService.fetchCurrentUserProfileAsync() else {
-            throw OnboardingToolError.userNotFound
-        }
+        let currentUser = try await profileService.fetchCurrentUserProfileAsync()
         
         var updatedProfile = currentUser
         
-        // Set favorite genre to first genre if provided
-        if let genres = favoriteGenres?.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces) {
-            updatedProfile.favoriteGenre = genres
-        }
-        
-        // Set favorite artist to first artist if provided
-        if let artists = favoriteArtists?.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces) {
-            updatedProfile.favoriteArtist = artists
-        }
-        
-        // Store the full description in bio if bio is empty
+        // Store the taste summary in bio if bio is empty (favoriteGenre/favoriteArtist are read-only)
         if updatedProfile.bio?.isEmpty != false {
-            updatedProfile.bio = "Music taste: \(description)"
+            var tasteSummary = "Music taste: \(description)"
+            if let genres = favoriteGenres?.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces), !genres.isEmpty {
+                tasteSummary += " | Favorite genre: \(genres)"
+            }
+            if let artists = favoriteArtists?.components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces), !artists.isEmpty {
+                tasteSummary += " | Favorite artist: \(artists)"
+            }
+            updatedProfile.bio = tasteSummary
         }
         
         _ = try await profileService.updateProfile(updatedProfile)
@@ -290,14 +327,56 @@ class OnboardingTools: ObservableObject {
         return "🎶 Perfect! I've saved your music taste preferences. This will help me give you better recommendations!"
     }
     
+    private func skipMusicConnection() async throws -> String {
+        // Mark a local flag so we can allow completion without connection
+        UserDefaults.standard.set(true, forKey: "didSkipMusicConnection")
+        OnboardingState.shared.completedSteps.insert(.musicConnection)
+        print("[OnboardingTools] User chose to skip music connection")
+        return "⏭️ No problem! You can connect Apple Music or Spotify later in Settings. Let's keep going."
+    }
+    
     private func completeOnboarding() async throws -> String {
-        // Mark onboarding as complete
+        return try await completeOnboardingInternal(bypassGuards: false)
+    }
+    
+    // Internal method that can bypass guards for manual skip
+    func completeOnboardingForced() async throws -> String {
+        return try await completeOnboardingInternal(bypassGuards: true)
+    }
+    
+    private func completeOnboardingInternal(bypassGuards: Bool) async throws -> String {
+        if !bypassGuards {
+            // Guard: Ensure basic onboarding steps are completed before allowing finish
+            let onboardingState = OnboardingState.shared
+            var requiredSteps: Set<OnboardingState.OnboardingStep> = [.welcome, .profileSetup]
+            // Only require musicConnection if not explicitly skipped
+            let didSkip = UserDefaults.standard.bool(forKey: "didSkipMusicConnection")
+            if !didSkip {
+                requiredSteps.insert(.musicConnection)
+            }
+            let missingSteps = requiredSteps.subtracting(onboardingState.completedSteps)
+            
+            if !missingSteps.isEmpty {
+                let missingStepNames = missingSteps.map { $0.rawValue }.joined(separator: ", ")
+                print("[OnboardingTools] Cannot complete onboarding - missing required steps: \(missingStepNames)")
+                throw OnboardingToolError.executionFailed("Please complete the required setup steps first: \(missingStepNames)")
+            }
+        }
+        
+        // Write to Supabase first as source of truth
+        do {
+            try await ProfileService.shared.markOnboardingCompleted()
+            print("[OnboardingTools] Successfully marked onboarding completed in Supabase")
+        } catch {
+            print("[OnboardingTools] Failed to mark onboarding completed in Supabase: \(error)")
+            throw OnboardingToolError.executionFailed("Could not save completion to server: \(error.localizedDescription)")
+        }
+        
+        // Only update local cache after successful server write
         UserDefaults.standard.set(true, forKey: "hasCompletedOnboarding")
-        
-        // Post notification to navigate to main app
+        print("[OnboardingTools] Updated local onboarding completion cache")
         NotificationCenter.default.post(name: .onboardingCompleted, object: nil)
-        
-        return "🎉 Welcome to Snare! You're all set up and ready to discover amazing music. Let's explore your For You feed!"
+        return "🎉 All set. Have fun!"
     }
 }
 

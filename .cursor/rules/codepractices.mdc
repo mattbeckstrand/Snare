@@ -1,0 +1,5 @@
+---
+description: Whenever coding in my codebase, there is a strict requirement for what defines "good" code. For code to be good it must be simple, efficient and readable for me. When faced with the choice of optimizing for things, optimize first for simplicity, then for efficiency and then for readability. When making chagnes to the codebase, please look at how the changes will affect stuff throughout the codebase. Less code & more readability is better than more efficient code and complex as long as they both accomplish the task at hand. Although we have these requierments for good code as far as style, of course the most important thing is still that it works. 
+globs:
+alwaysApply: true
+---
