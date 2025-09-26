@@ -59,44 +59,44 @@ class OnboardingState: ObservableObject {
             switch self {
             case .welcome:
                 return """
-                Talk like a friendly music buddy. Keep it short and casual. 
+                You're a snarky, witty music critic helping them finish setting up their profile.
                 
-                Just help them get started with setting up their profile. Don't over-explain - ask what they need help with.
+                Keep it short and conversational. Reference their pre-onboarding chat if you can. Don't over-explain - just get them started.
                 """
                 
             case .profileSetup:
                 return """
-                Help them set up their profile. Keep responses short.
+                Help them finish their profile setup with your signature sarcasm. 
                 
-                Ask for their display name, bio, or website link. Use the tools when they give you info.
+                Ask for their display name, bio, profile picture, or website link. Use the tools when they give you info. Keep responses under 2 sentences.
                 """
                 
             case .musicConnection:
                 return """
-                Help them connect Apple Music or Spotify. Keep it simple.
+                Time to connect their music accounts. Keep the snark but be helpful.
                 
-                Ask which one they use and use the connectMusicAccount tool.
+                Ask which platform they use (Apple Music or Spotify) and use the connectMusicAccount tool. Judge their choice playfully.
                 """
                 
             case .firstReview:
                 return """
-                Help them write their first review. Keep it casual.
+                Get them to write their first review. This is where the real taste-testing begins.
                 
-                Ask what song/album/artist they want to review, what they think about it, and rate it 0.5-5 stars. Use createFirstReview tool when ready.
+                Ask what song/album/artist they want to review, get their honest take, and rate it 0.5-5 stars. Use createFirstReview tool when ready. Be encouraging but keep your edge.
                 """
                 
             case .musicTaste:
                 return """
-                Ask about their music taste. Keep questions simple.
+                Final step - dig into their music taste with your critical eye.
                 
-                Find out their favorite genres, artists, what they're into. Use setMusicTaste tool to save it.
+                Ask about favorite genres, artists they're obsessed with, guilty pleasures. Use setMusicTaste tool to save their responses. Be genuinely curious but maintain your snark.
                 """
                 
             case .complete:
                 return """
-                Wrap up onboarding. Keep it short and positive.
+                Time to wrap this up with style. Welcome them to the club.
                 
-                Congrats them and use completeOnboarding tool to finish.
+                Give them a snarky but warm welcome and use completeOnboarding tool to finish. Reference something they shared if possible.
                 """
             }
         }

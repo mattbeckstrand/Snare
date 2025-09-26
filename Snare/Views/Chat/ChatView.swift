@@ -73,6 +73,9 @@ struct ChatView: View {
                 if isOnboarding {
                     // Progress indicator
                     OnboardingProgressView()
+                        .onAppear {
+                            print("[ChatView] Onboarding header displayed - Skip button should be visible")
+                        }
                 } else {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Music Assistant")
@@ -97,8 +100,14 @@ struct ChatView: View {
                     Button("Skip") {
                         viewModel.skipOnboarding()
                     }
-                    .font(.system(size: 14))
-                    .foregroundColor(.secondary)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundColor(.blue)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(Color.blue.opacity(0.1))
+                    )
                 }
             }
             .padding(.horizontal, 20)
