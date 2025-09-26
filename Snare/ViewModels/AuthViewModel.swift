@@ -337,6 +337,10 @@ class AuthViewModel: ObservableObject {
         Task {
             do {
                 _ = try await authService.signInWithAppleNative()
+                
+                // Apply any pending pre-auth onboarding data
+                await applyPendingPreAuthData()
+                
                 await MainActor.run {
                     self.isLoading = false
                 }
@@ -360,6 +364,10 @@ class AuthViewModel: ObservableObject {
         Task {
             do {
                 _ = try await authService.signInWithGoogle()
+                
+                // Apply any pending pre-auth onboarding data
+                await applyPendingPreAuthData()
+                
                 await MainActor.run {
                     self.isLoading = false
                 }
@@ -373,6 +381,17 @@ class AuthViewModel: ObservableObject {
                     }
                 }
             }
+        }
+    }
+
+    /// Apply any pending pre-authentication onboarding data to the user's profile
+    private func applyPendingPreAuthData() async {
+        do {
+            try await OnboardingDataService.shared.applyPendingDataIfNeeded()
+            print("[AuthViewModel] Successfully applied pending pre-auth data")
+        } catch {
+            print("[AuthViewModel] Failed to apply pending pre-auth data: \(error)")
+            // Don't throw - this shouldn't block successful authentication
         }
     }
 

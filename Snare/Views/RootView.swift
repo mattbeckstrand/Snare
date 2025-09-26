@@ -5,6 +5,8 @@ struct RootView: View {
     @StateObject private var deepLinkService = DeepLinkService.shared
     @StateObject private var appConfig = AppConfig.shared
     @StateObject private var startupManager = StartupPerformanceManager.shared
+    @StateObject private var preAuthState = PreAuthOnboardingState.shared
+    @State private var showPreAuthOnboarding = false
     
     var body: some View {
         Group {
@@ -45,26 +47,35 @@ struct RootView: View {
                 if deepLinkService.shouldShowPasswordReset {
                     AppColors.background.ignoresSafeArea()
                 } else {
-                    // Any authentication errors are now displayed directly on the login screen.
-                    switch authViewModel.authState {
-                case .signedOut:
-                    AuthView()
-        .environmentObject(authViewModel)
-                case .complete, .onboardingProfile, .onboardingPlatform, .onboardingNotifications, .onboardingWelcome:
-                    ZStack {
-                        AppColors.background.ignoresSafeArea()
-                        ContentView()
-                            .background(Color.clear)
-                    }
-                        .environmentObject(authViewModel)
-                        .environmentObject(deepLinkService)
-                default:
-                    ZStack {
-                        AppColors.background.ignoresSafeArea()
-                        ProgressView("Loading...")
+                    // Check if user needs pre-authentication onboarding
+                    if !preAuthState.hasSeenPreAuthOnboarding && authViewModel.authState == .signedOut {
+                        PreAuthOnboardingView()
+                            .environmentObject(authViewModel)
+                            .onReceive(NotificationCenter.default.publisher(for: .preAuthOnboardingCompleted)) { _ in
+                                // This will trigger when pre-auth onboarding is completed
+                            }
+                    } else {
+                        // Any authentication errors are now displayed directly on the login screen.
+                        switch authViewModel.authState {
+                        case .signedOut:
+                            AuthView()
+                .environmentObject(authViewModel)
+                        case .complete, .onboardingProfile, .onboardingPlatform, .onboardingNotifications, .onboardingWelcome:
+                            ZStack {
+                                AppColors.background.ignoresSafeArea()
+                                ContentView()
+                                    .background(Color.clear)
+                            }
+                                .environmentObject(authViewModel)
+                                .environmentObject(deepLinkService)
+                        default:
+                            ZStack {
+                                AppColors.background.ignoresSafeArea()
+                                ProgressView("Loading...")
+                            }
+                        }
                     }
                 }
-            }
         }
         }
         .fullScreenCover(isPresented: $deepLinkService.shouldShowPasswordReset) {

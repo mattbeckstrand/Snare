@@ -57,6 +57,17 @@ class OnboardingTools: ObservableObject {
         )),
         
         AITool(function: AIFunction(
+            name: "uploadProfilePicture",
+            description: "Guide user to upload a profile picture",
+            parameters: AIParameters(
+                properties: [
+                    "instruction": AIProperty(type: "string", description: "Instruction to user about uploading profile picture")
+                ],
+                required: ["instruction"]
+            )
+        )),
+        
+        AITool(function: AIFunction(
             name: "connectMusicAccount",
             description: "Guide user to connect their music streaming account",
             parameters: AIParameters(
@@ -119,6 +130,8 @@ class OnboardingTools: ObservableObject {
                 result = try await updateBio(arguments: arguments)
             case "updateWebsiteLink":
                 result = try await updateWebsiteLink(arguments: arguments)
+            case "uploadProfilePicture":
+                result = try await uploadProfilePicture(arguments: arguments)
             case "connectMusicAccount":
                 result = try await connectMusicAccount(arguments: arguments)
             case "createFirstReview":
@@ -214,6 +227,28 @@ class OnboardingTools: ObservableObject {
             print("[OnboardingTools] Failed to update website link: \(error)")
             throw OnboardingToolError.executionFailed("Failed to update website link: \(error.localizedDescription)")
         }
+    }
+    
+    private func uploadProfilePicture(arguments: [String: Any]) async throws -> String {
+        // For now, we'll provide instructions to the user about uploading a profile picture
+        // TODO: Implement actual image upload functionality with camera/photo library picker
+        
+        let instruction = arguments["instruction"] as? String ?? "Upload a profile picture"
+        print("[OnboardingTools] Providing profile picture upload instruction: '\(instruction)'")
+        
+        // In a full implementation, this would:
+        // 1. Trigger a notification to show an image picker
+        // 2. Handle the selected image upload to storage
+        // 3. Update the user's avatar_url in their profile
+        
+        // For now, we'll post a notification that the UI can handle
+        NotificationCenter.default.post(
+            name: NSNotification.Name("ShowProfilePictureUpload"), 
+            object: nil,
+            userInfo: ["instruction": instruction]
+        )
+        
+        return "📸 Great idea! Tap on your profile picture area above to upload a photo from your camera or photo library. A good profile pic helps people recognize you!"
     }
     
     private func connectMusicAccount(arguments: [String: Any]) async throws -> String {

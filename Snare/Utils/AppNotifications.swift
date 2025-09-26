@@ -37,8 +37,10 @@ extension Notification.Name {
     static let DiscoveryCommentAdded = Notification.Name("DiscoveryCommentAdded")
     static let DiscoveryCommentDeleted = Notification.Name("DiscoveryCommentDeleted")
 
-    // Auth
+    // Auth & Onboarding
     static let sessionRestorationFailed = Notification.Name("sessionRestorationFailed")
+    static let preAuthOnboardingCompleted = Notification.Name("preAuthOnboardingCompleted")
+    static let onboardingCompleted = Notification.Name("onboardingCompleted")
 
     // Playlists
     static let PlaylistsUpdated = Notification.Name("PlaylistsUpdated")
