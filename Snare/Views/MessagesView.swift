@@ -40,7 +40,7 @@ struct MessagesView: View {
                         ScrollView {
                             LazyVStack(spacing: 12) {
                                 ForEach(viewModel.items) { item in
-                                    NavigationLink(destination: ConversationThreadView(viewModel: ConversationThreadViewModel(conversationId: item.conversation.id))) {
+                                    Button(action: { activeConversationId = item.conversation.id }) {
                                         ConversationRowView(
                                             title: item.otherParticipant?.displayName ?? item.otherParticipant?.username ?? "Conversation",
                                             subtitle: {
@@ -57,6 +57,7 @@ struct MessagesView: View {
                                             isUnread: item.unreadFromOtherCount > 0
                                         )
                                     }
+                                    .buttonStyle(.plain)
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 4)
