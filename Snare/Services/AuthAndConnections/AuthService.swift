@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import Supabase
 import SwiftUI
+import GoogleSignIn
 
 @MainActor
 class AuthService {
@@ -271,6 +272,51 @@ class AuthService {
         }
     }
     
+    /// Google Sign In (OAuth flow through Supabase)
+    func signInWithGoogle() async throws -> Session {
+        guard let client = client else {
+            throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
+        }
+        
+        do {
+            let credential = try await GoogleSignInService.shared.triggerGoogleLogin()
+            
+            guard let idToken = credential.idToken else {
+                throw NSError(domain: "AuthService", code: -1, userInfo: [NSLocalizedDescriptionKey: "No ID token received from Google"])
+            }
+            
+            // Use Supabase's signInWithIdToken for Google ID tokens
+            // This verifies the token with Google and creates/retrieves the user
+            let session = try await client.auth.signInWithIdToken(
+                credentials: .init(
+                    provider: .google,
+                    idToken: idToken,
+                    accessToken: credential.accessToken
+                )
+            )
+            
+            await MainActor.run {
+                self.session = session
+                print("[AuthService] Google Sign In success user=\(session.user.id.uuidString.prefix(8)) token=\(session.accessToken.prefix(8))…")
+            }
+            
+            // If this is the first sign-in and we have user details, store them
+            if let email = credential.email,
+               let fullName = credential.fullName {
+                await updateUserProfileWithGoogleData(email: email, fullName: fullName, profileImageURL: credential.profileImageURLString)
+            }
+            
+            // Register device token after sign in
+            await PushNotificationService.shared.registerDeviceTokenIfNeeded()
+            
+            return session
+            
+        } catch {
+            print("[AuthService] Failed to process Google credential: \(error)")
+            throw error
+        }
+    }
+    
     /// Native Sign in with Apple using ASAuthorizationController
     /// This provides the native Face ID / Touch ID experience
     func signInWithAppleNative() async throws -> Session {
@@ -358,6 +404,46 @@ class AuthService {
             
         } catch {
             print("[AuthService] Failed to update profile with Apple data: \(error)")
+            // Don't throw here as this is not critical to the sign-in flow
+        }
+    }
+    
+    private func updateUserProfileWithGoogleData(email: String, fullName: String, profileImageURL: String?) async {
+        // Update the user's profile with Google-provided data if available
+        // This is particularly useful for first-time sign-ins
+        do {
+            guard let userId = self.session?.user.id else { return }
+            
+            // Check if profile already exists and has display name
+            if let existingProfile = try? await ProfileService.shared.fetchCurrentUserProfileAsync(),
+               let displayName = existingProfile.display_name,
+               !displayName.isEmpty {
+                print("[AuthService] Profile already has display name, skipping Google data update")
+                return
+            }
+            
+            // Prepare update data
+            var updateData: [String: Any] = [
+                "display_name": fullName,
+                "email": email
+            ]
+            
+            // Add profile image URL if available
+            if let profileImageURL = profileImageURL {
+                updateData["profile_image_url"] = profileImageURL
+            }
+            
+            // Update profile with Google-provided information
+            try await client?
+                .from("profiles")
+                .update(updateData)
+                .eq("id", value: userId)
+                .execute()
+            
+            print("[AuthService] Updated profile with Google data: name=\(fullName), email=\(email)")
+            
+        } catch {
+            print("[AuthService] Failed to update profile with Google data: \(error)")
             // Don't throw here as this is not critical to the sign-in flow
         }
     }

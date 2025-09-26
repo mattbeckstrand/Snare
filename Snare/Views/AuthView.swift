@@ -136,6 +136,10 @@ struct AuthView: View {
             ConnectedSignInWithAppleButton(style: .native)
                 .environmentObject(authViewModel)
             
+            // Google Sign In button
+            ConnectedGoogleSignInButton(style: .native)
+                .environmentObject(authViewModel)
+            
             // Divider with "or" text
             HStack {
                 VStack { Divider() }

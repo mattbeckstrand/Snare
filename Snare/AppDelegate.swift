@@ -2,6 +2,7 @@ import UIKit
 import PostHog
 import SwiftUI
 import UserNotifications
+import GoogleSignIn
 
 class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     
@@ -28,7 +29,70 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         // Optional: basic launch event
         PostHogSDK.shared.capture("app_open")
         
+        // Configure Google Sign-In
+        configureGoogleSignIn()
+        
         return true
+    }
+    
+    // MARK: - Google Sign-In Configuration
+    
+    private func configureGoogleSignIn() {
+        guard let path = Bundle.main.path(forResource: "GoogleService-Info", ofType: "plist"),
+              let plist = NSDictionary(contentsOfFile: path),
+              let clientId = plist["CLIENT_ID"] as? String else {
+            // Fallback to Info.plist configuration
+            guard let clientId = getClientIdFromInfoPlist() else {
+                print("[AppDelegate] Warning: No Google client ID found in GoogleService-Info.plist or Info.plist")
+                return
+            }
+            guard let config = GIDConfiguration(clientID: clientId) else {
+                print("[AppDelegate] Error: Failed to create GIDConfiguration")
+                return
+            }
+            GIDSignIn.sharedInstance.configuration = config
+            return
+        }
+        
+        guard let config = GIDConfiguration(clientID: clientId) else {
+            print("[AppDelegate] Error: Failed to create GIDConfiguration")
+            return
+        }
+        
+        GIDSignIn.sharedInstance.configuration = config
+        print("[AppDelegate] Google Sign-In configured successfully")
+    }
+    
+    /// Get client ID from Info.plist as fallback
+    private func getClientIdFromInfoPlist() -> String? {
+        // Extract client ID from URL scheme in Info.plist
+        guard let urlTypes = Bundle.main.object(forInfoDictionaryKey: "CFBundleURLTypes") as? [[String: Any]] else {
+            return nil
+        }
+        
+        for urlType in urlTypes {
+            if let schemes = urlType["CFBundleURLSchemes"] as? [String] {
+                for scheme in schemes {
+                    if scheme.contains("googleusercontent.apps") {
+                        // Extract client ID from reverse URL scheme
+                        return scheme
+                    }
+                }
+            }
+        }
+        return nil
+    }
+    
+    // MARK: - URL Handling for OAuth Callbacks
+    
+    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        // Handle Google Sign-In callbacks
+        if GIDSignIn.sharedInstance.handle(url) {
+            return true
+        }
+        
+        // Handle other URL schemes (Spotify, Apple, etc.)
+        return false
     }
     
     // MARK: - Push Notification Methods
