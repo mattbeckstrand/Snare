@@ -352,6 +352,29 @@ class AuthViewModel: ObservableObject {
             }
         }
     }
+    
+    func signInWithGoogle() {
+        isLoading = true
+        error = nil
+        
+        Task {
+            do {
+                _ = try await authService.signInWithGoogle()
+                await MainActor.run {
+                    self.isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    self.isLoading = false
+                    if let authError = error as? AuthError {
+                        self.error = authError.localizedDescription
+                    } else {
+                        self.error = error.localizedDescription
+                    }
+                }
+            }
+        }
+    }
 
     func resendConfirmationEmail() {
         guard let email = pendingSignupEmail, !email.isEmpty else { return }
