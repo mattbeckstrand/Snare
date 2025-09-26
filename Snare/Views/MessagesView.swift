@@ -25,20 +25,21 @@ struct MessagesView: View {
                 Group {
                     if viewModel.isLoading {
                         ScrollView {
-                            LazyVStack(spacing: 12) {
+                            LazyVStack(spacing: 8) {
                                 ForEach(0..<6, id: \.self) { _ in
                                     ConversationRowSkeleton()
                                         .padding(.horizontal, 16)
+                                        .overlay(Divider().padding(.leading, 72), alignment: .bottom)
                                 }
                             }
-                            .padding(.top, 16)
+                            .padding(.top, 8)
                         }
                         .scrollIndicators(.hidden)
                     } else if viewModel.items.isEmpty {
                         emptyState
                     } else {
                         ScrollView {
-                            LazyVStack(spacing: 12) {
+                            LazyVStack(spacing: 0) {
                                 ForEach(viewModel.items) { item in
                                     Button(action: { activeConversationId = item.conversation.id }) {
                                         ConversationRowView(
@@ -58,9 +59,9 @@ struct MessagesView: View {
                                         )
                                     }
                                     .buttonStyle(.plain)
+                                    .padding(.horizontal, 16)
+                                    .overlay(Divider().padding(.leading, 72), alignment: .bottom)
                                 }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 4)
                             }
                         }
                         .scrollIndicators(.hidden)
@@ -121,6 +122,16 @@ struct MessagesView: View {
         }
         .onAppear { viewModel.load(); viewModel.startRealtime() }
         .onDisappear { viewModel.stopRealtime() }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 20, coordinateSpace: .local)
+                .onEnded { value in
+                    let isFromLeftEdge = value.startLocation.x < 24
+                    let isHorizontalSwipe = value.translation.width > 80 && abs(value.translation.height) < 100
+                    if isFromLeftEdge && isHorizontalSwipe {
+                        dismissSelf()
+                    }
+                }
+        )
         .fullScreenCover(isPresented: $showingSearch, onDismiss: {
             // When the search closes, if a user was chosen, the hidden link will push the launcher
         }) {

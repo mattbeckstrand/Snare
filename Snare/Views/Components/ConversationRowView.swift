@@ -49,16 +49,7 @@ struct ConversationRowView: View {
                     .lineLimit(2)
             }
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(UIColor.systemBackground))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
-        )
-        .shadow(color: Color.black.opacity(0.03), radius: 3, x: 0, y: 1)
+        .padding(.vertical, 8)
         .contentShape(Rectangle())
     }
 
@@ -110,16 +101,7 @@ struct ConversationRowSkeleton: View {
                     .shimmer()
             }
         }
-        .padding(14)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(UIColor.systemBackground))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.06), lineWidth: 0.5)
-        )
-        .shadow(color: Color.black.opacity(0.03), radius: 3, x: 0, y: 1)
+        .padding(.vertical, 8)
     }
 }
 
