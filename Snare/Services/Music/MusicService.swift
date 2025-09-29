@@ -131,7 +131,66 @@ class MusicService {
             throw NSError(domain: "MusicService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
         
-        // Check if song already exists (by canonical ID)
+        // FIRST: Check if song already exists by platform IDs to prevent unique constraint violations
+        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            let existingBySpotify: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("spotify_id", value: spotifyId)
+                .limit(1)
+                .execute()
+                .value
+            
+            if let existingSong = existingBySpotify.first {
+                // Song exists with this Spotify ID - update missing platform data
+                var updateData: [String: String] = [:]
+                if let appleMusicId = song.appleMusicId, existingSong.appleMusicId == nil {
+                    updateData["apple_music_id"] = appleMusicId
+                }
+                if let isrc = song.isrc, existingSong.isrc == nil {
+                    updateData["isrc"] = isrc
+                }
+                if !updateData.isEmpty {
+                    try await client.database
+                        .from("songs")
+                        .update(updateData)
+                        .eq("id", value: existingSong.id.uuidString)
+                        .execute()
+                }
+                return
+            }
+        }
+        
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            let existingByApple: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("apple_music_id", value: appleMusicId)
+                .limit(1)
+                .execute()
+                .value
+            
+            if let existingSong = existingByApple.first {
+                // Song exists with this Apple Music ID - update missing platform data
+                var updateData: [String: String] = [:]
+                if let spotifyId = song.spotifyId, existingSong.spotifyId == nil {
+                    updateData["spotify_id"] = spotifyId
+                }
+                if let isrc = song.isrc, existingSong.isrc == nil {
+                    updateData["isrc"] = isrc
+                }
+                if !updateData.isEmpty {
+                    try await client.database
+                        .from("songs")
+                        .update(updateData)
+                        .eq("id", value: existingSong.id.uuidString)
+                        .execute()
+                }
+                return
+            }
+        }
+        
+        // SECOND: Check if song already exists (by canonical ID)
         let existing: [Song] = try await client.database
             .from("songs")
             .select()
@@ -166,7 +225,7 @@ class MusicService {
             return
         }
         
-        // New song - insert it
+        // THIRD: New song - insert it
         let songMeta = SongMetadata(
             id: song.id,
             title: song.title,

@@ -1122,6 +1122,63 @@ class ProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol, Rep
                 await self?.forceRefreshUserFavorites()
             }
         }
+        
+        // Listen for review deletion to immediately remove from UI
+        NotificationCenter.default.addObserver(
+            forName: .reviewDeleted,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self = self else { return }
+            let deletedId: String? = {
+                if let idStr = notification.object as? String { return idStr }
+                if let idUuid = notification.object as? UUID { return idUuid.uuidString }
+                return nil
+            }()
+            guard let deletedId = deletedId else { return }
+            
+            Task { @MainActor in
+                // Find the deleted review to determine its type
+                let deletedReview = self.userFavorites.first { $0.id.uuidString == deletedId }
+                
+                // Immediately remove from userFavorites array
+                let removedCount = self.userFavorites.count
+                self.userFavorites.removeAll { $0.id.uuidString == deletedId }
+                let newCount = self.userFavorites.count
+                
+                // Update cached review count if a review was actually removed
+                if newCount < removedCount {
+                    self.cachedReviewCount = max(0, self.cachedReviewCount - 1)
+                    // Persist the updated count
+                    if let uid = self.user?.id ?? AuthService.shared.session?.user.id.uuidString {
+                        CacheService.shared.save(object: self.cachedReviewCount, for: "user_review_count_\(uid)")
+                    }
+                }
+                
+                // Also remove from type-specific arrays if applicable
+                if let review = deletedReview {
+                    switch review.itemType {
+                    case "song":
+                        if let song = review.toSong() {
+                            self.favoriteSongs.removeAll { $0.id == song.id }
+                        }
+                    case "album":
+                        if let album = review.toAlbum() {
+                            self.favoriteAlbums.removeAll { $0.id == album.id }
+                        }
+                    case "artist":
+                        if let artist = review.artist {
+                            self.favoriteArtists.removeAll { $0 == artist }
+                        }
+                    default:
+                        break
+                    }
+                }
+                
+                // Also refresh to ensure complete sync
+                await self.forceRefreshUserFavorites()
+            }
+        }
     }
 
     // MARK: - Load Top Albums Using Database RPC with caching

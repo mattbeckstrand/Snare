@@ -1053,6 +1053,8 @@ struct ProfileView: View {
             }
             // Refresh reviews tab when a review is deleted anywhere in the app
             .onReceive(NotificationCenter.default.publisher(for: .reviewDeleted)) { _ in
+                // Clear tab number cache to update counts immediately
+                clearTabNumberCache()
                 Task {
                     await viewModel.forceRefreshUserFavorites()
                 }

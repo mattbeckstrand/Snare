@@ -537,10 +537,42 @@ class UnifiedReviewService: ObservableObject {
         guard let client = client else {
             throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
         }
-        // First try to get the canonical song ID (this will find existing songs)
+        
+        // FIRST: Check if song already exists by platform IDs (Spotify/Apple Music) 
+        // This prevents duplicate key violations on the spotify_id unique constraint
+        if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
+            let existingBySpotify: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("spotify_id", value: spotifyId)
+                .limit(1)
+                .execute()
+                .value
+            
+            if let existingSong = existingBySpotify.first {
+                // Song already exists with this Spotify ID, return its ID
+                return existingSong.id
+            }
+        }
+        
+        if let appleMusicId = song.appleMusicId, !appleMusicId.isEmpty {
+            let existingByApple: [Song] = try await client.database
+                .from("songs")
+                .select()
+                .eq("apple_music_id", value: appleMusicId)
+                .limit(1)
+                .execute()
+                .value
+            
+            if let existingSong = existingByApple.first {
+                // Song already exists with this Apple Music ID, return its ID
+                return existingSong.id
+            }
+        }
+        
+        // SECOND: Get canonical ID and check if it exists
         let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
         
-        // Check if the song actually exists in the songs table
         let existingSongs: [Song] = try await client.database
             .from("songs")
             .select()
@@ -553,7 +585,7 @@ class UnifiedReviewService: ObservableObject {
             return existingSong.id
         }
         
-        // Song doesn't exist, so we need to create it
+        // THIRD: Song doesn't exist anywhere, create it
         let songInsert = Song(
             id: canonicalSongId,
             title: song.title,
