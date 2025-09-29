@@ -15,16 +15,27 @@ struct FeedItemRow: View {
         case .listening:
             EmptyView()
         case .review(let review, let profile):
-            FeedReviewCard(
-                favorite: review,
-                profile: profile,
-                onUserTapped: { onUserTapped?(profile.id) },
-                onCardTapped: { onCardTapped?() },
-                onAlbumArtTapped: { onAlbumArtTapped?() },
-                onCommentTapped: { onCommentTapped?() },
-                onDelete: { if let onDeleteReview { onDeleteReview(review) } }
-            )
-            .buttonStyle(PlainButtonStyle())
+            if review.itemType == "playlist" {
+                FeedPlaylistCard(
+                    favorite: review,
+                    profile: profile,
+                    onUserTapped: { onUserTapped?(profile.id) },
+                    onCardTapped: { onCardTapped?() },
+                    onDelete: { if let onDeleteReview { onDeleteReview(review) } }
+                )
+                .buttonStyle(PlainButtonStyle())
+            } else {
+                FeedReviewCard(
+                    favorite: review,
+                    profile: profile,
+                    onUserTapped: { onUserTapped?(profile.id) },
+                    onCardTapped: { onCardTapped?() },
+                    onAlbumArtTapped: { onAlbumArtTapped?() },
+                    onCommentTapped: { onCommentTapped?() },
+                    onDelete: { if let onDeleteReview { onDeleteReview(review) } }
+                )
+                .buttonStyle(PlainButtonStyle())
+            }
         case .discovery(let discovery, let profile):
             FeedDiscoveryCompactCard(
                 discovery: discovery,

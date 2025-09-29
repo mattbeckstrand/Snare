@@ -332,18 +332,11 @@ struct FeedReviewCard: View {
                         do {
                             let full = favorite.review ?? ""
                             let textToShow = isExpanded ? full : snippet
-                            if let attributed = try? AttributedString(markdown: textToShow) {
-                                Text(attributed)
-                                    .foregroundColor(.primary)
-                                    .lineLimit(nil)
-                                    .multilineTextAlignment(.leading)
-                            } else {
-                                Text(textToShow)
-                                    .appTextStyle(.secondary)
-                                    .foregroundColor(.primary)
-                                    .lineLimit(nil)
-                                    .multilineTextAlignment(.leading)
-                            }
+                            let attributed = AttributedString(markdownPreservingWhitespace: textToShow)
+                            Text(attributed)
+                                .foregroundColor(.primary)
+                                .lineLimit(nil)
+                                .multilineTextAlignment(.leading)
                         }
                         
                         // Show more/less button

@@ -38,12 +38,37 @@ class AuthViewModel: ObservableObject {
     private let authService = AuthService.shared
     private let profileService = ProfileService.shared
     private let supabaseService = SupabaseService.shared
+    private var isSigningOut = false
+    private let lastKnownAuthStateKey = "last_known_auth_state"
+    private var hasInitializedFromCache = false
     
     // PHASE 1 OPTIMIZATION: Cache authentication state to avoid repeated checks
     private var hasCheckedInitialSession = false
     private var cachedAuthState: AuthState?
     
     init() {
+        // Initialize from last known state to avoid login flash on startup
+        if let cached = UserDefaults.standard.string(forKey: lastKnownAuthStateKey) {
+            switch cached {
+            case "complete":
+                self.authState = .complete
+                self.isAuthenticated = true
+            case "onboardingProfile":
+                self.authState = .onboardingProfile
+            case "onboardingPlatform":
+                self.authState = .onboardingPlatform
+            case "onboardingNotifications":
+                self.authState = .onboardingNotifications
+            case "onboardingWelcome":
+                self.authState = .onboardingWelcome
+            case "signedOut":
+                self.authState = .signedOut
+            default:
+                break
+            }
+            hasInitializedFromCache = true
+        }
+
         listenToAuthState()
         
         // Listen for session restoration failures
@@ -91,9 +116,32 @@ class AuthViewModel: ObservableObject {
                         }
                     case .signedOut:
                         self.authService.session = nil
-                        self.authState = .signedOut
-                        // Reset PostHog identity
-                        PostHogSDK.shared.reset()
+                        if self.isSigningOut {
+                            self.isSigningOut = false
+                            self.updateLastKnownAuthState(.signedOut)
+                            self.authState = .signedOut
+                            PostHogSDK.shared.reset()
+                        } else {
+                            Task {
+                                await self.authService.restoreSession()
+                                await MainActor.run {
+                                    if self.authService.getCurrentSession() != nil {
+                                        return
+                                    }
+                                    if self.authState == .signedOut, let cached = UserDefaults.standard.string(forKey: self.lastKnownAuthStateKey) {
+                                        switch cached {
+                                        case "complete": self.authState = .complete
+                                        case "onboardingProfile": self.authState = .onboardingProfile
+                                        case "onboardingPlatform": self.authState = .onboardingPlatform
+                                        case "onboardingNotifications": self.authState = .onboardingNotifications
+                                        case "onboardingWelcome": self.authState = .onboardingWelcome
+                                        default: break
+                                        }
+                                    }
+                                    self.error = "Your session needs refresh. Please retry; you won't be logged out."
+                                }
+                            }
+                        }
                     case .userUpdated:
                         if let session = session {
                             self.authService.session = session
@@ -112,32 +160,44 @@ class AuthViewModel: ObservableObject {
             self.isLoadingOnboarding = true
         }
         
-        // PHASE 1 OPTIMIZATION: Use cached auth state if available
-        if let cachedState = cachedAuthState {
+        // Prefer cached auth state for UI continuity while we restore in background
+        if let cachedState = cachedAuthState, !hasInitializedFromCache {
             await MainActor.run {
                 self.authState = cachedState
-                self.isLoadingOnboarding = false
                 if cachedState == .complete {
                     self.isAuthenticated = true
                 }
             }
-            return
         }
-        
-        // PHASE 1 OPTIMIZATION: Use a shorter initial wait to unblock UI quickly
-        // Auth restoration will continue in background if needed
-        try? await Task.sleep(nanoseconds: 150_000_000) // 0.15 seconds
-        
+
         if let _ = authService.session {
             await MainActor.run {
                 self.isAuthenticated = true
             }
             await checkOnboardingStateOptimized()
         } else {
-            await MainActor.run {
-                self.isLoadingOnboarding = false
-                self.authState = .signedOut
-                self.cachedAuthState = .signedOut
+            // Attempt a restore synchronously; do not mark signedOut on failure
+            await authService.restoreSession()
+            if authService.getCurrentSession() != nil {
+                await MainActor.run { self.isAuthenticated = true }
+                await checkOnboardingStateOptimized()
+            } else {
+                // Keep user in-app: end loading but retain last known state; do not set signedOut
+                await MainActor.run {
+                    self.isLoadingOnboarding = false
+                    if let cached = UserDefaults.standard.string(forKey: self.lastKnownAuthStateKey) {
+                        switch cached {
+                        case "complete":
+                            self.authState = .complete
+                            self.isAuthenticated = true
+                        case "onboardingProfile": self.authState = .onboardingProfile
+                        case "onboardingPlatform": self.authState = .onboardingPlatform
+                        case "onboardingNotifications": self.authState = .onboardingNotifications
+                        case "onboardingWelcome": self.authState = .onboardingWelcome
+                        default: break
+                        }
+                    }
+                }
             }
         }
         
@@ -178,6 +238,7 @@ class AuthViewModel: ObservableObject {
                     self.isLoadingOnboarding = false
                     self.authState = .complete
                     self.cachedAuthState = .complete
+                    self.updateLastKnownAuthState(.complete)
                 }
                 return
             }
@@ -194,6 +255,7 @@ class AuthViewModel: ObservableObject {
                 self.isLoadingOnboarding = false
                 self.authState = state
                 self.cachedAuthState = state
+                self.updateLastKnownAuthState(state)
             }
             return
             
@@ -209,12 +271,13 @@ class AuthViewModel: ObservableObject {
                     self.user = nil
                     self.authState = .signedOut
                     self.cachedAuthState = .signedOut
+                    self.updateLastKnownAuthState(.signedOut)
                 }
             } else {
+                // Transient error: keep the user in-app and allow retry
                 await MainActor.run {
                     self.isLoadingOnboarding = false
-                    self.authState = .signedOut
-                    self.cachedAuthState = .signedOut
+                    self.error = "We couldn't load your profile. Please retry shortly."
                 }
             }
         }
@@ -240,6 +303,7 @@ class AuthViewModel: ObservableObject {
         await MainActor.run {
             self.authState = .onboardingWelcome
             self.cachedAuthState = .onboardingWelcome
+            self.updateLastKnownAuthState(.onboardingWelcome)
         }
     }
     
@@ -248,6 +312,7 @@ class AuthViewModel: ObservableObject {
         await MainActor.run {
             self.authState = .onboardingNotifications
             self.cachedAuthState = .onboardingNotifications
+            self.updateLastKnownAuthState(.onboardingNotifications)
         }
     }
     
@@ -368,11 +433,13 @@ class AuthViewModel: ObservableObject {
     func signOut() {
         Task {
             do {
+                await MainActor.run { self.isSigningOut = true }
                 try await authService.signOut()
                 await MainActor.run {
                     self.isAuthenticated = false
                     self.authState = .signedOut
                     self.user = nil
+                    self.updateLastKnownAuthState(.signedOut)
                     
                     // Reset all relevant services and view models
                     MusicPlatformAuthViewModel.shared.reset()
@@ -754,5 +821,19 @@ class AuthViewModel: ObservableObject {
         passwordResetEmail = ""
         passwordResetSent = false
         error = nil
+    }
+
+    // MARK: - Helpers
+    private func updateLastKnownAuthState(_ state: AuthState) {
+        let value: String
+        switch state {
+        case .complete: value = "complete"
+        case .onboardingProfile: value = "onboardingProfile"
+        case .onboardingPlatform: value = "onboardingPlatform"
+        case .onboardingNotifications: value = "onboardingNotifications"
+        case .onboardingWelcome: value = "onboardingWelcome"
+        case .signedOut: value = "signedOut"
+        }
+        UserDefaults.standard.set(value, forKey: lastKnownAuthStateKey)
     }
 } 

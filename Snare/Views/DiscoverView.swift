@@ -26,6 +26,10 @@ struct DiscoverView: View {
     @StateObject private var homeViewCache = HomeViewCacheManager.shared
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
+    
+    // Unified loading state for coordinated data loading
+    @State private var isFriendsDataLoaded: Bool = false
+    @State private var hasCompletedInitialLoad: Bool = false
 
 
 
@@ -102,23 +106,16 @@ struct DiscoverView: View {
                 await preloadDiscoverProfileImages()
             }
             
-            // Always perform a quick refresh when the Discover tab becomes visible
-            Task.detached(priority: .background) {
-                await viewModel.refreshContent(force: true)
-            }
-            
-            // Load friends data for the carousel
-            Task.detached(priority: .background) {
-                // Refresh following users for the avatar carousel
-                _ = await homeViewCache.getFollowingUsers()
-                
-                // Update new music indicators
-                await newMusicService.quickUpdateIndicators()
-            }
-            
-            // Ensure scenarios feed loads when Discover appears
-            Task {
-                await loadScenariosFeed()
+            // Coordinated initial load: Load all data sources in parallel
+            if !hasCompletedInitialLoad {
+                Task {
+                    await performInitialLoad()
+                }
+            } else {
+                // Subsequent visits: refresh in background without blocking UI
+                Task.detached(priority: .background) {
+                    await refreshAllDataInBackground()
+                }
             }
             
             // NOTE: Notification permissions are now handled in dedicated onboarding step
@@ -349,9 +346,13 @@ struct DiscoverView: View {
 // MARK: - Scenarios-only feed
 extension DiscoverView {
     private var isInitialDiscoverLoading: Bool {
-        // Treat as initial loading when either Discover content or Scenarios are loading
-        // and there is no scenarios content yet. Avoid when actively searching.
-        return (viewModel.isLoading || isLoadingScenariosFeed) && scenariosFeed.isEmpty && !viewModel.showingSearch
+        // Unified loading check: wait for ALL data sources before showing content
+        // This prevents layout glitches during first-time onboarding
+        let isAnyLoading = viewModel.isLoading || isLoadingScenariosFeed || !isFriendsDataLoaded
+        let hasNoContent = scenariosFeed.isEmpty && homeViewCache.presentedFollowingUsers.isEmpty
+        let isFirstLoad = !hasCompletedInitialLoad
+        
+        return isFirstLoad && isAnyLoading && hasNoContent && !viewModel.showingSearch
     }
 
     private var initialLoadingView: some View {
@@ -408,18 +409,66 @@ extension DiscoverView {
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
-                .task { 
-                    if scenariosFeed.isEmpty {
-                        #if DEBUG
-                        print("[Discover] Triggering initial scenarios load from task")
-                        #endif
-                        await loadScenariosFeed() 
-                    }
-                }
             }
         }
     }
 
+    /// Coordinated initial load that waits for all data sources
+    private func performInitialLoad() async {
+        #if DEBUG
+        print("[Discover] Starting coordinated initial load...")
+        #endif
+        
+        // Load all data sources in parallel
+        await withTaskGroup(of: Void.self) { group in
+            // Load discover content
+            group.addTask {
+                await self.viewModel.refreshContent(force: true)
+            }
+            
+            // Load scenarios
+            group.addTask {
+                await self.loadScenariosFeed()
+            }
+            
+            // Load friends data
+            group.addTask {
+                _ = await self.homeViewCache.getFollowingUsers()
+                await self.newMusicService.quickUpdateIndicators()
+                await MainActor.run {
+                    self.isFriendsDataLoaded = true
+                }
+            }
+        }
+        
+        // Mark initial load as complete
+        await MainActor.run {
+            self.hasCompletedInitialLoad = true
+        }
+        
+        #if DEBUG
+        print("[Discover] Coordinated initial load complete")
+        #endif
+    }
+    
+    /// Background refresh for subsequent visits
+    private func refreshAllDataInBackground() async {
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                await self.viewModel.refreshContent(force: true)
+            }
+            
+            group.addTask {
+                await self.loadScenariosFeed()
+            }
+            
+            group.addTask {
+                _ = await self.homeViewCache.getFollowingUsers()
+                await self.newMusicService.quickUpdateIndicators()
+            }
+        }
+    }
+    
     private func loadScenariosFeed() async {
         // Basic guard: avoid overlapping fetches and honor a short TTL (15s)
         if isFetchingScenariosFeed { return }

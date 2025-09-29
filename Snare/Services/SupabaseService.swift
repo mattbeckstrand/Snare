@@ -2344,6 +2344,51 @@ class SupabaseService: ObservableObject {
             .execute()
     }
 
+    // PLAYLIST POSTS: Create a playlist post in the reviews table for the feed
+    func createPlaylistPost(_ playlist: Playlist) async throws {
+        // Ensure authenticated
+        guard let user = authService.session?.user else {
+            throw NSError(domain: "AuthError", code: 401, userInfo: [NSLocalizedDescriptionKey: "User not authenticated"])
+        }
+        
+        // Build metadata for playlist card rendering
+        var metadata: [String: Any] = [
+            "share_type": "playlist",
+            "title": playlist.name,
+            "artist": playlist.owner ?? "",
+            "platform": playlist.platform,
+            "trackCount": playlist.trackCount,
+            "playlistId": playlist.id,
+            "platformId": playlist.platformId
+        ]
+        if let artwork = playlist.artworkUrl { metadata["artworkUrl"] = artwork }
+        
+        let metadataData = try JSONSerialization.data(withJSONObject: metadata)
+        let metadataJson = String(data: metadataData, encoding: .utf8)
+        
+        // Insert as a review row with item_type = "playlist"
+        let favorite = UserFavoriteInsert(
+            id: UUID().uuidString,
+            user_id: user.id.uuidString,
+            item_type: "playlist",
+            item_id: playlist.id,
+            song_id: nil,
+            display_order: 0,
+            created_at: Date().iso8601String,
+            item_metadata: metadataJson,
+            title: playlist.name,
+            artist: playlist.owner,
+            album: nil,
+            review: nil,
+            rating: nil
+        )
+        
+        try await client.database
+            .from("reviews")
+            .insert(favorite)
+            .execute()
+    }
+
 }
 
 // MARK: - Batch Last Listen

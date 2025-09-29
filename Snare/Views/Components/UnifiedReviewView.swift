@@ -423,15 +423,10 @@ struct UnifiedReviewView: View {
                         }
                         .padding(.bottom, 2)
                         ScrollView {
-                            if let attr = try? AttributedString(markdown: original) {
-                                Text(attr)
-                                    .foregroundColor(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                                Text(original)
-                                    .foregroundColor(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                            let attr = AttributedString(markdownPreservingWhitespace: original)
+                            Text(attr)
+                                .foregroundColor(.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .frame(maxHeight: 280)
                     }
@@ -570,25 +565,17 @@ struct UnifiedReviewView: View {
     private func reviewTextView(_ text: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             let displayed = displayReviewText(text)
-            let attributed: AttributedString? = {
+            let attributed: AttributedString = {
                 if cachedDisplayTextKey != displayed {
-                    cachedDisplayAttributed = try? AttributedString(markdown: displayed)
+                    cachedDisplayAttributed = AttributedString(markdownPreservingWhitespace: displayed)
                     cachedDisplayTextKey = displayed
                 }
-                return cachedDisplayAttributed
+                return cachedDisplayAttributed ?? AttributedString(markdownPreservingWhitespace: displayed)
             }()
-            if let attributed = attributed {
-                Text(attributed)
-                    .foregroundColor(.secondary)
-                    .lineLimit(reviewTextLineLimit)
-                    .multilineTextAlignment(.leading)
-            } else {
-                Text(displayed)
-                    .appTextStyle(.body)
-                    .foregroundColor(.secondary)
-                    .lineLimit(reviewTextLineLimit)
-                    .multilineTextAlignment(.leading)
-            }
+            Text(attributed)
+                .foregroundColor(.secondary)
+                .lineLimit(reviewTextLineLimit)
+                .multilineTextAlignment(.leading)
                 
                 // if shouldShowReadMore(text) {
                 //     Button(showFullReview ? "Show Less" : "Read More") {
@@ -1378,10 +1365,8 @@ struct UnifiedReviewView: View {
     // MARK: - Markdown <-> AttributedString helpers
     private func markdownToAttributed(_ markdown: String) -> NSAttributedString {
         if markdown.isEmpty { return NSAttributedString(string: "") }
-        if let attributed = try? AttributedString(markdown: markdown) {
-            return NSAttributedString(attributed)
-        }
-        return NSAttributedString(string: markdown)
+        let attributed = AttributedString(markdownPreservingWhitespace: markdown)
+        return NSAttributedString(attributed)
     }
 
     private func attributedToMarkdown(_ attributed: NSAttributedString) -> String {
@@ -1797,9 +1782,15 @@ struct UnifiedReviewView: View {
         guard let key = draftKey(), let d = draftService.loadDraft(for: key) else { return }
         reviewTitle = d.title ?? ""
         reviewText = d.body
-        // Convert saved markdown to attributed on load for proper styling
-        reviewAttributedText = markdownToAttributed(d.body)
         rating = d.rating
+        // Convert saved markdown to attributed off the main thread for responsiveness
+        let textToConvert = d.body
+        DispatchQueue.global(qos: .userInitiated).async {
+            let converted = markdownToAttributed(textToConvert)
+            DispatchQueue.main.async {
+                self.reviewAttributedText = converted
+            }
+        }
     }
 
     private func discardDraft() {

@@ -412,15 +412,10 @@ struct ReviewDetailView: View {
                         }
                         .padding(.bottom, 2)
                         ScrollView {
-                            if let attr = try? AttributedString(markdown: original) {
-                                Text(attr)
-                                    .foregroundColor(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                                Text(original)
-                                    .foregroundColor(.primary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                            let attr = AttributedString(markdownPreservingWhitespace: original)
+                            Text(attr)
+                                .foregroundColor(.primary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .frame(maxHeight: 280)
                     }
@@ -657,14 +652,9 @@ struct ReviewDetailView: View {
                         .font(.system(size: 18, weight: .bold))
                         .foregroundColor(.primary)
                 }
-                if let attributed = try? AttributedString(markdown: reviewText) {
-                    Text(attributed)
-                        .lineSpacing(4)
-                } else {
-                    Text(reviewText)
-                        .appTextStyle(.secondary)
-                        .lineSpacing(4)
-                }
+                let attributed = AttributedString(markdownPreservingWhitespace: reviewText)
+                Text(attributed)
+                    .lineSpacing(4)
             }
             // Mentions of attached songs below commentary
             if !attachedSongs.isEmpty {

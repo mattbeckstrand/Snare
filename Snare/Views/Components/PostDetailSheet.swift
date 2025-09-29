@@ -97,7 +97,17 @@ struct PostDetailSheet: View {
         case .listening(let history):
             CompactFeedRow(listeningHistory: history)
         case .review(let favorite, let profile):
-            UnifiedReviewView.display(favorite: favorite, profile: profile, showShadow: false, showBackground: false) // No shadow/background in sheet
+            if favorite.itemType == "playlist" {
+                FeedPlaylistCard(
+                    favorite: favorite,
+                    profile: profile,
+                    showShadow: false,
+                    showBackground: false,
+                    onCardTapped: { }
+                )
+            } else {
+                UnifiedReviewView.display(favorite: favorite, profile: profile, showShadow: false, showBackground: false)
+            }
         case .discovery:
             EmptyView()
         case .repost(let repost):

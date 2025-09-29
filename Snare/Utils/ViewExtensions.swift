@@ -226,4 +226,127 @@ extension View {
     func customRefreshable(action: @escaping () async -> Void) -> some View {
         modifier(CustomRefreshableModifier(action: action))
     }
+}
+
+// MARK: - Whitespace-Preserving Markdown Parser
+extension AttributedString {
+    /// Creates an AttributedString from Markdown text while preserving all whitespace (spaces, newlines, etc.)
+    /// Supports bold (**text**) and italic (*text*) formatting.
+    /// - Parameter markdownText: The markdown text to parse
+    /// - Returns: An AttributedString with formatting applied and whitespace preserved
+    init(markdownPreservingWhitespace markdownText: String) {
+        var result = AttributedString()
+        var index = 0
+        let chars = Array(markdownText)
+        
+        while index < chars.count {
+            // Check for bold-italic (***text***)
+            if index + 6 < chars.count && 
+               chars[index] == "*" && chars[index + 1] == "*" && chars[index + 2] == "*" {
+                // Found opening ***
+                if let closeIndex = Self.findClosingMarker(in: chars, from: index + 3, marker: "***") {
+                    let content = String(chars[(index + 3)..<closeIndex])
+                    if !content.isEmpty {
+                        var styled = AttributedString(content)
+                        styled.font = .body.bold().italic()
+                        result.append(styled)
+                        index = closeIndex + 3
+                        continue
+                    }
+                }
+            }
+            
+            // Check for bold (**text**)
+            if index + 4 < chars.count && 
+               chars[index] == "*" && chars[index + 1] == "*" && 
+               (index + 2 >= chars.count || chars[index + 2] != "*") {
+                // Found opening **
+                if let closeIndex = Self.findClosingMarker(in: chars, from: index + 2, marker: "**") {
+                    let content = String(chars[(index + 2)..<closeIndex])
+                    if !content.isEmpty {
+                        var styled = AttributedString(content)
+                        styled.font = .body.bold()
+                        result.append(styled)
+                        index = closeIndex + 2
+                        continue
+                    }
+                }
+            }
+            
+            // Check for italic (*text*)
+            if index + 2 < chars.count && 
+               chars[index] == "*" && 
+               (index + 1 >= chars.count || chars[index + 1] != "*") {
+                // Found opening *
+                if let closeIndex = Self.findClosingMarker(in: chars, from: index + 1, marker: "*") {
+                    let content = String(chars[(index + 1)..<closeIndex])
+                    if !content.isEmpty {
+                        var styled = AttributedString(content)
+                        styled.font = .body.italic()
+                        result.append(styled)
+                        index = closeIndex + 1
+                        continue
+                    }
+                }
+            }
+            
+            // No markdown found, add the character as-is
+            result.append(AttributedString(String(chars[index])))
+            index += 1
+        }
+        
+        self = result
+    }
+    
+    /// Find the closing marker for a given markdown pattern
+    private static func findClosingMarker(in chars: [Character], from startIndex: Int, marker: String) -> Int? {
+        let markerLength = marker.count
+        var i = startIndex
+        
+        // Quick scan for the first character of the marker
+        while i + markerLength <= chars.count {
+            // Quick check: if first char doesn't match, skip ahead
+            if chars[i] != "*" {
+                i += 1
+                continue
+            }
+            
+            // Check if we found the closing marker
+            var matches = true
+            for j in 0..<markerLength {
+                if i + j >= chars.count || chars[i + j] != "*" {
+                    matches = false
+                    break
+                }
+            }
+            
+            if matches {
+                // Make sure there's content before the closing marker
+                if i > startIndex {
+                    // For single *, make sure it's not part of ** or ***
+                    if markerLength == 1 {
+                        if i + 1 < chars.count && chars[i + 1] == "*" {
+                            i += 1
+                            continue
+                        }
+                    }
+                    // For **, make sure it's not part of ***
+                    else if markerLength == 2 {
+                        if i + 2 < chars.count && chars[i + 2] == "*" {
+                            i += 1
+                            continue
+                        }
+                        if i > 0 && chars[i - 1] == "*" {
+                            i += 1
+                            continue
+                        }
+                    }
+                    return i
+                }
+            }
+            i += 1
+        }
+        
+        return nil
+    }
 } 

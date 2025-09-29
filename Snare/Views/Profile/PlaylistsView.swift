@@ -673,6 +673,7 @@ struct PlaylistSelectorSheet: View {
     @State var selectedIds: Set<String>
     let onDone: (Set<String>) -> Void
     let onCancel: () -> Void
+    @State private var postToFeed: Bool = true
     @State private var selectedPlaylistForDetail: Playlist?
     @State private var showPlaylistDetail = false
     @State private var playlistSongs: [Song] = []
@@ -762,11 +763,24 @@ struct PlaylistSelectorSheet: View {
                         .foregroundColor(.blue)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("Done") { onDone(selectedIds) }
+                    Button("Done") { onDone(selectedIds); if postToFeed { Task { await postSelectedPlaylistsToFeed() } } }
                         .foregroundColor(.blue)
                         .disabled(selectedIds.isEmpty)
                 }
             })
+        }
+        .safeAreaInset(edge: .bottom) {
+            HStack {
+                Toggle(isOn: $postToFeed) {
+                    Text("Post selected to feed")
+                        .appTextStyle(.body)
+                        .foregroundColor(.primary)
+                }
+                .toggleStyle(SwitchToggleStyle(tint: .blue))
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(Color(.systemBackground).opacity(0.95))
         }
         .sheet(isPresented: $showPlaylistDetail) {
             if let playlist = selectedPlaylistForDetail {
@@ -807,6 +821,18 @@ struct PlaylistSelectorSheet: View {
                 }
                 
                 // Log error
+            }
+        }
+    }
+
+    private func postSelectedPlaylistsToFeed() async {
+        guard let userId = AuthService.shared.session?.user.id else { return }
+        let selected = allPlaylists.filter { selectedIds.contains($0.id) }
+        for playlist in selected {
+            do {
+                try await SupabaseService.shared.createPlaylistPost(playlist)
+            } catch {
+                // ignore individual failures to avoid blocking UI
             }
         }
     }
