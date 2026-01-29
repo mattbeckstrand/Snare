@@ -67,7 +67,19 @@ struct DiscoverView: View {
                         // Also refresh scenarios feed
                         await loadScenariosFeed()
                         // Refresh friend suggestions
-                        await friendsViewModel.refreshAll(forceRefresh: true)
+                        await FriendsViewModel.shared.refreshAll(forceRefresh: true)
+                        // Refresh following users and prefetch avatars
+                        let users = await HomeViewCacheManager.shared.getFollowingUsers()
+                        await NewMusicIndicatorService.shared.quickUpdateIndicators()
+                        await MainActor.run {
+                            if PerformanceFeatures.enableAvatarPrefetch {
+                                AvatarPrefetcher.shared.prefetchFirst(users: users, count: 8)
+                            }
+                            // CRITICAL: Update presented users on pull-to-refresh
+                            if !users.isEmpty {
+                                HomeViewCacheManager.shared.presentedFollowingUsers = users
+                            }
+                        }
                     }
                 }
             }
@@ -126,6 +138,25 @@ struct DiscoverView: View {
             Task {
                 // Preload profile images for search results and popular users
                 await preloadDiscoverProfileImages()
+                
+                // Ensure following users are loaded and avatars prefetched for instant display
+                let users = await HomeViewCacheManager.shared.getFollowingUsers()
+                await MainActor.run {
+                    // Prefetch avatars for immediate display
+                    if PerformanceFeatures.enableAvatarPrefetch {
+                        AvatarPrefetcher.shared.prefetchFirst(users: users, count: 8)
+                    }
+                    // CRITICAL: Always ensure both cached and presented users are populated
+                    // This fixes the issue where the carousel shows skeleton because presentedFollowingUsers is empty
+                    if !users.isEmpty {
+                        // Update cachedFollowingUsers if empty
+                        if HomeViewCacheManager.shared.cachedFollowingUsers.isEmpty {
+                            HomeViewCacheManager.shared.cachedFollowingUsers = users
+                        }
+                        // Always update presentedFollowingUsers for the carousel to show avatars
+                        HomeViewCacheManager.shared.presentedFollowingUsers = users
+                    }
+                }
             }
             
             // Coordinated initial load: Load all data sources in parallel
@@ -423,6 +454,21 @@ struct DiscoverView: View {
             .environmentObject(authViewModel)
             // Remove default top padding inside carousel
             .padding(.top, 0)
+            .onAppear {
+                // Ensure avatars are prefetched when carousel appears
+                Task {
+                    let users = await HomeViewCacheManager.shared.getFollowingUsers()
+                    await MainActor.run {
+                        if PerformanceFeatures.enableAvatarPrefetch {
+                            AvatarPrefetcher.shared.prefetchFirst(users: users, count: 8)
+                        }
+                        // CRITICAL: Always ensure presented users are set for the carousel
+                        if !users.isEmpty {
+                            HomeViewCacheManager.shared.presentedFollowingUsers = users
+                        }
+                    }
+                }
+            }
         }
     }
     
@@ -516,11 +562,24 @@ extension DiscoverView {
                 await self.loadScenariosFeed()
             }
             
-            // Load friends data
+            // Load friends data with avatar prefetching
             group.addTask {
-                _ = await self.homeViewCache.getFollowingUsers()
-                await self.newMusicService.quickUpdateIndicators()
+                let users = await HomeViewCacheManager.shared.getFollowingUsers()
+                await NewMusicIndicatorService.shared.quickUpdateIndicators()
+                
+                // Prefetch avatars for the first 8 users to ensure they load quickly
                 await MainActor.run {
+                    if PerformanceFeatures.enableAvatarPrefetch {
+                        AvatarPrefetcher.shared.prefetchFirst(users: users, count: 8)
+                    }
+                    // CRITICAL: Always set both cached and presented users
+                    if !users.isEmpty {
+                        if HomeViewCacheManager.shared.cachedFollowingUsers.isEmpty {
+                            HomeViewCacheManager.shared.cachedFollowingUsers = users
+                        }
+                        // Always update presented users for carousel display
+                        HomeViewCacheManager.shared.presentedFollowingUsers = users
+                    }
                     self.isFriendsDataLoaded = true
                 }
             }
@@ -553,13 +612,24 @@ extension DiscoverView {
             }
             
             group.addTask {
-                _ = await self.homeViewCache.getFollowingUsers()
-                await self.newMusicService.quickUpdateIndicators()
+                let users = await HomeViewCacheManager.shared.getFollowingUsers()
+                await NewMusicIndicatorService.shared.quickUpdateIndicators()
+                
+                // Prefetch avatars when refreshing
+                await MainActor.run {
+                    if PerformanceFeatures.enableAvatarPrefetch {
+                        AvatarPrefetcher.shared.prefetchFirst(users: users, count: 8)
+                    }
+                    // Ensure presented users are updated
+                    if !users.isEmpty {
+                        HomeViewCacheManager.shared.presentedFollowingUsers = users
+                    }
+                }
             }
             
             // Refresh friend suggestions
             group.addTask {
-                await self.friendsViewModel.refreshAll(forceRefresh: false)
+                await FriendsViewModel.shared.refreshAll(forceRefresh: false)
             }
         }
     }

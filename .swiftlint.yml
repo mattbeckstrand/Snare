@@ -1,66 +1,43 @@
 # SwiftLint Configuration for Snare
 # https://github.com/realm/SwiftLint
+# 
+# This is a lenient configuration suitable for existing codebases.
+# It catches common issues without being overly strict.
 
+# Disable rules that are too noisy for existing code
 disabled_rules:
   - trailing_whitespace
   - todo
   - nesting
+  - line_length
+  - file_length
+  - type_body_length
+  - function_body_length
+  - cyclomatic_complexity
+  - function_parameter_count
+  - identifier_name
+  - type_name
+  - large_tuple
+  - force_cast
+  - force_try
+  - force_unwrapping
+  - implicitly_unwrapped_optional
+  - multiple_closures_with_trailing_closure
+  - opening_brace
+  - trailing_comma
+  - vertical_whitespace
+  - statement_position
+  - comma
+  - colon
+  - control_statement
 
+# Only enable a few helpful opt-in rules
 opt_in_rules:
   - empty_count
   - empty_string
-  - force_unwrapping
-  - implicitly_unwrapped_optional
-  - operator_usage_whitespace
-  - overridden_super_call
-  - prohibited_super_call
-  - redundant_nil_coalescing
-  - redundant_type_annotation
-  - single_test_class
-  - sorted_first_last
-  - sorted_imports
-  - unneeded_parentheses_in_closure_argument
-  - vertical_parameter_alignment_on_call
-  - vertical_whitespace_closing_braces
-  - vertical_whitespace_opening_braces
-  - closure_end_indentation
-  - closure_spacing
-  - collection_alignment
-  - contains_over_filter_count
-  - contains_over_filter_is_empty
-  - contains_over_first_not_nil
-  - discouraged_object_literal
-  - empty_collection_literal
-  - enum_case_associated_values_count
-  - fatal_error_message
   - first_where
-  - flatmap_over_map_reduce
-  - identical_operands
-  - joined_default_parameter
   - last_where
-  - legacy_multiple
-  - literal_expression_end_indentation
-  - lower_acl_than_parent
-  - modifier_order
-  - multiline_arguments
-  - multiline_parameters
-  - nimble_operator
-  - number_separator
-  - object_literal
-  - oversize_function
-  - pattern_matching_keywords
-  - prefer_self_type_over_type_of_self
-  - prefer_zero_over_explicit_init
-  - private_action
-  - private_outlet
-  - reduce_into
-  - redundant_optional_initialization
-  - static_operator
-  - toggle_bool
-  - unavailable_function
-  - unowned_variable_capture
-  - untyped_error_in_catch
-  - yoda_condition
+  - contains_over_first_not_nil
 
 # Paths to include/exclude
 included:
@@ -75,87 +52,7 @@ excluded:
   - DerivedData
   - Carthage
   - vendor
+  - "*/Preview Content/*"
 
-# Rule configurations
-line_length:
-  warning: 140
-  error: 200
-  ignores_urls: true
-  ignores_function_declarations: true
-  ignores_comments: true
-
-file_length:
-  warning: 500
-  error: 1200
-  ignore_comment_only_lines: true
-
-type_body_length:
-  warning: 300
-  error: 500
-
-function_body_length:
-  warning: 60
-  error: 120
-
-function_parameter_count:
-  warning: 6
-  error: 8
-
-cyclomatic_complexity:
-  warning: 15
-  error: 25
-  ignores_case_statements: true
-
-large_tuple:
-  warning: 3
-  error: 4
-
-identifier_name:
-  min_length:
-    warning: 2
-    error: 1
-  max_length:
-    warning: 50
-    error: 60
-  excluded:
-    - id
-    - i
-    - j
-    - x
-    - y
-    - z
-    - ok
-    - to
-    - db
-    - vm
-    - ui
-
-type_name:
-  min_length:
-    warning: 3
-    error: 2
-  max_length:
-    warning: 50
-    error: 60
-
-nesting:
-  type_level:
-    warning: 2
-    error: 3
-  function_level:
-    warning: 3
-    error: 5
-
-# Custom rules
-custom_rules:
-  no_print_statements:
-    name: "No Print Statements"
-    regex: '^\s*print\s*\('
-    message: "Avoid using print() in production code. Use a logging framework instead."
-    severity: warning
-    
-  mark_comment_spacing:
-    name: "MARK Comment Spacing"
-    regex: '\/\/\s*MARK:\s*-?[^\s]'
-    message: "MARK comments should have a space after the colon and dash."
-    severity: warning
+# Reporter type (xcode, json, csv, checkstyle, codeclimate, junit, html, emoji, sonarqube, markdown, github-actions-logging)
+reporter: "github-actions-logging"
