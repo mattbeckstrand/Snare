@@ -27,6 +27,10 @@ struct DiscoverView: View {
     @StateObject private var newMusicService = NewMusicIndicatorService.shared
     @StateObject private var followingMusicVM = FollowingMusicViewModel()
     
+    // Friend suggestions
+    @ObservedObject private var friendsViewModel = FriendsViewModel.shared
+    @State private var showAllSuggested = false
+    
     // Unified loading state for coordinated data loading
     @State private var isFriendsDataLoaded: Bool = false
     @State private var hasCompletedInitialLoad: Bool = false
@@ -62,6 +66,8 @@ struct DiscoverView: View {
                         await viewModel.refreshContent(force: true)
                         // Also refresh scenarios feed
                         await loadScenariosFeed()
+                        // Refresh friend suggestions
+                        await friendsViewModel.refreshAll(forceRefresh: true)
                     }
                 }
             }
@@ -83,9 +89,25 @@ struct DiscoverView: View {
         .sheet(isPresented: $showAllScenarios) {
             AllScenariosView()
         }
+        .sheet(isPresented: $showAllSuggested) {
+            PeopleToFollowListView(recommendedPeople: friendsViewModel.recommendedPeople)
+                .environmentObject(authViewModel)
+        }
         .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
             UserProfileView(userID: profileId, showCustomNavBar: true)
                 .environmentObject(authViewModel)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("NavigateToProfile"))) { notification in
+            // Handle profile navigation from friend suggestion cards
+            if let userId = notification.userInfo?["userId"] as? UUID {
+                selectedProfileForNavigation = userId
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ReturnFromProfile"))) { _ in
+            // Refresh friend suggestions when returning from profile to ensure followed users are updated
+            Task {
+                await friendsViewModel.refreshAll(forceRefresh: true)
+            }
         }
         // Full-screen cover for the swipeable Recent Plays "story" experience (same as HomeView)
         .fullScreenCover(item: Binding(
@@ -294,6 +316,9 @@ struct DiscoverView: View {
             } else {
                 // Friends carousel at the top
                 friendsCarouselSection
+                
+                // People to Follow section
+                peopleToFollowSection
 
                 VStack(spacing: 0) {
                     // Scenarios header
@@ -313,6 +338,66 @@ struct DiscoverView: View {
                 }
 
                 Color.clear.frame(height: 20)
+            }
+        }
+    }
+    
+    // MARK: - People to Follow Section
+    @ViewBuilder
+    private var peopleToFollowSection: some View {
+        if !friendsViewModel.recommendedPeople.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                // Section header
+                HStack {
+                    Text("People to Follow")
+                        .appTextStyle(.sectionTitle)
+                        .foregroundColor(.primary)
+                    
+                    Spacer()
+                    
+                    Button("See All") {
+                        showAllSuggested = true
+                    }
+                    .appTextStyle(.secondary)
+                    .foregroundColor(AppColors.accent)
+                }
+                .padding(.horizontal, 20)
+                
+                // People cards - show first 5
+                LazyVStack(spacing: 0) {
+                    let sorted = friendsViewModel.recommendedPeople.sorted { lhs, rhs in
+                        let lhsHasAvatar = !(lhs.profile.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        let rhsHasAvatar = !(rhs.profile.avatar_url ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        if lhsHasAvatar != rhsHasAvatar { return lhsHasAvatar && !rhsHasAvatar }
+                        let lName = lhs.profile.displayName ?? lhs.profile.username ?? ""
+                        let rName = rhs.profile.displayName ?? rhs.profile.username ?? ""
+                        return lName.localizedCaseInsensitiveCompare(rName) == .orderedAscending
+                    }
+                    
+                    ForEach(Array(sorted.prefix(5))) { recommendedPerson in
+                        EnhancedPersonCardWithNavigation(recommendedPerson: recommendedPerson)
+                    }
+                }
+                .padding(.horizontal, 4)
+            }
+            .padding(.bottom, 8)
+        } else if friendsViewModel.isLoading {
+            // Loading state
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("People to Follow")
+                        .appTextStyle(.sectionTitle)
+                        .foregroundColor(.primary)
+                    Spacer()
+                }
+                .padding(.horizontal, 20)
+                
+                HStack {
+                    Spacer()
+                    ProgressView()
+                        .padding(.vertical, 20)
+                    Spacer()
+                }
             }
         }
     }
@@ -439,6 +524,11 @@ extension DiscoverView {
                     self.isFriendsDataLoaded = true
                 }
             }
+            
+            // Load friend suggestions
+            group.addTask {
+                await self.friendsViewModel.loadInitialData()
+            }
         }
         
         // Mark initial load as complete
@@ -465,6 +555,11 @@ extension DiscoverView {
             group.addTask {
                 _ = await self.homeViewCache.getFollowingUsers()
                 await self.newMusicService.quickUpdateIndicators()
+            }
+            
+            // Refresh friend suggestions
+            group.addTask {
+                await self.friendsViewModel.refreshAll(forceRefresh: false)
             }
         }
     }

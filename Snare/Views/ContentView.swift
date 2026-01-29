@@ -169,12 +169,6 @@ struct ContentView: View {
                 .tag(2)
             
             LazyTabContent(isSelected: selectedTab == 3) {
-                FriendsView()
-            }
-            .tabItem { Label("Friends", systemImage: "person.2") }
-            .tag(3)
-            
-            LazyTabContent(isSelected: selectedTab == 4) {
                 ProfileView(homeViewModel: HomeViewModelFactory.create())
             }
             .tabItem { 
@@ -184,7 +178,7 @@ struct ContentView: View {
             .onChange(of: notificationService.unreadCount) { count in
                 // Handle notification count changes
             }
-            .tag(4)
+            .tag(3)
         }
         .tint(selectedTab == 2 ? .white : Color.accentColor)
         // Ensure the TabView's background extends under the tab bar area
@@ -393,7 +387,7 @@ struct ContentView: View {
         } else {
             // PHASE 1 OPTIMIZATION: Restore last selected tab or default to Home
             let savedTab = UserDefaults.standard.integer(forKey: "lastSelectedTab")
-            if savedTab >= 0 && savedTab <= 4 {
+            if savedTab >= 0 && savedTab <= 3 {
                 selectedTab = savedTab
             } else {
                 // Default to Home tab for fresh installs or invalid saved tab
@@ -446,15 +440,13 @@ struct ContentView: View {
                 let _ = await HomeViewCacheManager.shared.getFollowingUsers()
                 let _ = await HomeViewCacheManager.shared.getRecentlyPlayed()
             case 1: // Discover tab
-                // Preload popular users for discover
+                // Preload popular users and suggested users for discover
                 await SharedDataManager.shared.getPopularUsers()
+                await SharedDataManager.shared.getSuggestedUsers()
             case 2: // Reels tab
                 // Preload music reels data if needed
                 break
-            case 3: // Friends tab
-                // Preload suggested users for friends
-                await SharedDataManager.shared.getSuggestedUsers()
-            case 4: // Profile tab
+            case 3: // Profile tab
                 // Preload user favorites for profile
                 await SharedDataManager.shared.getCurrentUserFavorites()
             default:
@@ -463,7 +455,7 @@ struct ContentView: View {
         }
         
         // Clear deep link state when switching to profile tab to prevent random reviews
-        if newTab == 4 { // Profile tab
+        if newTab == 3 { // Profile tab
             // Also clear any stale review/discovery state
             selectedReview = nil
             selectedDiscovery = nil
