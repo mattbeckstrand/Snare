@@ -1061,7 +1061,7 @@ struct ProfileView: View {
             }
     }
     
-    
+
     var body: some View {
         reviewDetailFullScreenCover
     }
@@ -1092,6 +1092,7 @@ private extension ProfileView {
     func clearTabNumberCache() {
         cachedTabNumbers.removeAll()
     }
+    
     
     func loadAllRatings() async {
         await loadSongRatings()
