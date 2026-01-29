@@ -7,20 +7,8 @@ import UIKit
 
 struct DiscoverView: View {
     @ObservedObject private var viewModel = DiscoverViewModel.shared
-    @ObservedObject private var scenarioService = ScenarioService.shared
     @EnvironmentObject var authViewModel: AuthViewModel
-    @State private var showAllScenarios = false
     @State private var selectedProfileForNavigation: UUID? = nil
-    @State private var selectedScenarioForResults: Scenario? = nil
-    @State private var selectedScenarioForSubmission: Scenario? = nil
-    @State private var selectedScenarioForVoting: Scenario? = nil
-    @State private var selectedScenarioForOwnerReview: Scenario? = nil
-    // Scenarios-only feed state
-    @State private var scenariosFeed: [ScenarioWithStats] = []
-    @State private var isLoadingScenariosFeed: Bool = true
-    @State private var scenariosFeedError: String? = nil
-    @State private var isFetchingScenariosFeed: Bool = false
-    @State private var lastScenariosFetchAt: Date? = nil
     
     // Friends carousel dependencies (same as HomeView)
     @StateObject private var homeViewCache = HomeViewCacheManager.shared
@@ -64,8 +52,6 @@ struct DiscoverView: View {
                     .refreshable {
                         // Pull-to-refresh should always fetch the latest data
                         await viewModel.refreshContent(force: true)
-                        // Also refresh scenarios feed
-                        await loadScenariosFeed()
                         // Refresh friend suggestions
                         await FriendsViewModel.shared.refreshAll(forceRefresh: true)
                         // Refresh following users and prefetch avatars
@@ -86,21 +72,6 @@ struct DiscoverView: View {
             .navigationBarHidden(true)
         }
         .navigationViewStyle(StackNavigationViewStyle())
-        .sheet(item: $selectedScenarioForResults) { scenario in
-            ScenarioResultsView(scenario: scenario)
-        }
-        .sheet(item: $selectedScenarioForSubmission) { scenario in
-            ScenarioSubmissionSheet(scenario: scenario)
-        }
-        .sheet(item: $selectedScenarioForVoting) { scenario in
-            ScenarioSubmissionsView(scenario: scenario)
-        }
-        .sheet(item: $selectedScenarioForOwnerReview) { scenario in
-            ScenarioOwnerReviewView(scenario: scenario)
-        }
-        .sheet(isPresented: $showAllScenarios) {
-            AllScenariosView()
-        }
         .sheet(isPresented: $showAllSuggested) {
             PeopleToFollowListView(recommendedPeople: friendsViewModel.recommendedPeople)
                 .environmentObject(authViewModel)
@@ -178,11 +149,6 @@ struct DiscoverView: View {
         .onReceive(NotificationCenter.default.publisher(for: .listeningHistorySynced)) { _ in
             Task {
                 await viewModel.refreshContent(force: true)
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .ScenariosUpdated)) { _ in
-            Task {
-                await loadScenariosFeed()
             }
         }
 
@@ -351,23 +317,6 @@ struct DiscoverView: View {
                 // People to Follow section
                 peopleToFollowSection
 
-                VStack(spacing: 0) {
-                    // Scenarios header
-                    HStack {
-                        Text("Scenarios")
-                            .appTextStyle(.sectionTitle)
-                            .foregroundColor(.primary)
-                        Spacer()
-                        Button("See all") { showAllScenarios = true }
-                            .appTextStyle(.secondary)
-                            .foregroundColor(AppColors.accent)
-                    }
-                    .padding(.horizontal, 20)
-
-                    // Scenarios feed below (no spacing)
-                    scenariosOnlyFeed
-                }
-
                 Color.clear.frame(height: 20)
             }
         }
@@ -474,13 +423,12 @@ struct DiscoverView: View {
     
 }
 
-// MARK: - Scenarios-only feed
 extension DiscoverView {
     private var isInitialDiscoverLoading: Bool {
         // Unified loading check: wait for ALL data sources before showing content
         // This prevents layout glitches during first-time onboarding
-        let isAnyLoading = viewModel.isLoading || isLoadingScenariosFeed || !isFriendsDataLoaded
-        let hasNoContent = scenariosFeed.isEmpty && homeViewCache.presentedFollowingUsers.isEmpty
+        let isAnyLoading = viewModel.isLoading || !isFriendsDataLoaded
+        let hasNoContent = homeViewCache.presentedFollowingUsers.isEmpty
         let isFirstLoad = !hasCompletedInitialLoad
         
         return isFirstLoad && isAnyLoading && hasNoContent && !viewModel.showingSearch
@@ -498,52 +446,6 @@ extension DiscoverView {
         .padding(.vertical, 80)
     }
 
-    private var scenariosOnlyFeed: some View {
-        Group {
-            if isLoadingScenariosFeed {
-                VStack { 
-                    ProgressView("Loading scenarios...").padding()
-                    #if DEBUG
-                    Text("[Discover] Scenarios loading...")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.secondary)
-                    #endif
-                }
-            } else if let err = scenariosFeedError {
-                VStack(spacing: 12) {
-                    Image(systemName: "exclamationmark.triangle").font(.title).foregroundColor(.orange)
-                    Text(err).appTextStyle(.secondary).foregroundColor(.secondary)
-                    Button("Try Again") { Task { await loadScenariosFeed() } }
-                        .buttonStyle(.borderedProminent)
-                }
-                .padding(.horizontal, 20)
-            } else {
-                LazyVStack(spacing: 16) {
-                    ForEach(scenariosFeed, id: \.scenario.id) { scenarioWithStats in
-                        AllScenariosCard(
-                            scenarioWithStats: scenarioWithStats,
-                            onViewResults: { scenario in
-                                selectedScenarioForResults = scenario
-                            },
-                            onSubmitSong: { scenario in
-                                selectedScenarioForSubmission = scenario
-                            },
-                            onVoteSongs: { scenario in
-                                // After submission, go to ScenarioDetailView per spec
-                                selectedScenarioForResults = scenario
-                            },
-                            onPickWinner: { scenario in
-                                selectedScenarioForOwnerReview = scenario
-                            }
-                        )
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-            }
-        }
-    }
-
     /// Coordinated initial load that waits for all data sources
     private func performInitialLoad() async {
         #if DEBUG
@@ -555,11 +457,6 @@ extension DiscoverView {
             // Load discover content
             group.addTask {
                 await self.viewModel.refreshContent(force: true)
-            }
-            
-            // Load scenarios
-            group.addTask {
-                await self.loadScenariosFeed()
             }
             
             // Load friends data with avatar prefetching
@@ -608,10 +505,6 @@ extension DiscoverView {
             }
             
             group.addTask {
-                await self.loadScenariosFeed()
-            }
-            
-            group.addTask {
                 let users = await HomeViewCacheManager.shared.getFollowingUsers()
                 await NewMusicIndicatorService.shared.quickUpdateIndicators()
                 
@@ -630,51 +523,6 @@ extension DiscoverView {
             // Refresh friend suggestions
             group.addTask {
                 await FriendsViewModel.shared.refreshAll(forceRefresh: false)
-            }
-        }
-    }
-    
-    private func loadScenariosFeed() async {
-        // Basic guard: avoid overlapping fetches and honor a short TTL (15s)
-        if isFetchingScenariosFeed { return }
-        if let last = lastScenariosFetchAt, Date().timeIntervalSince(last) < 15, !scenariosFeed.isEmpty { return }
-
-        await MainActor.run {
-            isFetchingScenariosFeed = true
-            isLoadingScenariosFeed = true
-            scenariosFeedError = nil
-        }
-        do {
-            #if DEBUG
-            print("[Discover] Fetching scenarios feed...")
-            #endif
-            let scenarios = try await scenarioService.fetchScenarioTimeline(limit: 30, windowDays: 30)
-            await MainActor.run {
-                self.scenariosFeed = scenarios
-                self.isLoadingScenariosFeed = false
-                self.isFetchingScenariosFeed = false
-                self.lastScenariosFetchAt = Date()
-                #if DEBUG
-                print("[Discover] Loaded scenarios: \(scenarios.count)")
-                #endif
-            }
-        } catch {
-            // Ignore task cancellations during refresh to prevent scary error UI
-            if let urlError = error as? URLError, urlError.code == .cancelled || error is CancellationError {
-                await MainActor.run {
-                    self.isLoadingScenariosFeed = false
-                    self.isFetchingScenariosFeed = false
-                    // Keep existing feed and do not surface an error
-                }
-            } else {
-                await MainActor.run {
-                    self.scenariosFeedError = "Failed to load scenarios: \(error.localizedDescription)"
-                    self.isLoadingScenariosFeed = false
-                    self.isFetchingScenariosFeed = false
-                    #if DEBUG
-                    print("[Discover] Failed to load scenarios: \(error)")
-                    #endif
-                }
             }
         }
     }
