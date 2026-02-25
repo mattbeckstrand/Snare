@@ -21,6 +21,8 @@ struct StatsView: View {
         var id: String { rawValue }
     }
     
+
+    
     var body: some View {
         NavigationView {
             ZStack {
