@@ -111,7 +111,7 @@ struct RepostRowView: View {
             repostCount = state.repostCount
         }
         .fullScreenCover(isPresented: $showCommentDetail) {
-            NavigationView {
+            NavigationStack {
                 if let comment = repost.comment {
                     CommentDetailView(comment: comment, parent: getParentType(for: comment))
                 } else if let discoveryComment = repost.discoveryComment {
@@ -120,14 +120,14 @@ struct RepostRowView: View {
             }
         }
         .fullScreenCover(isPresented: $showReviewDetail) {
-            NavigationView {
+            NavigationStack {
                 if let content = repost.content {
                     ReviewDetailView(favorite: content, profile: content.user, targetCommentId: nil)
                 }
             }
         }
         .fullScreenCover(isPresented: $showDiscoveryDetail) {
-            NavigationView {
+            NavigationStack {
                 if let discovery = repost.discovery {
                     DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
                 }
@@ -162,7 +162,7 @@ struct RepostRowView: View {
                     }
                 case .comment:
                     // For comments, we'll use a simple share sheet for now
-                    NavigationView {
+                    NavigationStack {
                         VStack {
                             Text("Share Comment")
                                 .font(.headline)
@@ -195,69 +195,21 @@ struct RepostRowView: View {
     // MARK: - Action Buttons
     
     private var socialActionsBar: some View {
-        HStack(spacing: 0) {
-            actionButton(systemName: "message", count: commentCount) {
-                navigateToOriginalContent()
-            }
-            Spacer()
-            actionButton(systemName: "arrow.triangle.2.circlepath", count: repostCount, isLiked: isReposted, action: toggleRepost, toggledColor: .blue, isLoading: isLoadingRepost)
-            Spacer()
-            actionButton(systemName: "heart", count: likeCount, isLiked: isLiked, action: toggleLike, isLoading: isLoadingLike)
-            Spacer()
-            actionButton(systemName: "square.and.arrow.up", count: 0) {
-                showShareSheet = true
-            }
-        }
-        .font(.system(size: 14))
-        .foregroundColor(.secondary)
+        FeedSocialBar(
+            commentCount: commentCount,
+            repostCount: repostCount,
+            likeCount: likeCount,
+            isLiked: isLiked,
+            isReposted: isReposted,
+            isLoadingLike: isLoadingLike,
+            isLoadingRepost: isLoadingRepost,
+            onComment: { navigateToOriginalContent() },
+            onRepost: toggleRepost,
+            onLike: toggleLike,
+            onShare: { showShareSheet = true },
+            iconSize: 18
+        )
         .padding(.top, 8)
-    }
-    
-    private func actionButton(systemName: String, count: Int, isLiked: Bool = false, action: @escaping () -> Void, toggledColor: Color = .red, isLoading: Bool = false) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if isLoading {
-                    ProgressView()
-                        .scaleEffect(0.8)
-                        .frame(width: 18, height: 18)
-                } else {
-                    Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(isLiked ? toggledColor : .secondary)
-                }
-                if count > 0 {
-                    Text("\(count)")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(isLiked ? toggledColor : .secondary)
-                }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.clear)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(Color.clear, lineWidth: 1)
-                    )
-            )
-            .contentShape(Rectangle())
-            .scaleEffect(1.0)
-            .animation(.easeInOut(duration: 0.1), value: isLiked)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .disabled(isLoading)
-    }
-    
-    private func getIconName(systemName: String, isLiked: Bool) -> String {
-        switch systemName {
-        case "heart":
-            return isLiked ? "heart.fill" : "heart"
-        case "arrow.triangle.2.circlepath":
-            return "arrow.triangle.2.circlepath"
-        default:
-            return systemName + (isLiked ? ".fill" : "")
-        }
     }
     
     // MARK: - Social Data Loading
@@ -516,7 +468,7 @@ struct RepostRowView: View {
     }
     
     private var shareSheetView: some View {
-        NavigationView {
+        NavigationStack {
             VStack {
                 Text("Share Repost")
                     .font(.headline)

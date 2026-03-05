@@ -4,13 +4,8 @@ import Supabase
 @MainActor
 class CommentLikeService: ObservableObject {
     static let shared = CommentLikeService()
-    private let client: SupabaseClient
-    private init() {
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            fatalError("Supabase URL is invalid")
-        }
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
-    }
+    private let client = SupabaseService.shared.client
+    private init() {}
 
     func likeComment(_ commentId: UUID) async throws {
         let userId = try await client.auth.session.user.id

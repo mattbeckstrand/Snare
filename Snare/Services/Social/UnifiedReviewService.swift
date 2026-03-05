@@ -8,44 +8,16 @@ class UnifiedReviewService: ObservableObject {
     
     @Published var error: String?
     @Published var isLoading = false
-    @Published var initializationError: String?
-    
-    private let client: SupabaseClient?
-    private let supabaseUrl: String
-    private let supabaseKey: String
-    
+    private let client = SupabaseService.shared.client
+
     // Helper struct for review ID queries
     private struct ReviewIdOnly: Decodable { let id: String }
-    
-    private init() {
-        // Store configuration values
-        supabaseUrl = AppConfig.shared.supabaseUrl
-        supabaseKey = AppConfig.shared.supabaseAnonKey
-        
-        // Check if configuration is valid
-        guard AppConfig.shared.isConfigurationValid else {
-            self.client = nil
-            self.initializationError = AppConfig.shared.configurationError
-            return
-        }
-        
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            self.client = nil
-            self.initializationError = "Invalid Supabase URL in configuration"
-            return
-        }
-        
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
-        self.initializationError = nil
-    }
+
+    private init() {}
     
     // MARK: - Unified Review Operations
     
     func updateReview<T>(for item: T, review: String?, rating: Double?, reviewTitle: String? = nil) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
-        
         
         // Post notification that review posting has started
         let reviewId = UUID().uuidString
@@ -96,7 +68,7 @@ class UnifiedReviewService: ObservableObject {
                     // Wait a moment for database consistency
                     try await Task.sleep(nanoseconds: 1_000_000_000) // 1 second for better consistency
                     
-                    let currentUserId = try await client.auth.session.user.id.uuidString
+                    let currentUserId = try await self.client.auth.session.user.id.uuidString
                     let latestReview: UserFavorite?
                     switch item {
                     case let song as Song:
@@ -146,9 +118,6 @@ class UnifiedReviewService: ObservableObject {
     ///   - rating: Optional rating
     ///   - attachedSongIds: Array of canonical song UUIDs to attach under the review
     func updateReview(for album: Album, review: String?, rating: Double?, attachedSongIds: [UUID], reviewTitle: String? = nil) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         // Align behavior with generic updateReview: emit start, success, and background detailed update notifications
         let reviewId = UUID().uuidString
         await MainActor.run {
@@ -170,7 +139,7 @@ class UnifiedReviewService: ObservableObject {
             Task.detached(priority: .background) {
                 do {
                     try await Task.sleep(nanoseconds: 1_000_000_000)
-                    let currentUserId = try await client.auth.session.user.id.uuidString
+                    let currentUserId = try await self.client.auth.session.user.id.uuidString
                     let latestReview = try await self.fetchReviewsForAlbum(album, limit: 10).first { $0.userId.lowercased() == currentUserId.lowercased() }
                     if let fav = latestReview {
                         await MainActor.run {
@@ -227,9 +196,6 @@ class UnifiedReviewService: ObservableObject {
     ///   - rating: Optional rating
     ///   - attachedSongIds: Array of canonical song UUIDs to attach under the review
     func updateReview(for artist: String, review: String?, rating: Double?, attachedSongIds: [UUID], reviewTitle: String? = nil) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let reviewId = UUID().uuidString
         await MainActor.run {
             NotificationCenter.default.post(name: .reviewPostingStarted, object: reviewId)
@@ -250,7 +216,7 @@ class UnifiedReviewService: ObservableObject {
             Task.detached(priority: .background) {
                 do {
                     try await Task.sleep(nanoseconds: 1_000_000_000)
-                    let currentUserId = try await client.auth.session.user.id.uuidString
+                    let currentUserId = try await self.client.auth.session.user.id.uuidString
                     let latestReview = try await self.fetchReviewsForArtist(artist, limit: 10).first { $0.userId.lowercased() == currentUserId.lowercased() }
                     if let fav = latestReview {
                         await MainActor.run {
@@ -301,9 +267,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func getReview<T>(for item: T) async -> String? {
-        guard let client = client else {
-            return nil
-        }
         do {
             switch item {
             case let song as Song:
@@ -322,9 +285,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func getRating<T>(for item: T) async -> Double? {
-        guard let client = client else {
-            return nil
-        }
         do {
             switch item {
             case let song as Song:
@@ -343,9 +303,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func loadReviewData<T>(for item: T) async -> (review: String, rating: Double) {
-        guard let client = client else {
-            return (review: "", rating: 0.0)
-        }
         async let reviewTask = getReview(for: item)
         async let ratingTask = getRating(for: item)
         
@@ -357,7 +314,6 @@ class UnifiedReviewService: ObservableObject {
 
     /// Load attached song IDs for the current user's album review from metadata
     func getAttachedSongIds(for album: Album) async -> [UUID] {
-        guard let client = client else { return [] }
         do {
             let userId = try await client.auth.session.user.id
             // Find review id
@@ -404,7 +360,6 @@ class UnifiedReviewService: ObservableObject {
 
     /// Load attached song IDs for the current user's artist review - prefers child table, falls back to legacy JSONB
     func getAttachedSongIds(for artist: String) async -> [UUID] {
-        guard let client = client else { return [] }
         do {
             let userId = try await client.auth.session.user.id
             struct ReviewRow: Decodable { let id: String; let item_metadata: String? }
@@ -448,7 +403,6 @@ class UnifiedReviewService: ObservableObject {
     /// Fetch attached songs for a review by its id, ordered by display_order.
     /// Falls back to legacy metadata attachedSongIds when relational rows are missing.
     func fetchAttachedSongsByReviewId(_ reviewId: UUID) async -> [Song] {
-        guard let client = client else { return [] }
         do {
             struct AttachedRow: Decodable { let song_id: String }
             let attached: [AttachedRow] = try await client.database
@@ -488,9 +442,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func deleteReview<T>(for item: T) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         isLoading = true
         defer { isLoading = false }
         
@@ -534,10 +485,6 @@ class UnifiedReviewService: ObservableObject {
     
     /// Ensures a song exists in the songs table and returns its canonical ID
     private func ensureSongExists(_ song: Song) async throws -> UUID {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
-        
         // FIRST: Check if song already exists by platform IDs (Spotify/Apple Music) 
         // This prevents duplicate key violations on the spotify_id unique constraint
         if let spotifyId = song.spotifyId, !spotifyId.isEmpty {
@@ -615,9 +562,6 @@ class UnifiedReviewService: ObservableObject {
     // MARK: - Fetch Community Reviews
     
     func fetchReviewsForSong(_ song: Song, limit: Int = 20) async throws -> [UserFavorite] {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
         let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
@@ -635,9 +579,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchReviewsForAlbum(_ album: Album, limit: Int = 20) async throws -> [UserFavorite] {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let albumId = album.id.uuidString
         let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
@@ -655,10 +596,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchReviewsForAlbumByTitle(_ album: Album, limit: Int = 20) async throws -> [UserFavorite] {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
-        
         print("🔍 Searching for album reviews by title: '\(album.title)' and artist: '\(album.artist)'")
         
         // Search for reviews by album title and artist instead of ID
@@ -683,9 +620,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchReviewsForArtist(_ artist: String, limit: Int = 20) async throws -> [UserFavorite] {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("item_type", value: "artist")
@@ -702,9 +636,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchAllReviews(limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         return try await client.from("reviews")
             .select("*, user:profiles(*)")
             .or("review.not.is.null,rating.not.is.null")
@@ -716,9 +647,6 @@ class UnifiedReviewService: ObservableObject {
     
     // Fetch discovery shares for homepage feed
     func fetchDiscoveryShares(limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         return try await client.from("reviews")
             .select("*, user:profiles(*)")
             .contains("item_metadata", value: ["share_type": "discovery"])
@@ -729,9 +657,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchUserReviews(userId: String, limit: Int = 50, offset: Int = 0, currentUserId: UUID? = nil) async throws -> [UserFavorite] {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("user_id", value: userId)
@@ -778,8 +703,6 @@ class UnifiedReviewService: ObservableObject {
         var filteredReviews = reviews
         
         // Get current user ID
-        guard let client = client else { return reviews }
-        
         do {
             let currentUserId = try await client.auth.user().id
             let usersWhoBlockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentUserId)
@@ -800,9 +723,6 @@ class UnifiedReviewService: ObservableObject {
     
     // Fetch user reviews excluding discovery shares (for profile pages)
     func fetchUserReviewsExcludingDiscoveries(userId: String, limit: Int = 50, offset: Int = 0) async throws -> [UserFavorite] {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         return try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("user_id", value: userId)
@@ -815,9 +735,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     func fetchReviewById(_ reviewId: UUID) async throws -> UserFavorite? {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let reviews: [UserFavorite] = try await client.from("reviews")
             .select("*, user:profiles(*)")
             .eq("id", value: reviewId.uuidString)
@@ -836,10 +753,6 @@ class UnifiedReviewService: ObservableObject {
     
     // Song Operations
     private func updateSongReviewAndRating(_ song: Song, review: String?, rating: Double?, reviewTitle: String? = nil) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
-        
         let userId = try await client.auth.session.user.id
         
         // Ensure the song exists in the songs table first
@@ -918,9 +831,6 @@ class UnifiedReviewService: ObservableObject {
     // MARK: - Artwork centralized in ArtworkService
     
     private func getSongReview(_ song: Song) async throws -> String? {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
         let favorites: [UserFavorite] = try await client.database
@@ -936,9 +846,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     private func getSongRating(_ song: Song) async throws -> Double? {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
         let favorites: [UserFavorite] = try await client.database
@@ -954,9 +861,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     private func deleteSongReview(_ song: Song) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         let canonicalSongId = try await MusicService.shared.getCanonicalSongId(for: song)
         try await client.database
@@ -970,9 +874,6 @@ class UnifiedReviewService: ObservableObject {
     
     // Album Operations
     private func updateAlbumReviewAndRating(_ album: Album, review: String?, rating: Double?, attachedSongIds: [UUID]? = nil, reviewTitle: String? = nil) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         let albumId = album.id.uuidString
         
@@ -1067,9 +968,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     private func getAlbumReview(_ album: Album) async throws -> String? {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         let albumId = album.id.uuidString
         
@@ -1086,9 +984,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     private func getAlbumRating(_ album: Album) async throws -> Double? {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         let albumId = album.id.uuidString
         
@@ -1105,9 +1000,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     private func deleteAlbumReview(_ album: Album) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         try await client.database
             .from("reviews")
@@ -1120,9 +1012,6 @@ class UnifiedReviewService: ObservableObject {
     
     // Artist Operations
     private func updateArtistReviewAndRating(_ artist: String, review: String?, rating: Double?, attachedSongIds: [UUID]? = nil, reviewTitle: String? = nil) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         
         // Reuse existing review ID if present to avoid breaking relations (likes, comments, reposts)
@@ -1204,7 +1093,6 @@ class UnifiedReviewService: ObservableObject {
 
     // Replace attachments for a review in the child table with a new ordered list
     private func replaceReviewAttachments(reviewId: String, userId: UUID, attachedSongIds: [UUID]) async throws {
-        guard let client = client else { return }
         // Delete all existing then bulk insert new in order
         try await client.database
             .from("review_attached_songs")
@@ -1231,9 +1119,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     private func getArtistReview(_ artist: String) async throws -> String? {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await client.database
             .from("reviews")
@@ -1249,7 +1134,6 @@ class UnifiedReviewService: ObservableObject {
 
     // MARK: - Review Title Loaders
     func getReviewTitle<T>(for item: T) async -> String? {
-        guard let client = client else { return nil }
         do {
             switch item {
             case let song as Song:
@@ -1305,9 +1189,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     private func getArtistRating(_ artist: String) async throws -> Double? {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         let favorites: [UserFavorite] = try await client.database
             .from("reviews")
@@ -1322,9 +1203,6 @@ class UnifiedReviewService: ObservableObject {
     }
     
     private func deleteArtistReview(_ artist: String) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UnifiedReviewService", code: -1, userInfo: [NSLocalizedDescriptionKey: initializationError ?? "Service not initialized"])
-        }
         let userId = try await client.auth.session.user.id
         try await client.database
             .from("reviews")

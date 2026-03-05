@@ -8,7 +8,7 @@ struct SongListenersSheet: View {
     @State private var errorMessage: String? = nil
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if isLoading {
                     ProgressView("Loading listeners…")

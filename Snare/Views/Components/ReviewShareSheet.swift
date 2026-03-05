@@ -115,7 +115,8 @@ struct UnifiedShareSheet: View {
         let appLink = "https://snaremusic.app/\(content.type)/\(content.id)"
         
         // Create activity items array with both text and URL
-        let activityItems: [Any] = [shareText, URL(string: appLink)!]
+        guard let appURL = URL(string: appLink) else { return }
+        let activityItems: [Any] = [shareText, appURL]
         
         let activityVC = UIActivityViewController(activityItems: activityItems, applicationActivities: nil)
         

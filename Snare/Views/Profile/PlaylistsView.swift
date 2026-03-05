@@ -293,7 +293,7 @@ struct PlaylistDetailModalView: View {
     @State private var scrollOffset: CGFloat = 0
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 // Scrollable content with header that hides on scroll
                 ScrollView {
@@ -680,7 +680,7 @@ struct PlaylistSelectorSheet: View {
     @State private var isLoadingPlaylistSongs = false
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 // Section Header - exact same as ListensWrappedView
                 HStack {

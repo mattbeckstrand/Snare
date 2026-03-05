@@ -92,7 +92,7 @@ struct ChangePasswordView: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         ChangePasswordView()
     }
 } 

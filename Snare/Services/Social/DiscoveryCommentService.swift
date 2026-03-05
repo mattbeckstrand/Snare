@@ -5,18 +5,21 @@ import Supabase
 import SwiftUI
 
 @MainActor
-class DiscoveryCommentService: ObservableObject {
-    static let shared = DiscoveryCommentService()
-    private let client: SupabaseClient
-    private init() {
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            fatalError("Supabase URL is invalid")
-        }
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
-    }
+class DiscoveryCommentService: ObservableObject, CommentServiceProtocol {
+    typealias CommentType = DiscoveryComment
 
-    // MARK: - Lightweight in-memory cache
-    private var commentCache: [String: [DiscoveryComment]] = [:]
+    static let shared = DiscoveryCommentService()
+    let client = SupabaseService.shared.client
+
+    let tableName = "discovery_comments"
+    let parentIdColumn = "discovery_id"
+    let addedNotificationName = "DiscoveryCommentAdded"
+    let deletedNotificationName = "DiscoveryCommentDeleted"
+    let updatedNotificationName = "DiscoveryCommentUpdated"
+
+    var commentCache: [String: [DiscoveryComment]] = [:]
+
+    private init() {}
 
     // MARK: - CRUD
     
@@ -64,30 +67,6 @@ class DiscoveryCommentService: ObservableObject {
         return commentsWithMentions
     }
 
-    /// Prefetch comments for a discovery and keep them in memory so they are ready when the user opens the detail view.
-    @discardableResult
-    func prefetchComments(for discoveryId: String) async throws -> [DiscoveryComment] {
-        // If cached already, return immediately to avoid duplicate network work
-        if let cached = commentCache[discoveryId] { return cached }
-        let fetched = try await fetchComments(for: discoveryId)
-        commentCache[discoveryId] = fetched
-        return fetched
-    }
-
-    /// Return cached comments if they exist (nil otherwise)
-    func cachedComments(for discoveryId: String) -> [DiscoveryComment]? {
-        commentCache[discoveryId]
-    }
-    
-    /// Clear cache for a specific discovery (useful for ensuring fresh data)
-    func clearCache(for discoveryId: String) {
-        commentCache.removeValue(forKey: discoveryId)
-    }
-    
-    /// Clear all cache
-    func clearAllCache() {
-        commentCache.removeAll()
-    }
     func addComment(discoveryId: String, content: String, parentId: UUID? = nil) async throws -> DiscoveryComment {
         let userId = try await client.auth.session.user.id
         
@@ -203,97 +182,6 @@ class DiscoveryCommentService: ObservableObject {
         notifyCommentDeleted()
     }
     
-    // MARK: - Like functionality
-    func likeComment(_ commentId: UUID) async throws {
-        let userId = try await client.auth.session.user.id
-        
-        // Create a simple dictionary for the database insert
-        let likeData = [
-            "user_id": userId.uuidString,
-            "comment_id": commentId.uuidString
-        ]
-        
-        do {
-            let result = try await client.database
-                .from("comment_likes")
-                .insert(likeData)
-                .execute()
-            
-            // Send notification for comment like using the centralized CommentLikeService
-            await CommentLikeService.shared.sendCommentLikeNotification(commentId: commentId, from: userId.uuidString)
-            
-        } catch {
-            
-            // Check for duplicate error (code 23505)
-            if error.localizedDescription.contains("23505") || error.localizedDescription.contains("duplicate") {
-                return
-            }
-            
-            throw error
-        }
-    }
-    
-    func unlikeComment(_ commentId: UUID) async throws {
-         let userId = try await client.auth.session.user.id
-        try await client.database
-            .from("comment_likes")
-            .delete()
-            .eq("comment_id", value: commentId.uuidString)
-            .eq("user_id", value: userId.uuidString)
-            .execute()
-    }
-    
-    func hasLikedComment(_ commentId: UUID) async throws -> Bool? {
-        let userId = try await client.auth.session.user.id
-        let response: [CommentLike] = try await client.database
-            .from("comment_likes")
-            .select()
-            .eq("comment_id", value: commentId.uuidString)
-            .eq("user_id", value: userId.uuidString)
-            .execute()
-            .value
-        return !response.isEmpty
-    }
-    
-    func getLikeCount(for commentId: UUID) async throws -> Int? {
-        let response: [CommentLike] = try await client.database
-            .from("comment_likes")
-            .select()
-            .eq("comment_id", value: commentId.uuidString)
-            .execute()
-            .value
-        return response.count
-    }
-    
-    func getCommentCount(for discoveryId: String) async throws -> Int {
-        // Use head: true with count: .exact so Supabase returns the total number of rows in the
-        // Content-Range header. Without `count: .exact` the `count` property will be nil and the UI
-        // will always show 0 comments.
-        let response = try await client.database
-            .from("discovery_comments")
-            .select("id", head: true, count: .exact)
-            .eq("discovery_id", value: discoveryId)
-            .execute()
-        return response.count ?? 0
-    }
-    
-    func getReplyCount(for commentId: UUID) async throws -> Int {
-        let response = try await client.database
-            .from("discovery_comments")
-            .select("id", head: true, count: .exact)
-            .eq("parent_id", value: commentId.uuidString)
-            .execute()
-        return response.count ?? 0
-    }
-    
-    // MARK: - Notification helpers
-    private func notifyCommentAdded() {
-        NotificationCenter.default.post(name: NSNotification.Name("DiscoveryCommentAdded"), object: nil)
-    }
-    private func notifyCommentDeleted() {
-        NotificationCenter.default.post(name: NSNotification.Name("DiscoveryCommentDeleted"), object: nil)
-    }
-
     func updateComment(commentId: UUID, content: String) async throws -> DiscoveryComment {
         let user = try await client.auth.session.user
 
@@ -347,7 +235,7 @@ class DiscoveryCommentService: ObservableObject {
             commentCache[updated.discoveryId] = cached
         }
 
-        NotificationCenter.default.post(name: NSNotification.Name("DiscoveryCommentUpdated"), object: nil)
+        notifyCommentUpdated()
         return updated
     }
     

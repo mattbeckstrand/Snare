@@ -30,7 +30,7 @@ struct PlusButtonHintOverlay: View {
             }
             .frame(width: bubbleWidth)
             .position(x: clampedX, y: centerY)
-            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            .transition(.snareHintOverlay)
         }
     }
 }

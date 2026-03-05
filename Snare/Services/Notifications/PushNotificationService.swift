@@ -539,7 +539,9 @@ extension PushNotificationService: UNUserNotificationCenterDelegate {
             "badge": badge
         ]
         
-        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/send-push-notification")!
+        guard let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/send-push-notification") else {
+            throw URLError(.badURL)
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

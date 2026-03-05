@@ -268,7 +268,7 @@ struct NotificationSettingsView: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         NotificationSettingsView()
             .environmentObject(ProfileViewModel.shared)
     }

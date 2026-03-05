@@ -47,7 +47,7 @@ struct FeedIntroOverlay: View {
                 .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
         )
         .padding(.horizontal, 16)
-        .transition(.opacity.combined(with: .scale(scale: 0.95)))
+        .transition(.snareIntroCard)
     }
 }
 
@@ -98,7 +98,7 @@ struct CarouselIntroOverlay: View {
                 .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 5)
         )
         .padding(.horizontal, 16)
-        .transition(.opacity.combined(with: .scale(scale: 0.95)))
+        .transition(.snareIntroCard)
     }
 }
 

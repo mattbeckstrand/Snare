@@ -84,8 +84,8 @@ struct AllScenariosCard: View {
                             
                             if scenarioWithStats.scenario.description.count > 140 {
                                 Button(action: { 
-                                    withAnimation(.easeInOut(duration: 0.2)) { 
-                                        isExpanded.toggle() 
+                                    withAnimation(.snareStateChange) {
+                                        isExpanded.toggle()
                                     }
                                 }) {
                                     Text(isExpanded ? "See less" : "See more")

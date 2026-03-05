@@ -22,7 +22,7 @@ struct AdminContentDetailView: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack {
                 if isLoading {
                     ProgressView("Loading content...")
@@ -851,7 +851,7 @@ struct AdminContentDetailView: View {
     // MARK: - Suspension Sheet
     @ViewBuilder
     private var suspensionSheet: some View {
-        NavigationView {
+        NavigationStack {
             Form {
                 Section(header: Text("Suspension Details")) {
                     Picker("Duration", selection: $selectedSuspensionDuration) {

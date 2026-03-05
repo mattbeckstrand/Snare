@@ -17,7 +17,6 @@ struct AlbumCoverCard: View {
                     RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(Color.secondary.opacity(0.1), lineWidth: 0.5)
                 )
-                .debugSize("AlbumCoverCard.artwork")
 
             Text(album.title)
                 .appTextStyle(.caption)

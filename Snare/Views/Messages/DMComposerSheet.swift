@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 
 struct DMComposerSheet: View {
     let recipient: Profile
@@ -10,7 +9,6 @@ struct DMComposerSheet: View {
     @State private var draft: String = ""
     @State private var isSending: Bool = false
     @State private var errorMessage: String? = nil
-    @State private var cancellables: Set<AnyCancellable> = []
     @FocusState private var isEditingMessage: Bool
 
     init(recipient: Profile, song: Song, onSent: @escaping (String) -> Void) {
@@ -21,7 +19,7 @@ struct DMComposerSheet: View {
     }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     // Recipient header
@@ -115,49 +113,40 @@ struct DMComposerSheet: View {
         errorMessage = nil
 
         print("[DMComposer] Creating/Getting conversation for recipient=\(recipient.id)")
-        SupabaseService.shared.createOrGetConversation(withUserID: recipient.id)
-            .receive(on: DispatchQueue.main)
-            .sink(receiveCompletion: { completion in
-                if case .failure(let error) = completion {
+        Task {
+            do {
+                let conversation = try await SupabaseService.shared.createOrGetConversation(withUserID: recipient.id)
+                print("[DMComposer] Sending message to convo=\(conversation.id)")
+                let attached = MessageAttachment(
+                    song: AttachedSong(
+                        id: song.id.uuidString,
+                        title: song.title,
+                        artist: song.artist,
+                        album: song.album,
+                        albumArtUrl: song.albumArtUrl
+                    ),
+                    review: nil,
+                    album: nil,
+                    artist: nil
+                )
+                _ = try await SupabaseService.shared.sendDirectMessageAsync(
+                    conversationId: conversation.id,
+                    content: text,
+                    messageType: "song",
+                    attachment: attached
+                )
+                await MainActor.run {
                     isSending = false
-                    errorMessage = "Failed to open conversation: \(error.localizedDescription)"
+                    onSent(conversation.id)
+                    dismiss()
                 }
-            }, receiveValue: { conversation in
-                Task {
-                    do {
-                        print("[DMComposer] Sending message to convo=\(conversation.id)")
-                        let attached = MessageAttachment(
-                            song: AttachedSong(
-                                id: song.id.uuidString,
-                                title: song.title,
-                                artist: song.artist,
-                                album: song.album,
-                                albumArtUrl: song.albumArtUrl
-                            ),
-                            review: nil,
-                            album: nil,
-                            artist: nil
-                        )
-                        _ = try await SupabaseService.shared.sendDirectMessageAsync(
-                            conversationId: conversation.id,
-                            content: text,
-                            messageType: "song",
-                            attachment: attached
-                        )
-                        await MainActor.run {
-                            isSending = false
-                            onSent(conversation.id)
-                            dismiss()
-                        }
-                    } catch {
-                        await MainActor.run {
-                            isSending = false
-                            errorMessage = "Failed to send: \(error.localizedDescription)"
-                        }
-                    }
+            } catch {
+                await MainActor.run {
+                    isSending = false
+                    errorMessage = "Failed: \(error.localizedDescription)"
                 }
-            })
-            .store(in: &cancellables)
+            }
+        }
     }
 }
 

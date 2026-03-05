@@ -1,0 +1,11 @@
+-- Migration: SKIPPED — Do NOT run
+-- Date: 2026-03-02
+-- Reason: Pre-deployment verification showed engagement counters contain real, accurate data
+--   (42 reviews, 587 discoveries with non-zero values that match junction table counts).
+--   These columns are being maintained — likely by a database trigger.
+--   Dropping them would lose real data.
+--
+-- Original plan was to drop like_count, comment_count, repost_count from reviews and discoveries.
+-- This migration is intentionally left as a no-op.
+
+-- NO-OP

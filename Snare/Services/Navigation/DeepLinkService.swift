@@ -15,7 +15,16 @@ enum DeepLinkType {
             components.scheme = "snare"
             components.host = "callback"
             components.queryItems = [URLQueryItem(name: "code", value: code)]
-            return components.url ?? URL(string: "snare://callback")!
+            // components.url should always be non-nil since scheme and host are simple ASCII.
+            // If the code parameter somehow produces an invalid URL, retry without query items.
+            if let resolvedURL = components.url {
+                return resolvedURL
+            }
+            components.queryItems = nil
+            guard let fallbackURL = components.url else {
+                preconditionFailure("URLComponents with scheme 'snare' and host 'callback' must produce a valid URL")
+            }
+            return fallbackURL
         }
     }
 }

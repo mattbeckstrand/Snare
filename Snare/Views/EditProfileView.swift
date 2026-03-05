@@ -20,7 +20,7 @@ struct EditProfileView: View {
     @State private var isDirty = false
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 Color(colorScheme == .dark ? .black : .white).ignoresSafeArea()
                 

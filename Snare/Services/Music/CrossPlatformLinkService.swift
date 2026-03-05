@@ -203,7 +203,9 @@ class CrossPlatformLinkService {
                 if let first = results.first, let sId = first.spotifyId {
                     return URL(string: "https://open.spotify.com/album/\(sId)")
                 }
-            } catch { }
+            } catch {
+                print("[CrossPlatformLinkService] Spotify album search failed: \(error)")
+            }
             
         case .appleMusic:
             if let appleMusicId = album.appleMusicId {
@@ -227,7 +229,9 @@ class CrossPlatformLinkService {
                         return URL(string: "https://music.apple.com/\(getAppleMusicRegion())/album/\(amId)")
                     }
                 }
-            } catch { }
+            } catch {
+                print("[CrossPlatformLinkService] Apple Music album search failed: \(error)")
+            }
             // Fallback to Apple Music web search by title + artist (no API token required)
             let q = urlEncodedQuery("\(album.title) \(album.artist)")
             return URL(string: "https://music.apple.com/\(getAppleMusicRegion())/search?term=\(q)&types=albums")

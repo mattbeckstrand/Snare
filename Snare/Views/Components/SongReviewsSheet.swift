@@ -13,7 +13,7 @@ struct SongReviewsSheet: View {
     @State private var followingUserIDs: Set<String> = []
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if isLoading {
                     ProgressView("Loading reviews…")

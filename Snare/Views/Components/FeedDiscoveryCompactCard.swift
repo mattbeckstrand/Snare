@@ -24,28 +24,38 @@ struct FeedDiscoveryCompactCard: View {
     private var title: String { song?.title ?? discovery.title ?? "Unknown" }
     private var artist: String { song?.artist ?? discovery.artist ?? "" }
 
-    // Social state (simplified copy from big card)
-    @State private var isLiked = false
-    @State private var likeCount = 0
-    @State private var commentCount = 0
-    @State private var isLoadingLike = false
-
-    @State private var isReposted = false
-    @State private var repostCount = 0
-    @State private var isLoadingRepost = false
-
+    // Social state (shared ViewModel)
+    @StateObject private var socialVM: DiscoverySocialViewModel
     @State private var showOptionsSheet = false
     @State private var showReportSheet = false
     @State private var showLikersSheet = false
     @State private var showShareSheet = false
 
-    @StateObject private var discoveryService = DiscoveryService.shared
-    @StateObject private var discoveryCommentService = DiscoveryCommentService.shared
-    @StateObject private var socialStateManager = SocialStateManager.shared
+    private var isCurrentUserCreator: Bool { socialVM.isCurrentUserCreator }
 
-    private var isCurrentUserCreator: Bool {
-        guard let currentUserId = AuthService.shared.session?.user.id else { return false }
-        return discovery.userId.lowercased() == currentUserId.uuidString.lowercased()
+    init(
+        discovery: Discovery,
+        profile: Profile?,
+        showShadow: Bool = true,
+        showBackground: Bool = true,
+        onUserTapped: (() -> Void)? = nil,
+        onCardTapped: (() -> Void)? = nil,
+        onAlbumArtTapped: (() -> Void)? = nil,
+        onDelete: (() -> Void)? = nil,
+        onReport: (() -> Void)? = nil,
+        reposter: Profile? = nil
+    ) {
+        self.discovery = discovery
+        self.profile = profile
+        self.showShadow = showShadow
+        self.showBackground = showBackground
+        self.onUserTapped = onUserTapped
+        self.onCardTapped = onCardTapped
+        self.onAlbumArtTapped = onAlbumArtTapped
+        self.onDelete = onDelete
+        self.onReport = onReport
+        self.reposter = reposter
+        _socialVM = StateObject(wrappedValue: DiscoverySocialViewModel(discovery: discovery))
     }
 
     var body: some View {
@@ -61,12 +71,10 @@ struct FeedDiscoveryCompactCard: View {
             }
             
         }
-        .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
-            .background(showBackground ? cardBackground : Color.clear)
-        .clipShape(RoundedRectangle(cornerRadius: showBackground ? 16 : 0, style: .continuous))
-        .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.top, AppSpacing.sm)
+        .padding(.bottom, AppSpacing.md)
+        .appCardStyle(colorScheme: colorScheme, showBackground: showBackground, showShadow: showShadow)
         .onTapGesture { 
             // Prefetch discovery comments to speed up detail view
             Task.detached {
@@ -75,15 +83,7 @@ struct FeedDiscoveryCompactCard: View {
             onCardTapped?() 
         }
         .onAppear {
-            Task { await loadSocialData() }
-        }
-        .onReceive(socialStateManager.discoveryStatePublisher(for: discovery.id.uuidString)) { state in
-            // Update local state from social state manager
-            isLiked = state.isLiked
-            likeCount = state.likeCount
-            isReposted = state.isReposted
-            repostCount = state.repostCount
-            commentCount = state.commentCount
+            Task { await socialVM.loadSocialData() }
         }
         .contextMenu {
             if isCurrentUserCreator {
@@ -165,7 +165,7 @@ struct FeedDiscoveryCompactCard: View {
             
             Spacer()
             Text(discovery.createdAt.smartTimeAgoDisplay())
-                .font(.system(size: 12))
+                .appTextStyle(.caption)
                 .foregroundColor(.secondary)
         }
     }
@@ -189,11 +189,12 @@ struct FeedDiscoveryCompactCard: View {
                 // Textual details
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.system(size: 15, weight: .semibold))
+                        .appTextStyle(.body)
+                        .fontWeight(.semibold)
                         .lineLimit(1)
                     if !artist.isEmpty {
                         Text(artist)
-                            .font(.system(size: 13))
+                            .appTextStyle(.caption)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -218,241 +219,28 @@ struct FeedDiscoveryCompactCard: View {
     // Removed discovery pill per design change
 
     private var socialBar: some View {
-        HStack {
-            Button(action: { onCardTapped?() }) {
-                Image(systemName: "message")
-                if commentCount > 0 { Text("\(commentCount)") }
-            }
-            .buttonStyle(PlainButtonStyle())
-
-            Spacer(minLength: 16)
-
-            Button(action: { toggleRepost() }) {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .foregroundColor(isReposted ? .blue : .secondary)
-                if repostCount > 0 { Text("\(repostCount)") }
-            }
-            .buttonStyle(PlainButtonStyle())
-            .disabled(isLoadingRepost)
-
-            Spacer(minLength: 16)
-
-            HStack(spacing: 8) {
-                // Like / Unlike button
-                Button(action: toggleLike) {
-                    Image(systemName: isLiked ? "heart.fill" : "heart")
-                        .foregroundColor(isLiked ? .red : .secondary)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .disabled(isLoadingLike)
-
-                // Show likers sheet when tapping the count
-                if likeCount > 0 {
-                    Button(action: { showLikersSheet = true }) {
-                        Text("\(likeCount)")
-                    }
-                    .buttonStyle(PlainButtonStyle())
-                    .sheet(isPresented: $showLikersSheet) {
-                        DiscoveryLikersSheet(discoveryId: discovery.id)
-                    }
-                }
-            }
-
-            Spacer(minLength: 16)
-
-            Button(action: { showShareSheet = true }) {
-                Image(systemName: "square.and.arrow.up")
-            }
-            .buttonStyle(PlainButtonStyle())
-        }
-        .font(.system(size: 14, weight: .medium))
-        .foregroundColor(.secondary)
+        FeedSocialBar(
+            commentCount: socialVM.commentCount,
+            repostCount: socialVM.repostCount,
+            likeCount: socialVM.likeCount,
+            isLiked: socialVM.isLiked,
+            isReposted: socialVM.isReposted,
+            isLoadingLike: socialVM.isLoadingLike,
+            isLoadingRepost: socialVM.isLoadingRepost,
+            onComment: { onCardTapped?() },
+            onRepost: { socialVM.toggleRepost() },
+            onLike: { socialVM.toggleLike() },
+            onShare: { showShareSheet = true },
+            onLikeCountTapped: { showLikersSheet = true }
+        )
         .padding(.top, 6)
-    }
-
-    // MARK: - Social actions (stubs similar to big card – they call same service)
-    private func toggleLike() {
-        guard !isLoadingLike else { return }
-        isLoadingLike = true
-
-        let wasLiked = isLiked
-        // Optimistic UI update
-        isLiked.toggle()
-        likeCount += isLiked ? 1 : -1
-        
-        // Update social state manager immediately for optimistic UI
-        socialStateManager.updateDiscoveryLikeState(
-            for: discovery.id.uuidString,
-            isLiked: isLiked,
-            likeCount: likeCount
-        )
-
-        Task {
-            do {
-                if wasLiked {
-                    try await discoveryService.unlikeDiscovery(discovery.id.uuidString)
-                } else {
-                    try await discoveryService.likeDiscovery(discovery.id.uuidString)
-                }
-                // Refresh counts
-                await loadLikeStatus()
-                await loadLikeCount()
-                await MainActor.run { isLoadingLike = false }
-            } catch {
-                // Revert
-                await MainActor.run {
-                    isLiked = wasLiked
-                    likeCount += wasLiked ? 1 : -1
-                    isLoadingLike = false
-                    // Revert social state manager on error
-                    socialStateManager.updateDiscoveryLikeState(
-                        for: discovery.id.uuidString,
-                        isLiked: wasLiked,
-                        likeCount: likeCount
-                    )
-                }
-            }
+        .sheet(isPresented: $showLikersSheet) {
+            DiscoveryLikersSheet(discoveryId: discovery.id)
         }
     }
 
-    private func toggleRepost() {
-        guard !isLoadingRepost else { return }
-        isLoadingRepost = true
+    // Social actions are handled by DiscoverySocialViewModel (shared with FeedDiscoveryCard)
 
-        let wasReposted = isReposted
-        // Optimistic update
-        isReposted.toggle()
-        repostCount += isReposted ? 1 : -1
-        
-        // Update social state manager immediately for optimistic UI
-        socialStateManager.updateDiscoveryRepostState(
-            for: discovery.id.uuidString,
-            isReposted: isReposted,
-            repostCount: repostCount
-        )
-
-        Task {
-            do {
-                if wasReposted {
-                    try await RepostService.shared.deleteRepost(contentType: .discovery, contentId: discovery.id)
-                } else {
-                    try await RepostService.shared.createRepost(contentType: .discovery, contentId: discovery.id)
-                }
-
-                // Refresh counts
-                let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
-                await MainActor.run {
-                    self.repostCount = count
-                    self.isLoadingRepost = false
-                }
-            } catch {
-                // Revert on error
-                await MainActor.run {
-                    self.isReposted = wasReposted
-                    self.repostCount += wasReposted ? 1 : -1
-                    self.isLoadingRepost = false
-                    // Revert social state manager on error
-                    socialStateManager.updateDiscoveryRepostState(
-                        for: discovery.id.uuidString,
-                        isReposted: wasReposted,
-                        repostCount: repostCount
-                    )
-                }
-            }
-        }
-    }
-
-    private func loadSocialData() async {
-        await loadLikeStatus()
-        await loadLikeCount()
-        await loadCommentCount()
-        await loadRepostStatus()
-        await loadRepostCount()
-    }
-
-    private func loadLikeStatus() async {
-        do {
-            let liked = try await discoveryService.hasLikedDiscovery(discovery.id.uuidString)
-            await MainActor.run { 
-                isLiked = liked
-                // Update social state manager
-                socialStateManager.updateDiscoveryLikeState(
-                    for: discovery.id.uuidString,
-                    isLiked: liked,
-                    likeCount: likeCount
-                )
-            }
-        } catch {
-        }
-    }
-
-    private func loadLikeCount() async {
-        do {
-            let count = try await discoveryService.getLikeCount(for: discovery.id.uuidString)
-            await MainActor.run { 
-                likeCount = count
-                // Update social state manager
-                socialStateManager.updateDiscoveryLikeState(
-                    for: discovery.id.uuidString,
-                    isLiked: isLiked,
-                    likeCount: count
-                )
-            }
-        } catch {
-        }
-    }
-
-    private func loadCommentCount() async {
-        do {
-            let count = try await discoveryCommentService.getCommentCount(for: discovery.id.uuidString)
-            await MainActor.run { 
-                commentCount = count
-                // Update social state manager
-                socialStateManager.updateDiscoveryCommentCount(for: discovery.id.uuidString, commentCount: count)
-            }
-        } catch {
-        }
-    }
-
-    private func loadRepostStatus() async {
-        do {
-            let reposted = try await RepostService.shared.hasReposted(contentType: .discovery, contentId: discovery.id)
-            await MainActor.run { 
-                isReposted = reposted
-                // Update social state manager
-                socialStateManager.updateDiscoveryRepostState(
-                    for: discovery.id.uuidString,
-                    isReposted: reposted,
-                    repostCount: repostCount
-                )
-            }
-        } catch {
-        }
-    }
-
-    private func loadRepostCount() async {
-        do {
-            let count = try await RepostService.shared.getRepostCount(contentType: .discovery, contentId: discovery.id)
-            await MainActor.run { 
-                repostCount = count
-                // Update social state manager
-                socialStateManager.updateDiscoveryRepostState(
-                    for: discovery.id.uuidString,
-                    isReposted: isReposted,
-                    repostCount: count
-                )
-            }
-        } catch {
-        }
-    }
-
-    private var cardBackground: Color {
-        colorScheme == .dark ? Color(.tertiarySystemBackground) : Color(.systemBackground)
-    }
-
-    private var shadowColor: Color {
-        colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.08)
-    }
 }
 
 #Preview {

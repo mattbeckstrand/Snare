@@ -17,23 +17,6 @@ struct SnareApp: App {
     @StateObject private var authViewModel = AuthViewModel()
     @AppStorage("colorSchemePreference") private var colorSchemePreference = "dark"
     
-    // Deep link state
-    @State private var pendingDeepLinkNavigation: String?
-    
-    // Computed property to convert string preference to ColorScheme
-    private var colorScheme: ColorScheme? {
-        switch colorSchemePreference {
-        case "light":
-            return .light
-        case "dark":
-            return .dark
-        case "system":
-            return .dark
-        default:
-            return .dark
-        }
-    }
-    
     var body: some Scene {
         WindowGroup {
             ZStack {
@@ -44,7 +27,7 @@ struct SnareApp: App {
                 .environmentObject(authViewModel)
                 .environmentObject(NotificationService.shared)
                 .environmentObject(StartupPerformanceManager.shared)
-                .preferredColorScheme(colorScheme)
+                .preferredColorScheme(.dark)
                 .onAppear {
                     // Migrate any legacy "system" preference to "dark" to default to dark mode
                     if colorSchemePreference == "system" {
@@ -52,7 +35,7 @@ struct SnareApp: App {
                         print("[Theme] Migrated colorSchemePreference from 'system' to 'dark'")
                     }
                     ImageCacheTuner.shared.configure()
-                    StartupPerformanceManager.shared.startOptimizedStartup()
+                    // Startup is initiated by RootView.onAppear
                     // Kick off remote config load (non-blocking)
                     Task {
                         await RemoteConfigService.shared.load(forceRefresh: false)
@@ -72,12 +55,6 @@ struct SnareApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                     // Refresh remote config on foreground; force if older than 5 minutes
                     Task { await RemoteConfigService.shared.refreshIfStale(maxAge: 300) }
-                    // Handle any pending deep link navigation
-                    if let deepLink = pendingDeepLinkNavigation {
-                        // For now, just clear the pending navigation
-                        // In a production app, you would handle the deep link properly
-                        pendingDeepLinkNavigation = nil
-                    }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
                     // Stop notification subscription when app goes to background

@@ -109,7 +109,7 @@ final class SpotifyService {
         }
         
         // First, get the user's top tracks to use as seed tracks
-        let topTracksUrl = URL(string: "https://api.spotify.com/v1/me/top/tracks?limit=5&time_range=short_term")!
+        guard let topTracksUrl = URL(string: "https://api.spotify.com/v1/me/top/tracks?limit=5&time_range=short_term") else { return [] }
         var topTracksRequest = URLRequest(url: topTracksUrl)
         topTracksRequest.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (topTracksData, topTracksResp) = try await URLSession.shared.data(for: topTracksRequest)
@@ -272,12 +272,14 @@ final class SpotifyService {
             throw SpotifyError.notAuthorized
         }
         
-        let url = URL(string: "https://api.spotify.com/v1/me/tracks")!
+        guard let url = URL(string: "https://api.spotify.com/v1/me/tracks") else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "PUT"
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
-        
+
         let body = ["ids": [trackId]]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         
@@ -432,7 +434,9 @@ final class SpotifyService {
         }
 
         // Build the request to start playback
-        let url = URL(string: "https://api.spotify.com/v1/me/player/play")!
+        guard let url = URL(string: "https://api.spotify.com/v1/me/player/play") else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "PUT"
         request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
@@ -664,9 +668,10 @@ final class SpotifyService {
 
         // Fetch a larger page so we can rank/filter by popularity and recency
         let fetchLimit = min(50, max(limit * 3, 20))
-        let url = "https://api.spotify.com/v1/browse/new-releases?limit=\(fetchLimit)&offset=\(offset)&country=\(country)"
+        let urlString = "https://api.spotify.com/v1/browse/new-releases?limit=\(fetchLimit)&offset=\(offset)&country=\(country)"
+        guard let url = URL(string: urlString) else { return [] }
 
-        var request = URLRequest(url: URL(string: url)!)
+        var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
 
@@ -755,7 +760,8 @@ final class SpotifyService {
         var sorted: [(Album, Int, Int)] = []
         do {
             let fallbackURL = "https://api.spotify.com/v1/browse/new-releases?limit=\(fetchLimit)&offset=\(offset)"
-            var fallbackReq = URLRequest(url: URL(string: fallbackURL)!)
+            guard let fallbackUrl = URL(string: fallbackURL) else { return [] }
+            var fallbackReq = URLRequest(url: fallbackUrl)
             fallbackReq.httpMethod = "GET"
             fallbackReq.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
             let (fallbackData, _) = try await URLSession.shared.data(for: fallbackReq)
@@ -890,8 +896,9 @@ final class SpotifyService {
         
         // Get featured playlists first
         let playlistsUrl = "https://api.spotify.com/v1/browse/featured-playlists?limit=10"
-        
-        var playlistRequest = URLRequest(url: URL(string: playlistsUrl)!)
+        guard let playlistsURL = URL(string: playlistsUrl) else { return [] }
+
+        var playlistRequest = URLRequest(url: playlistsURL)
         playlistRequest.httpMethod = "GET"
         playlistRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         
@@ -917,8 +924,9 @@ final class SpotifyService {
         // Get tracks from the first few playlists
         for playlist in playlistResponse.playlists.items.prefix(3) {
             let tracksUrl = "https://api.spotify.com/v1/playlists/\(playlist.id)/tracks?limit=50"
-            
-            var tracksRequest = URLRequest(url: URL(string: tracksUrl)!)
+            guard let tracksURL = URL(string: tracksUrl) else { continue }
+
+            var tracksRequest = URLRequest(url: tracksURL)
             tracksRequest.httpMethod = "GET"
             tracksRequest.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
             
@@ -1001,7 +1009,9 @@ final class SpotifyService {
     // MARK: - Client Credentials Flow
     
     private func getClientCredentialsToken() async throws -> String {
-        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
+        guard let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token") else {
+            throw SpotifyError.apiError("Invalid URL")
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         // Supabase edge function requires apikey & Authorization headers

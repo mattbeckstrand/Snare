@@ -23,5 +23,5 @@ struct FAQView: View {
 }
 
 #Preview {
-    NavigationView { FAQView() }
+    NavigationStack { FAQView() }
 } 

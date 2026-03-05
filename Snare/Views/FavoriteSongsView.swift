@@ -14,7 +14,7 @@ struct FavoriteSongsView: View {
     @State private var showDeleteAlert = false
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 16) {
                     ForEach(favoriteSongs, id: \.id) { song in
@@ -90,7 +90,6 @@ struct FavoriteSongsView: View {
                     }
                 }
             }
-            .swipeToGoBack()
             .alert(isPresented: $showDeleteAlert) {
                 Alert(
                     title: Text("Remove from Favorites"),

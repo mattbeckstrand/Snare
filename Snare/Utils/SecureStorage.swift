@@ -72,8 +72,6 @@ class SecureStorage {
     /// - Returns: True if successful, false otherwise
     @discardableResult
     func deleteString(forKey key: String, service: String) -> Bool {
-        let service = "me.Snare.\(service)"
-
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

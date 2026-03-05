@@ -86,7 +86,7 @@ struct ScenarioResultsView: View {
             set: { _ in topReportUserId = nil }
         )) {
             if let owner = scenario.ownerId, owner == topReportUserId, let uuid = UUID(uuidString: owner) {
-                ReportUserSheet(reportedUserId: uuid)
+                ReportSheet(contentType: .user(id: uuid), onDismiss: { topReportUserId = nil })
             }
         }
         .onAppear {
@@ -875,7 +875,7 @@ struct FriendsResultsView: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack {
                 Text("Friends results coming soon!")
                     .foregroundColor(.secondary)
@@ -967,7 +967,7 @@ private struct PlaylistResultsSection: View {
             set: { _ in reportUserId = nil }
         )) {
             if let uid = reportUserId, let uuid = UUID(uuidString: uid) {
-                ReportUserSheet(reportedUserId: uuid)
+                ReportSheet(contentType: .user(id: uuid), onDismiss: { reportUserId = nil })
             }
         }
         .sheet(item: Binding<Song?>(
@@ -1211,7 +1211,7 @@ private struct RowActions: View {
                 PreviewButton(url: url, compact: compact)
             }
             // Deep link to provider (Apple/Spotify)
-            OpenInProviderButtonView(song: song, compact: true)
+            OpenInProviderButton(content: .song(song), compact: true)
             // Share system
             Button(action: { showShare = true }) {
                 Image(systemName: "square.and.arrow.up")

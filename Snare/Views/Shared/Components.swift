@@ -49,11 +49,11 @@ struct SongCard: View {
                                 .appTextStyle(.body)
                                 .foregroundColor(.white)
                         )
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(.snareBadge)
                 }
             }
             .scaleEffect(isPressed ? 0.95 : 1.0)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+            .animation(.snareButtonPress, value: isPressed)
             
             // Song information with better typography - tap to open review
             VStack(alignment: .leading, spacing: 4) {
@@ -102,11 +102,11 @@ struct SongCard: View {
             )
         }
         .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.1)) {
+            withAnimation(.snareMicroInteraction) {
                 isPressed = true
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                withAnimation(.easeInOut(duration: 0.1)) {
+                withAnimation(.snareMicroInteraction) {
                     isPressed = false
                 }
             }
@@ -145,7 +145,7 @@ struct AlbumCard: View {
                     )
             }
             .scaleEffect(isPressed ? 0.95 : 1.0)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+            .animation(.snareButtonPress, value: isPressed)
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(album.title)
@@ -172,11 +172,11 @@ struct AlbumCard: View {
         // The animation is a nice-to-have, but navigation is essential.
         /*
         .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.1)) {
+            withAnimation(.snareMicroInteraction) {
                 isPressed = true
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                withAnimation(.easeInOut(duration: 0.1)) {
+                withAnimation(.snareMicroInteraction) {
                     isPressed = false
                 }
             }
@@ -219,7 +219,7 @@ struct PrimaryButtonStyle: ButtonStyle {
                     .fill(isDisabled ? Color.gray.opacity(0.4) : Color.black)
             )
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(.snareButtonPress, value: configuration.isPressed)
             .shadow(
                 color: Color.black.opacity(isDisabled ? 0 : 0.15),
                 radius: configuration.isPressed ? 4 : 8,
@@ -246,7 +246,7 @@ struct SecondaryButtonStyle: ButtonStyle {
                     )
             )
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: configuration.isPressed)
+            .animation(.snareButtonPress, value: configuration.isPressed)
             .shadow(
                 color: Color.black.opacity(0.08),
                 radius: configuration.isPressed ? 2 : 6,
@@ -312,7 +312,7 @@ struct AlbumCardWithReview: View {
                 }
             }
             .scaleEffect(isPressed ? 0.95 : 1.0)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+            .animation(.snareButtonPress, value: isPressed)
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(album.title)
@@ -344,7 +344,7 @@ struct AlbumCardWithReview: View {
                             
                             if review.count > 60 {
                                 Button(action: {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                    withAnimation(.snareStateChange) {
                                         showFullReview.toggle()
                                     }
                                 }) {
@@ -375,11 +375,11 @@ struct AlbumCardWithReview: View {
         }
         .frame(width: width)
         .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.1)) {
+            withAnimation(.snareMicroInteraction) {
                 isPressed = true
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                withAnimation(.easeInOut(duration: 0.1)) {
+                withAnimation(.snareMicroInteraction) {
                     isPressed = false
                 }
             }
@@ -458,11 +458,11 @@ struct SongCardWithReview: View {
                                 .appTextStyle(.body)
                                 .foregroundColor(.white)
                         )
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(.snareBadge)
                 }
             }
             .scaleEffect(isPressed ? 0.95 : 1.0)
-            .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+            .animation(.snareButtonPress, value: isPressed)
             
             VStack(alignment: .leading, spacing: 4) {
                 Text(song.title)
@@ -494,7 +494,7 @@ struct SongCardWithReview: View {
                             
                             if review.count > 60 {
                                 Button(action: {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                    withAnimation(.snareStateChange) {
                                         showFullReview.toggle()
                                     }
                                 }) {
@@ -518,11 +518,11 @@ struct SongCardWithReview: View {
         }
         .frame(width: width)
         .onTapGesture {
-            withAnimation(.easeInOut(duration: 0.1)) {
+            withAnimation(.snareMicroInteraction) {
                 isPressed = true
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                withAnimation(.easeInOut(duration: 0.1)) {
+                withAnimation(.snareMicroInteraction) {
                     isPressed = false
                 }
             }

@@ -6,6 +6,7 @@ struct DiscoveryDetailView: View {
     let profile: Profile?
     let targetCommentId: UUID?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.heroNamespace) private var heroNamespace
     @EnvironmentObject var authViewModel: AuthViewModel
     @State private var selectedProfileForNavigation: UUID? = nil
     
@@ -74,10 +75,18 @@ struct DiscoveryDetailView: View {
                 // Artwork
                 if let song = song {
                     NavigationLink(destination: NewSongDetailView(song: song)) {
-                        ArtworkView(item: .song(song))
-                            .frame(maxWidth: .infinity)
-                            .aspectRatio(1, contentMode: .fit)
-                            .cornerRadius(12)
+                        if let ns = heroNamespace {
+                            ArtworkView(item: .song(song))
+                                .frame(maxWidth: .infinity)
+                                .aspectRatio(1, contentMode: .fit)
+                                .cornerRadius(12)
+                                .matchedGeometryEffect(id: "artwork-discovery-\(discovery.id)", in: ns)
+                        } else {
+                            ArtworkView(item: .song(song))
+                                .frame(maxWidth: .infinity)
+                                .aspectRatio(1, contentMode: .fit)
+                                .cornerRadius(12)
+                        }
                     }
                     .buttonStyle(PlainButtonStyle())
                 }
@@ -203,8 +212,8 @@ struct DiscoveryDetailView: View {
             )
         }
         .sheet(isPresented: $showReportSheet) {
-            ReportDiscoverySheet(
-                discovery: discovery,
+            ReportSheet(
+                contentType: .discovery(id: discovery.id),
                 onDismiss: {
                     showReportSheet = false
                 }
@@ -351,19 +360,19 @@ struct DiscoveryDetailView: View {
             if isLoading {
                 ProgressView()
                     .scaleEffect(0.6)
-                    .transition(.opacity)
+                    .transition(.snareFade)
             } else {
                 Image(systemName: getIconName(systemName: systemName, isLiked: isLiked))
                     .font(.system(size: 18, weight: .medium))
                     .foregroundColor(isLiked ? toggledColor : .secondary)
                     .scaleEffect(isLiked ? 1.1 : 1.0)
-                    .animation(.easeInOut(duration: 0.15), value: isLiked)
+                    .animation(.snareLikeToggle, value: isLiked)
             }
             if count > 0 && !isLoading {
                 Text("\(count)")
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(isLiked ? toggledColor : .secondary)
-                    .animation(.easeInOut(duration: 0.15), value: isLiked)
+                    .animation(.snareLikeToggle, value: isLiked)
             }
         }
         .padding(.horizontal, 12)
@@ -378,7 +387,7 @@ struct DiscoveryDetailView: View {
         )
         .contentShape(Rectangle())
         .scaleEffect(isLoading ? 0.95 : 1.0)
-        .animation(.easeInOut(duration: 0.1), value: isLoading)
+        .animation(.snareMicroInteraction, value: isLoading)
         .onTapGesture {
             if !isLoading {
                 
@@ -456,7 +465,7 @@ struct DiscoveryDetailView: View {
         let wasLiked = isLiked
         
         // Optimistic update with immediate animation
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(.snareStateChange) {
             isLiked.toggle()
             likeCount += isLiked ? 1 : -1
         }
@@ -493,7 +502,7 @@ struct DiscoveryDetailView: View {
                 
                 await MainActor.run {
                     // Revert optimistic update with animation
-                    withAnimation(.easeInOut(duration: 0.2)) {
+                    withAnimation(.snareStateChange) {
                         isLiked = wasLiked
                         likeCount += wasLiked ? 1 : -1
                     }
@@ -649,7 +658,7 @@ struct DiscoveryDetailView: View {
                             .background(Color.blue)
                             .clipShape(Capsule())
                     }
-                    .transition(.opacity.combined(with: .scale))
+                    .transition(.snareBadge)
                 }
             }
             .padding(.horizontal, 16)

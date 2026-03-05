@@ -125,10 +125,10 @@ struct MentionTextField: View {
             // Suggestions dropdown
             if showingSuggestions {
                 suggestionsList
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.snareDropdown)
             } else if showingSongSuggestions {
                 songAlbumSuggestionsList
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.snareDropdown)
             }
         }
         .onAppear {
@@ -276,7 +276,7 @@ struct MentionTextField: View {
     }
     
     private func hideSuggestions() {
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(.snareStateChange) {
             showingSuggestions = false
             suggestions = []
             currentMentionQuery = ""
@@ -289,7 +289,7 @@ struct MentionTextField: View {
     }
 
     private func hideUserSuggestions() {
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(.snareStateChange) {
             showingSuggestions = false
             suggestions = []
             currentMentionQuery = ""
@@ -298,7 +298,7 @@ struct MentionTextField: View {
     }
 
     private func hideSongSuggestions() {
-        withAnimation(.easeInOut(duration: 0.2)) {
+        withAnimation(.snareStateChange) {
             showingSongSuggestions = false
             songSuggestions = []
             currentSongQuery = ""

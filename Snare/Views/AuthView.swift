@@ -249,7 +249,7 @@ struct AuthView: View {
                 .cornerRadius(12)
         }
         .disabled(disableActionButton)
-        .animation(.easeInOut(duration: 0.2), value: disableActionButton)
+        .animation(.snareStateChange, value: disableActionButton)
     }
     
     private var toggleAuthModeButton: some View {
@@ -371,10 +371,14 @@ struct AuthView: View {
             .foregroundColor(.secondary)
         }
         .sheet(isPresented: $showingTerms) {
-            SafariView(url: URL(string: "https://snaremusic.app/terms")!)
+            if let termsURL = URL(string: "https://snaremusic.app/terms") {
+                SafariView(url: termsURL)
+            }
         }
         .sheet(isPresented: $showingPrivacy) {
-            SafariView(url: URL(string: "https://snaremusic.app/privacy")!)
+            if let privacyURL = URL(string: "https://snaremusic.app/privacy") {
+                SafariView(url: privacyURL)
+            }
         }
     }
 }

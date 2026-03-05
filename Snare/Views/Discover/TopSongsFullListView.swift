@@ -14,7 +14,7 @@ struct TopSongsFullListView: View {
     @State private var selectedSongForDetail: Song? = nil
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 header
                 Divider()
@@ -24,7 +24,7 @@ struct TopSongsFullListView: View {
             .navigationBarHidden(true)
         }
         .fullScreenCover(item: $selectedSongForDetail) { song in
-            NavigationView {
+            NavigationStack {
                 NewSongDetailView(song: song)
                     .environmentObject(authViewModel)
             }

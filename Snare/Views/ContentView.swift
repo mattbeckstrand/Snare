@@ -16,21 +16,13 @@ struct ContentView: View {
     @State private var showDiscoveryDetail = false
     @State private var showUserProfile = false
     @State private var showComments = false
-    @State private var showSongDetail = false
-    @State private var showAlbumDetail = false
-    @State private var showArtistDetail = false
     @State private var showActivityFeed = false
     @State private var showMessages = false
     @State private var showNotifications = false
-    @State private var messagesUnreadCount = 0
-    
     // Data for navigation
     @State private var selectedReview: UserFavorite?
     @State private var selectedDiscovery: Discovery?
     @State private var selectedProfile: Profile?
-    @State private var selectedSong: Song?
-    @State private var selectedAlbum: Album?
-    @State private var selectedArtist: String?
     @State private var selectedReviewId: String?
     @State private var selectedDiscoveryId: String?
     @State private var selectedUserId: String?
@@ -44,15 +36,18 @@ struct ContentView: View {
     // Error handling alerts
     @State private var showReviewNotFoundAlert = false
     @State private var showDiscoveryNotFoundAlert = false
-    @State private var showReviewLoadErrorAlert = false
-    @State private var showDiscoveryLoadErrorAlert = false
+
+    // Deep link loading state
+    @State private var isDeepLinkLoading = false
     
     @StateObject private var navigationCoordinator = NavigationCoordinator.shared
     @State private var isSheetDismissing = false
     @StateObject private var reelsTabViewModel = MusicReelsViewModel()
+    @StateObject private var reelsRouter = SnareRouter()
     @StateObject private var musicPlayer = MusicServiceManager.shared
     @State private var hideNowPlayingBar: Bool = false
     @State private var tabBarHeight: CGFloat = 83
+    @State private var hasAppliedInitialTab = false
     
     var body: some View {
         mainTabView
@@ -68,13 +63,12 @@ struct ContentView: View {
                 )
                 .padding(.horizontal, 8)
                 .padding(.bottom, max(tabBarHeight - 36, 0))
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .transition(.snareToast)
             }
         }
         .environmentObject(platformAuthViewModel)
         .onAppear(perform: handleOnAppear)
         .onDisappear(perform: handleOnDisappear)
-        .task { await refreshMessagesUnreadBadge() }
         .onChange(of: selectedTab, perform: handleTabChange)
         .onChange(of: musicPlayer.currentSong) { _, _ in hideNowPlayingBar = false }
         .onChange(of: musicPlayer.isPlaying) { _, _ in hideNowPlayingBar = false }
@@ -89,22 +83,23 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("SwitchToTab")), perform: handleSwitchToTabNotification)
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ShowNotifications")), perform: handleShowNotificationsNotification)
         .onChange(of: showNotifications, perform: handleShowNotificationsChange)
-        .onChange(of: showSongDetail) { _, isShowing in print("[ContentView][NavDiag] showSongDetail = \(isShowing)") }
-        .onChange(of: showAlbumDetail) { _, isShowing in print("[ContentView][NavDiag] showAlbumDetail = \(isShowing)") }
-        .onChange(of: showArtistDetail) { _, isShowing in print("[ContentView][NavDiag] showArtistDetail = \(isShowing)") }
-        .fullScreenCover(isPresented: $showSongDetail, onDismiss: { print("[ContentView][NavDiag] song cover dismissed"); selectedSong = nil }) {
-            songDetailCover()
-        }
-        .fullScreenCover(isPresented: $showAlbumDetail, onDismiss: { print("[ContentView][NavDiag] album cover dismissed"); selectedAlbum = nil }) {
-            albumDetailCover()
-        }
-        .fullScreenCover(isPresented: $showArtistDetail, onDismiss: { print("[ContentView][NavDiag] artist cover dismissed"); selectedArtist = nil }) {
-            artistDetailCover()
-        }
         .fullScreenCover(isPresented: reviewDetailBinding, content: reviewDetailCover)
         .fullScreenCover(isPresented: discoveryDetailBinding, content: discoveryDetailCover)
         .fullScreenCover(isPresented: userProfileBinding, content: userProfileCover)
         .fullScreenCover(isPresented: $deepLinkService.shouldShowPasswordReset, content: passwordResetCover)
+        .overlay {
+            if isDeepLinkLoading {
+                ZStack {
+                    Color.black.opacity(0.3)
+                        .ignoresSafeArea()
+                    ProgressView()
+                        .controlSize(.large)
+                        .tint(.white)
+                }
+                .transition(.opacity)
+                .animation(.snareStateChange, value: isDeepLinkLoading)
+            }
+        }
         .alert("Review Not Found", isPresented: $showReviewNotFoundAlert) {
             Button("OK") { }
         } message: {
@@ -114,16 +109,6 @@ struct ContentView: View {
             Button("OK") { }
         } message: {
             Text("The discovery you're looking for may have been deleted or is no longer available.")
-        }
-        .alert("Error Loading Review", isPresented: $showReviewLoadErrorAlert) {
-            Button("OK") { }
-        } message: {
-            Text("There was an error loading the review. Please try again.")
-        }
-        .alert("Error Loading Discovery", isPresented: $showDiscoveryLoadErrorAlert) {
-            Button("OK") { }
-        } message: {
-            Text("There was an error loading the discovery. Please try again.")
         }
     }
     
@@ -145,26 +130,24 @@ struct ContentView: View {
             .tabItem { Label("Discover", systemImage: "magnifyingglass") }
             .tag(1)
             
-            MusicReelsView(
-                viewModel: reelsTabViewModel,
-                onOpenSong: { song in
-                    print("[ContentView][NavDiag] onOpenSong received -> \(song.title)")
-                    selectedSong = song
-                    showSongDetail = true
-                },
-                onOpenArtist: { artistName in
-                    print("[ContentView][NavDiag] onOpenArtist received -> \(artistName)")
-                    selectedArtist = artistName
-                    showArtistDetail = true
-                },
-                onOpenAlbum: { album in
-                    print("[ContentView][NavDiag] onOpenAlbum received -> \(album.title)")
-                    selectedAlbum = album
-                    showAlbumDetail = true
+            NavigationStack(path: $reelsRouter.path) {
+                MusicReelsView(
+                    viewModel: reelsTabViewModel,
+                    onOpenSong: { song in
+                        reelsRouter.push(.songDetail(song))
+                    },
+                    onOpenArtist: { artistName in
+                        reelsRouter.push(.artistDetail(artistName))
+                    },
+                    onOpenAlbum: { album in
+                        reelsRouter.push(.albumDetail(album))
+                    }
+                )
+                .navigationDestination(for: SnareDestination.self) { destination in
+                    SnareDestinationResolver(destination: destination)
+                        .environmentObject(authViewModel)
                 }
-            )
-                .onAppear { print("[ContentView][SamplesTab] onAppear") }
-                .onDisappear { print("[ContentView][SamplesTab] onDisappear") }
+            }
                 .tabItem { Label("Samples", systemImage: "music.note.list") }
                 .tag(2)
             
@@ -181,6 +164,7 @@ struct ContentView: View {
             .tag(3)
         }
         .tint(selectedTab == 2 ? .white : Color.accentColor)
+        .animation(.snareStateChange, value: selectedTab)
         // Ensure the TabView's background extends under the tab bar area
         .background(AppColors.background.ignoresSafeArea(edges: .bottom))
         // Inject a UIKit accessor to detect tab reselection events without intercepting touches
@@ -194,7 +178,9 @@ struct ContentView: View {
             }
         )
         .fullScreenCover(isPresented: $showNotifications) {
-            NotificationView().environmentObject(DeepLinkService.shared)
+            NotificationView()
+                .environmentObject(DeepLinkService.shared)
+                .presentationBackground(.ultraThinMaterial)
         }
         .onChange(of: showNotifications) { isShowing in
             if !isShowing {
@@ -207,9 +193,9 @@ struct ContentView: View {
                     // Navigation is now handled by NavigationCoordinator, no need to call old handler
                 }
                 
-                // Clear navigation state after a delay to allow navigation to complete
-                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
-                    deepLinkService.resetAllState()
+                // Clear navigation state after navigation coordinator processes the request
+                DispatchQueue.main.async {
+                    self.deepLinkService.resetAllState()
                 }
             }
         }
@@ -217,58 +203,42 @@ struct ContentView: View {
     
     private var reviewDetailBinding: Binding<Bool> {
         Binding(
-            get: { 
-                // Allow review detail presentation from any tab
-                let shouldShow = showReviewDetail && selectedReview != nil
-                return shouldShow
-            },
-            set: { 
+            get: { showReviewDetail && selectedReview != nil },
+            set: {
                 showReviewDetail = $0
                 if !$0 {
-                    // Immediately clear deep link state to prevent persistence
                     deepLinkService.resetAllState()
                     isNavigating = false
-                    
-                    // Clear navigation state when user manually dismisses the view
-                    // Add a longer delay to ensure the view is fully dismissed before clearing state
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                        // Double-check that state is cleared
-                        deepLinkService.resetAllState()
-                        isNavigating = false
-                        
-                        // Check if there are pending items to present
-                        if let pendingReview = self.pendingReview {
-                            self.selectedReview = pendingReview
+                    selectedReview = nil
+
+                    // Present any pending items on next run loop
+                    if let pending = self.pendingReview {
+                        self.pendingReview = nil
+                        DispatchQueue.main.async {
+                            self.selectedReview = pending
                             self.showReviewDetail = true
-                            self.pendingReview = nil
-                        } else if let pendingDiscovery = self.pendingDiscovery {
-                            self.selectedDiscovery = pendingDiscovery
+                        }
+                    } else if let pending = self.pendingDiscovery {
+                        self.pendingDiscovery = nil
+                        DispatchQueue.main.async {
+                            self.selectedDiscovery = pending
                             self.showDiscoveryDetail = true
-                            self.pendingDiscovery = nil
                         }
                     }
                 }
             }
         )
     }
-    
+
     private var discoveryDetailBinding: Binding<Bool> {
         Binding(
             get: { showDiscoveryDetail && selectedDiscovery != nil },
-            set: { 
+            set: {
                 showDiscoveryDetail = $0
                 if !$0 {
-                    // Immediately clear deep link state to prevent persistence
                     deepLinkService.resetAllState()
                     isNavigating = false
-                    
-                    // Clear navigation state when user manually dismisses the view
-                    // Add a small delay to ensure the view is fully dismissed before clearing state
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        // Double-check that state is cleared
-                        deepLinkService.resetAllState()
-                        isNavigating = false
-                    }
+                    selectedDiscovery = nil
                 }
             }
         )
@@ -286,31 +256,27 @@ struct ContentView: View {
     @ViewBuilder
     private func reviewDetailCover() -> some View {
         if let review = selectedReview {
-            NavigationView {
+            NavigationStack {
                 ReviewDetailView(favorite: review, profile: review.user, autoFocus: false, targetCommentId: deepLinkService.targetCommentId)
                     .environmentObject(authViewModel)
                     .onAppear {
-                        // Clear deep link state when view appears to prevent persistence
                         deepLinkService.resetAllState()
-                    }
-                    .onDisappear {
                     }
             }
         }
     }
-    
+
     @ViewBuilder
     private func discoveryDetailCover() -> some View {
         if let discovery = selectedDiscovery {
-            NavigationView {
+            NavigationStack {
                 DiscoveryDetailView(
-                    discovery: discovery, 
+                    discovery: discovery,
                     profile: discovery.user,
                     targetCommentId: deepLinkService.targetCommentId
                 )
                 .environmentObject(authViewModel)
                 .onAppear {
-                    // Clear any stale deep link state when view appears
                     deepLinkService.resetAllState()
                 }
             }
@@ -325,42 +291,6 @@ struct ContentView: View {
         }
     }
 
-    @ViewBuilder
-    private func songDetailCover() -> some View {
-        if let song = selectedSong {
-            NavigationView {
-                NewSongDetailView(song: song)
-                    .environmentObject(authViewModel)
-                    .toolbar(.visible, for: .navigationBar)
-                    .background(AppColors.background.ignoresSafeArea())
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func albumDetailCover() -> some View {
-        if let album = selectedAlbum {
-            NavigationView {
-                AlbumDetailView(album: album)
-                    .environmentObject(authViewModel)
-                    .toolbar(.visible, for: .navigationBar)
-                    .background(AppColors.background.ignoresSafeArea())
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func artistDetailCover() -> some View {
-        if let artist = selectedArtist {
-            NavigationView {
-                ArtistDetailView(artistName: artist)
-                    .environmentObject(authViewModel)
-                    .toolbar(.visible, for: .navigationBar)
-                    .background(AppColors.background.ignoresSafeArea())
-            }
-        }
-    }
-    
     @ViewBuilder
     private func passwordResetCover() -> some View {
         if let tokens = deepLinkService.passwordResetTokens,
@@ -415,6 +345,9 @@ struct ContentView: View {
         
         // Start real-time notification subscription
         notificationService.subscribeToNotifications()
+
+        // Mark initial tab as applied so future tab changes trigger preloading
+        hasAppliedInitialTab = true
     }
     
     private func handleOnDisappear() {
@@ -423,6 +356,10 @@ struct ContentView: View {
     }
     
     private func handleTabChange(_ newTab: Int) {
+        // Skip preloading during handleOnAppear's initial tab assignment —
+        // HomeView.onAppear handles its own data loading on first appear.
+        guard hasAppliedInitialTab else { return }
+
         // Save the selected tab for next app launch
         lastSelectedTab = newTab
         
@@ -492,46 +429,51 @@ struct ContentView: View {
         }
     }
     
-    // MARK: - Deep Link Navigation Handler
-    private func handleDeepLinkNavigation() {
-        // This method is now deprecated - all navigation is handled by NavigationCoordinator
-        // Keep for legacy support but don't add new logic here
-    }
-    
     private func handleNavigationCoordinatorChange(_ request: NavigationRequest?) {
         guard let request = request else { return }
         // Step 1: Dismiss NotificationView if needed
         if request.requiresSheetDismissal && showNotifications {
             isSheetDismissing = true
             showNotifications = false
-            // Wait for sheet to be dismissed before proceeding
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                isSheetDismissing = false
-                handleNavigationCoordinatorChange(request)
+            // Next run loop — SwiftUI has committed the dismiss
+            DispatchQueue.main.async {
+                self.isSheetDismissing = false
+                self.handleNavigationCoordinatorChange(request)
             }
             return
         }
         // Step 2: Switch tab if needed
         if let requiredTab = request.requiredTab, selectedTab != requiredTab {
             selectedTab = requiredTab
-            // Wait for tab switch to complete
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-                handleNavigationCoordinatorChange(request)
+            // Next run loop — tab switch is committed
+            DispatchQueue.main.async {
+                self.handleNavigationCoordinatorChange(request)
             }
             return
         }
         // Step 3: Perform navigation
+        isDeepLinkLoading = true
         switch request.destination {
         case .profile(let userId):
             Task {
                 await loadProfileData(userId: userId.uuidString)
+                await MainActor.run { isDeepLinkLoading = false }
             }
         case .review(let reviewId):
-            Task { await loadReviewData(reviewId: reviewId) }
+            Task {
+                await loadReviewData(reviewId: reviewId)
+                await MainActor.run { isDeepLinkLoading = false }
+            }
         case .discovery(let discoveryId):
-            Task { await loadDiscoveryData(discoveryId: discoveryId) }
+            Task {
+                await loadDiscoveryData(discoveryId: discoveryId)
+                await MainActor.run { isDeepLinkLoading = false }
+            }
         case .comment(let commentId):
-            Task { await loadCommentData(commentId: commentId) }
+            Task {
+                await loadCommentData(commentId: commentId)
+                await MainActor.run { isDeepLinkLoading = false }
+            }
         }
         // Step 4: Mark request complete
         navigationCoordinator.markRequestComplete()
@@ -539,28 +481,13 @@ struct ContentView: View {
     
     // MARK: - Data Loading Functions
     
-        private func loadReviewData(reviewId: String) async {
-        
-        // Always reset state to ensure clean navigation
+    private func loadReviewData(reviewId: String) async {
+        // Reset state to ensure clean navigation
         await MainActor.run {
-            // Dismiss any existing presentations first
-            if showReviewDetail || showDiscoveryDetail {
-                showReviewDetail = false
-                showDiscoveryDetail = false
-                // Add a longer delay to ensure dismissal completes
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    self.selectedReview = nil
-                    self.selectedDiscovery = nil
-                }
-            } else {
-                selectedReview = nil
-                selectedDiscovery = nil
-            }
-        }
-        
-        // Wait a bit longer if we had to dismiss existing presentations
-        if showReviewDetail || showDiscoveryDetail {
-            try? await Task.sleep(nanoseconds: 400_000_000) // 0.4 seconds
+            showReviewDetail = false
+            showDiscoveryDetail = false
+            selectedReview = nil
+            selectedDiscovery = nil
         }
         
         // First try to load from reviews table (where reviews are actually stored)
@@ -618,26 +545,12 @@ struct ContentView: View {
     }
     
     private func loadDiscoveryData(discoveryId: String) async {
-        // Always reset state to ensure clean navigation
+        // Reset state to ensure clean navigation
         await MainActor.run {
-            // Dismiss any existing presentations first
-            if showReviewDetail || showDiscoveryDetail {
-                showReviewDetail = false
-                showDiscoveryDetail = false
-                // Add a longer delay to ensure dismissal completes
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                    self.selectedReview = nil
-                    self.selectedDiscovery = nil
-                }
-            } else {
-                selectedReview = nil
-                selectedDiscovery = nil
-            }
-        }
-        
-        // Wait a bit longer if we had to dismiss existing presentations
-        if showReviewDetail || showDiscoveryDetail {
-            try? await Task.sleep(nanoseconds: 400_000_000) // 0.4 seconds
+            showReviewDetail = false
+            showDiscoveryDetail = false
+            selectedReview = nil
+            selectedDiscovery = nil
         }
         
         // Load discovery from database
@@ -758,22 +671,6 @@ struct ContentView: View {
         showDiscoveryNotFoundAlert = true
     }
     
-    private func showReviewLoadErrorAlertState() {
-        showReviewLoadErrorAlert = true
-    }
-    
-    private func showDiscoveryLoadErrorAlertState() {
-        showDiscoveryLoadErrorAlert = true
-    }
-
-    private func refreshMessagesUnreadBadge() async {
-        do {
-            let count = try await SupabaseService.shared.fetchTotalUnreadMessages()
-            await MainActor.run { messagesUnreadCount = count }
-        } catch {
-            await MainActor.run { messagesUnreadCount = 0 }
-        }
-    }
 }
 
 // MARK: - Now Playing Bar

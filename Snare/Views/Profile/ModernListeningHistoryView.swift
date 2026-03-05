@@ -29,7 +29,7 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
     }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 Color(.systemBackground).ignoresSafeArea()
                 
@@ -73,7 +73,6 @@ struct ModernListeningHistoryView<ViewModel: ListeningHistoryViewModelProtocol>:
                 await loadListeningHistory()
             }
         }
-        .swipeToGoBack()
         .onChange(of: viewModel.selectedTimePeriod) { newValue in
             viewModel.updateSelectedFilters(timePeriod: newValue, contentType: nil)
         }
@@ -762,7 +761,7 @@ struct FilterSheetView: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 24) {
                 TimePeriodSection(selectedTimePeriod: $selectedTimePeriod)
                 ContentTypeSection(selectedContentType: $selectedContentType)

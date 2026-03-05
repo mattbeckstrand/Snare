@@ -189,7 +189,7 @@ struct BlockedSongRow: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         BlockedSongsView()
             .environmentObject(AuthViewModel())
     }

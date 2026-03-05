@@ -15,11 +15,8 @@ private struct PlatformConnectionUpsert: Encodable {
 class PlatformConnectionService {
     static let shared = PlatformConnectionService()
     
-    private let client = SupabaseClient(
-        supabaseURL: URL(string: AppConfig.shared.supabaseUrl)!,
-        supabaseKey: AppConfig.shared.supabaseAnonKey
-    )
-    
+    private let client = SupabaseService.shared.client
+
     // Hardcoded platform IDs. Consider moving these to a shared config.
     private let spotifyPlatformId = "b715612c-4085-45a6-9894-83c77448d6e5"
     private let appleMusicPlatformId = "245d86e8-4d9a-4e6b-8c6c-551b3830f4af"

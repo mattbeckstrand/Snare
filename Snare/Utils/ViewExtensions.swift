@@ -37,19 +37,6 @@ extension View {
         clipShape(RoundedCorner(radius: radius, corners: corners))
     }
     
-    /// Debug helper to log the rendered size of a view once it appears and when it changes.
-    /// Uses print statements as requested for lightweight diagnostics.
-    func debugSize(_ label: String) -> some View {
-        self.background(
-            GeometryReader { proxy in
-                Color.clear
-                    .onAppear {
-                        let size = proxy.size
-                    
-                    }
-            }
-        )
-    }
 }
 
 // Custom shape for rounded corners
@@ -67,9 +54,16 @@ struct RoundedCorner: Shape {
     }
 }
 
-// Make String conform to Identifiable for use with .sheet(item:)
-extension String: Identifiable {
-    public var id: String { self }
+/// Lightweight wrapper to make a String usable with `.sheet(item:)` / `.fullScreenCover(item:)`.
+/// Prefer this over a global `String: Identifiable` conformance which can break SwiftUI diffing
+/// when multiple equal strings share the same identity.
+struct IdentifiableString: Identifiable, Equatable {
+    let id: String
+    var value: String
+    init(_ value: String) {
+        self.value = value
+        self.id = value
+    }
 }
 
 // MARK: - Rating Formatting
@@ -96,52 +90,74 @@ extension View {
 
 struct SwipeToGoBackModifier: ViewModifier {
     @Environment(\.dismiss) private var dismiss
-    @GestureState private var dragOffset = CGSize.zero
-    @State private var isDragging = false
-    
+    @State private var offset: CGFloat = 0
+    @State private var isDismissing = false
+    @State private var hasPassedThreshold = false
+
+    private let screenWidth = UIScreen.main.bounds.width
+    private let haptic = UIImpactFeedbackGenerator(style: .light)
+
+    private var progress: CGFloat {
+        min(max(offset / screenWidth, 0), 1)
+    }
+
     func body(content: Content) -> some View {
-        content
-            .offset(x: dragOffset.width > 0 ? dragOffset.width * 0.3 : 0, y: 0)
-            .opacity(1.0 - (dragOffset.width > 0 ? min(dragOffset.width / 200, 0.3) : 0))
-            .scaleEffect(1.0 - (dragOffset.width > 0 ? min(dragOffset.width / 400, 0.05) : 0))
-            .animation(.interactiveSpring(response: 0.35, dampingFraction: 0.86, blendDuration: 0.25), value: dragOffset)
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 10, coordinateSpace: .local)
-                    .updating($dragOffset) { value, state, _ in
-                        // Increase edge detection area and make it more sensitive
-                        if value.startLocation.x < 50 && value.translation.width > 5 {
-                            state = value.translation
-                        }
-                    }
-                    .onChanged { _ in
-                        isDragging = true
-                    }
-                    .onEnded { value in
-                        isDragging = false
-                        
-                        // Reduce threshold for easier dismissal and add velocity check
-                        let shouldDismiss = (value.startLocation.x < 50 && 
-                                           value.translation.width > 50) || 
-                                           (value.startLocation.x < 100 && 
-                                           value.translation.width > 30 && 
-                                           abs(value.velocity.width) > 500)
-                        
-                        if shouldDismiss {
-                            // Animate out smoothly
-                            withAnimation(.easeInOut(duration: 0.3)) {
-                                // The dismiss() will be called after the animation
-                            }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                                dismiss()
-                            }
-                        } else {
-                            // Animate back to original position
-                            withAnimation(.interactiveSpring(response: 0.35, dampingFraction: 0.86, blendDuration: 0.25)) {
-                                // The offset will automatically animate back to 0
+        ZStack {
+            Color.black
+                .ignoresSafeArea()
+
+            content
+                .offset(x: offset, y: 0)
+                .scaleEffect(1.0 - (progress * 0.08), anchor: .leading)
+                .clipShape(RoundedRectangle(cornerRadius: progress * 24, style: .continuous))
+                .animation(.snareSwipeDismiss, value: offset)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 10, coordinateSpace: .local)
+                        .onChanged { value in
+                            guard !isDismissing else { return }
+                            if value.startLocation.x < 50 && value.translation.width > 0 {
+                                if offset == 0 { haptic.prepare() }
+                                offset = value.translation.width
+
+                                let meetsThreshold = value.translation.width > 60
+                                if meetsThreshold && !hasPassedThreshold {
+                                    hasPassedThreshold = true
+                                    haptic.impactOccurred()
+                                } else if !meetsThreshold && hasPassedThreshold {
+                                    hasPassedThreshold = false
+                                }
                             }
                         }
-                    }
-            )
+                        .onEnded { value in
+                            guard !isDismissing else { return }
+
+                            let shouldDismiss = (value.startLocation.x < 50 &&
+                                                value.translation.width > 60) ||
+                                               (value.startLocation.x < 100 &&
+                                                value.translation.width > 30 &&
+                                                abs(value.velocity.width) > 400)
+
+                            if shouldDismiss {
+                                isDismissing = true
+                                withAnimation(.snareSwipeDismissComplete) {
+                                    offset = screenWidth
+                                }
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                    var transaction = Transaction()
+                                    transaction.disablesAnimations = true
+                                    withTransaction(transaction) {
+                                        dismiss()
+                                    }
+                                }
+                            } else {
+                                hasPassedThreshold = false
+                                withAnimation(.snareSwipeDismiss) {
+                                    offset = 0
+                                }
+                            }
+                        }
+                )
+        }
     }
 } 
 
@@ -187,11 +203,11 @@ struct CustomRefreshableModifier: ViewModifier {
                             .scaleEffect(1.2)
                             .padding()
                             .background(Color.clear)
-                            .transition(.opacity)
+                            .transition(.snareFade)
                     }
                     Spacer()
                 }
-                .animation(.easeInOut(duration: 0.2), value: isRefreshing)
+                .animation(.snareStateChange, value: isRefreshing)
             )
             .gesture(
                 DragGesture()

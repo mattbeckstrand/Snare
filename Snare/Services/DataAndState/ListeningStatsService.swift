@@ -5,16 +5,11 @@ import Supabase
 class ListeningStatsService {
     static let shared = ListeningStatsService()
     
-    private let client: SupabaseClient
+    private let client = SupabaseService.shared.client
     private let supabaseUrl = AppConfig.shared.supabaseUrl
     private let supabaseKey = AppConfig.shared.supabaseAnonKey
-    
-    private init() {
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            fatalError("Supabase URL is invalid")
-        }
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
-    }
+
+    private init() {}
     
     
     // MARK: - Listening Stats

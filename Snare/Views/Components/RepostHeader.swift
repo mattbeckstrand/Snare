@@ -5,10 +5,10 @@ struct RepostHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.system(size: 12))
+                .appTextStyle(.caption)
                 .foregroundColor(.secondary)
             Text("\(reposter.displayName ?? reposter.username ?? "Someone") reposted")
-                .font(.caption)
+                .appTextStyle(.caption)
                 .foregroundColor(.secondary)
             Spacer()
         }

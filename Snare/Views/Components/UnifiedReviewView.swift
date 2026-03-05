@@ -118,7 +118,7 @@ struct UnifiedReviewView: View {
     
     // MARK: - Modal View (for create/edit)
     private var modalView: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 // Content
                 ScrollView {
@@ -187,7 +187,7 @@ struct UnifiedReviewView: View {
             }
         }
         .sheet(isPresented: $showTrackSelector) {
-            NavigationView { trackSelectorView }
+            NavigationStack { trackSelectorView }
         }
         .alert("Delete Review", isPresented: $showDeleteAlert) {
             Button("Delete", role: .destructive) {
@@ -438,7 +438,7 @@ struct UnifiedReviewView: View {
                     )
                     .padding(.horizontal, 24)
                 }
-                .transition(.opacity)
+                .transition(.snareFade)
             }
         }
         .fullScreenCover(isPresented: $isEditing) {
@@ -664,7 +664,7 @@ struct UnifiedReviewView: View {
                     .appTextStyle(.body)
                     .foregroundColor(.secondary)
                     .padding(.top, 12)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .transition(.snareDropdown)
             }
             
         }
@@ -1828,7 +1828,8 @@ extension UnifiedReviewView {
         case let artist as String:
             contentType = .artist(artist)
         default:
-            fatalError("Unsupported item type")
+            assertionFailure("Unsupported item type: \(type(of: item))")
+            contentType = .artist("Unknown")
         }
         
         return UnifiedReviewView(

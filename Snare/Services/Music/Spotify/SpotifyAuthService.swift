@@ -51,7 +51,7 @@ final class SpotifyAuthService: @unchecked Sendable {
     /// Check if Spotify quota allows new full users
     private func checkSpotifyQuota() async -> String {
         do {
-            let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/get-spotify-auth-status")!
+            guard let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/get-spotify-auth-status") else { return "available" }
             var request = URLRequest(url: url)
             request.addValue("Bearer \(AppConfig.shared.supabaseAnonKey)", forHTTPHeaderField: "Authorization")
             
@@ -172,7 +172,9 @@ final class SpotifyAuthService: @unchecked Sendable {
     }
     
     func exchangeCodeForTokenAsync(code: String) async throws -> SpotifyTokenResponse {
-        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
+        guard let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token") else {
+            throw SpotifyAuthError.invalidURL
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -232,7 +234,9 @@ final class SpotifyAuthService: @unchecked Sendable {
     }
     
     private func refreshAccessToken(refreshToken: String) async throws -> SpotifyTokenResponse {
-        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
+        guard let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token") else {
+            throw SpotifyAuthError.invalidURL
+        }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -290,7 +294,7 @@ final class SpotifyAuthService: @unchecked Sendable {
         do {
             guard let accessToken = await getAccessToken() else { return nil }
             
-            let url = URL(string: "https://api.spotify.com/v1/me")!
+            guard let url = URL(string: "https://api.spotify.com/v1/me") else { return nil }
             var request = URLRequest(url: url)
             request.addValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
             
@@ -310,7 +314,7 @@ final class SpotifyAuthService: @unchecked Sendable {
         }
         
         // Request a new token via edge function
-        let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token")!
+        guard let url = URL(string: "https://azxbkaquruqaqralmiaz.supabase.co/functions/v1/spotify-token") else { return nil }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.addValue("application/json", forHTTPHeaderField: "Content-Type")

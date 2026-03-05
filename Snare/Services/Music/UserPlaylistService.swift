@@ -10,28 +10,9 @@ private let logger = Logger(subsystem: "UserPlaylistService", category: "Playlis
 class UserPlaylistService: ObservableObject {
     static let shared = UserPlaylistService()
     
-    private let client: SupabaseClient?
-    private let supabaseUrl: String
-    private let supabaseKey: String
-    
-    private init() {
-        // Store configuration values
-        supabaseUrl = AppConfig.shared.supabaseUrl
-        supabaseKey = AppConfig.shared.supabaseAnonKey
-        
-        // Check if configuration is valid
-        guard AppConfig.shared.isConfigurationValid else {
-            self.client = nil
-            return
-        }
-        
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            self.client = nil
-            return
-        }
-        
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
-    }
+    private let client = SupabaseService.shared.client
+
+    private init() {}
     
     // MARK: - User Playlist Operations
 
@@ -39,8 +20,6 @@ class UserPlaylistService: ObservableObject {
     /// This is called automatically from `saveUserPlaylist` / `saveUserPlaylists` so that
     /// friends can later view the playlist without hitting the platform APIs.
     func cacheTracks(for playlist: Playlist) async throws {
-        guard let client = client else { return }
-
         // Fetch tracks using the unified song service
         let tracks = try await UnifiedSongService.shared.getPlaylistTracks(playlist: playlist)
 
@@ -69,8 +48,6 @@ class UserPlaylistService: ObservableObject {
 
     /// Fetch cached tracks for a playlist (friend access path)
     func fetchCachedTracks(for playlistId: String) async throws -> [Song] {
-        guard let client = client else { return [] }
-
         struct Row: Decodable {
             let position: Int
             let title: String
@@ -111,10 +88,6 @@ class UserPlaylistService: ObservableObject {
  
     /// Save a user's selected playlist to the database
     func saveUserPlaylist(_ playlist: Playlist, for userId: String) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Service not initialized"])
-        }
-        
         let userPlaylist = UserPlaylistRecord(
             user_id: userId,  // Use string directly instead of UUID
             playlist_id: playlist.id,
@@ -143,10 +116,6 @@ class UserPlaylistService: ObservableObject {
     
     /// Save multiple user playlists to the database
     func saveUserPlaylists(_ playlists: [Playlist], for userId: String) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Service not initialized"])
-        }
-        
         // Validate user ID format
         guard !userId.isEmpty else {
             throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Empty user ID"])
@@ -203,10 +172,6 @@ class UserPlaylistService: ObservableObject {
     
     /// Fetch user's selected playlists from the database
     func fetchUserPlaylists(for userId: String) async throws -> [Playlist] {
-        guard let client = client else {
-            throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Service not initialized"])
-        }
-        
         let userPlaylists: [UserPlaylistRecord] = try await client.database
             .from("user_playlists")
             .select()
@@ -234,10 +199,6 @@ class UserPlaylistService: ObservableObject {
     
     /// Remove a playlist from user's selected playlists
     func removeUserPlaylist(playlistId: String, for userId: String) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Service not initialized"])
-        }
-        
         try await client.database
             .from("user_playlists")
             .delete()
@@ -248,10 +209,6 @@ class UserPlaylistService: ObservableObject {
     
     /// Remove multiple playlists from user's selected playlists
     func removeUserPlaylists(playlistIds: [String], for userId: String) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Service not initialized"])
-        }
-        
         try await client.database
             .from("user_playlists")
             .delete()
@@ -262,10 +219,6 @@ class UserPlaylistService: ObservableObject {
     
     /// Clear all user's selected playlists
     func clearUserPlaylists(for userId: String) async throws {
-        guard let client = client else {
-            throw NSError(domain: "UserPlaylistService", code: -1, userInfo: [NSLocalizedDescriptionKey: "Service not initialized"])
-        }
-        
         try await client.database
             .from("user_playlists")
             .delete()

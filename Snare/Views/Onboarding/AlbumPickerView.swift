@@ -59,7 +59,7 @@ struct AlbumPickerView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .reviewCreated)) { _ in
             Task {
-                do { try await ProfileService.shared.markOnboardingCompleted() } catch {}
+                do { try await ProfileService.shared.markOnboardingCompleted() } catch { print("[AlbumPickerView] Failed to mark onboarding completed: \(error)") }
                 await authViewModel.refreshUser()
                 await MainActor.run { authViewModel.authState = .complete }
             }

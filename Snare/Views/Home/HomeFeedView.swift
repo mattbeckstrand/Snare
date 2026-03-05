@@ -17,7 +17,7 @@ struct HomeFeedView: View {
                 if !homeViewCache.cachedFollowingActivity.isEmpty {
                     // Main list (scenarios are no longer in feed)
                     let activities: [FeedItem] = homeViewCache.cachedFollowingActivity
-                    LazyVStack(spacing: 4) {
+                    LazyVStack(spacing: AppSpacing.md) {
                         ForEach(Array(activities.enumerated()), id: \.element.id) { index, activity in
                             FeedItemRow(
                                 activity: activity,
@@ -50,13 +50,8 @@ struct HomeFeedView: View {
                                     selectedScenarioForResults = sc
                                 }
                             )
-                                .onAppear { 
-                                    if index == 0 {
-                                        let count = activities.count
-                                        let itemId = activity.id
-                                        print("[HomeView] UI: Following feed (non-scenarios) rendered with \(count) items, first item: \(itemId)")
-                                    }
-                                    viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity) 
+                                .onAppear {
+                                    viewModel.loadMoreFollowingActivityIfNeeded(currentItem: activity)
                                 }
                         }
                         if viewModel.displayedFollowingActivity.count < viewModel.followingActivity.count {
@@ -64,7 +59,7 @@ struct HomeFeedView: View {
                         }
                     }
                     .padding(.top, 4)
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, AppSpacing.md)
                 } else if homeViewCache.isFeedLoading {
                     VStack(spacing: 8) {
                         if let feedError = homeViewCache.feedError {
@@ -79,13 +74,13 @@ struct HomeFeedView: View {
                     }
                 } else {
                     Text("No activity yet. Follow some people to see what they're listening to!")
-                        .appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, 8)
+                        .appTextStyle(.secondary).foregroundColor(.gray).padding(.horizontal, AppSpacing.md)
                 }
             } else {
                 // FOR YOU FEED (global posts excluding reposts)
                 Group {
                     if !viewModel.displayedForYouActivity.isEmpty {
-                        LazyVStack(spacing: 4) {
+                        LazyVStack(spacing: AppSpacing.md) {
                             ForEach(Array(viewModel.displayedForYouActivity.enumerated()), id: \.element.id) { _, activity in
                                 FeedItemRow(
                                     activity: activity,
@@ -122,7 +117,7 @@ struct HomeFeedView: View {
                             }
                         }
                         .padding(.top, 4)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, AppSpacing.md)
                     } else if viewModel.isForYouLoading {
                         VStack(spacing: 8) {
                             ForEach(0..<3) { _ in FeedCardSkeleton() }

@@ -27,6 +27,7 @@ struct FeedReviewCard: View {
     @State private var deleteOpacity: Double = 1.0
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.heroNamespace) private var heroNamespace
 
     // Extract title/artist
     private var title: String {
@@ -178,12 +179,10 @@ struct FeedReviewCard: View {
             
             mainContent
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-        .background(showBackground ? cardBackground : Color.clear)
-        .cornerRadius(showBackground ? 16 : 0)
-        .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.top, AppSpacing.sm)
+        .padding(.bottom, AppSpacing.md)
+        .appCardStyle(colorScheme: colorScheme, showBackground: showBackground, showShadow: showShadow)
         .contentShape(Rectangle())
         // Bubble burst animation modifiers
         .scaleEffect(deleteScale)
@@ -236,15 +235,33 @@ struct FeedReviewCard: View {
             )
         }
         .sheet(isPresented: $showReportSheet) {
-            ReportReviewSheet(
-                review: favorite,
+            ReportSheet(
+                contentType: .review(id: favorite.id),
                 onDismiss: {
                     showReportSheet = false
                 }
             )
         }
-
-        .onAppear {} // placeholder to keep modifier chain intact
+        .sheet(isPresented: $showNativeShareSheet) {
+            NativeShareSheet(
+                favorite: favorite,
+                profile: profile,
+                onDismiss: {
+                    showNativeShareSheet = false
+                },
+                onShareToDMs: { recipient in
+                    pendingDMRecipient = recipient
+                    showDMComposer = true
+                }
+            )
+            .presentationDetents([.fraction(0.35), .medium, .large])
+            .presentationDragIndicator(.hidden)
+        }
+        .sheet(isPresented: $showDMComposer) {
+            if let recipient = pendingDMRecipient {
+                DMReviewComposerSheet(recipient: recipient, review: favorite) { _ in }
+            }
+        }
     }
     
     // MARK: - Computed Views
@@ -297,23 +314,7 @@ struct FeedReviewCard: View {
                     
                     // Rating aligned with center of album art
                     if let rating = favorite.rating, rating > 0 {
-                        HStack(spacing: 4) {
-                            ForEach(0..<5, id: \.self) { index in
-                                let starValue = Double(index) + 1.0
-                                let symbol: String = {
-                                    if rating >= starValue {
-                                        return "star.fill"
-                                    } else if rating >= starValue - 0.5 {
-                                        return "star.leadinghalf.filled"
-                                    } else {
-                                        return "star"
-                                    }
-                                }()
-                                Image(systemName: symbol)
-                                    .font(.system(size: 14))
-                                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
-                            }
-                        }
+                        InlineStarRating(rating: rating)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -326,7 +327,8 @@ struct FeedReviewCard: View {
                     VStack(alignment: .leading, spacing: 4) {
                         if let t = customReviewTitle {
                             Text(t)
-                                .font(.system(size: 16, weight: .bold))
+                                .appTextStyle(.body)
+                                .fontWeight(.bold)
                                 .foregroundColor(.primary)
                         }
                         do {
@@ -342,7 +344,7 @@ struct FeedReviewCard: View {
                         // Show more/less button
                         if let fullReview = favorite.review, fullReview.count > 280 {
                             Button(action: {
-                                withAnimation(.easeInOut(duration: 0.2)) {
+                                withAnimation(.snareStateChange) {
                                     isExpanded.toggle()
                                 }
                             }) {
@@ -356,16 +358,24 @@ struct FeedReviewCard: View {
                 }
 
                 // Social bar - Full width
-                HStack {
-                    commentButton
-                    Spacer()
-                    repostButton
-                    Spacer()
-                    likeButton
-                    Spacer()
-                    shareButton
-                }
-                .foregroundColor(.secondary)
+                FeedSocialBar(
+                    commentCount: commentCount,
+                    repostCount: repostCount,
+                    likeCount: likeCount,
+                    isLiked: isLiked,
+                    isReposted: isReposted,
+                    isLoadingLike: isLoadingLike,
+                    isLoadingRepost: isLoadingRepost,
+                    onComment: {
+                        Task.detached {
+                            try? await ReviewCommentService.shared.prefetchComments(for: favorite.id.uuidString)
+                        }
+                        onCommentTapped?() ?? onCardTapped?()
+                    },
+                    onRepost: { toggleRepost() },
+                    onLike: toggleLike,
+                    onShare: { showNativeShareSheet = true }
+                )
             }
         }
     }
@@ -435,42 +445,29 @@ struct FeedReviewCard: View {
         }
     }
     
+    @ViewBuilder
+    private func artworkWithHero(_ artwork: some View, id heroId: String) -> some View {
+        if let ns = heroNamespace {
+            artwork
+                .aspectRatio(contentMode: .fill)
+                .matchedGeometryEffect(id: heroId, in: ns)
+        } else {
+            artwork
+                .aspectRatio(contentMode: .fill)
+        }
+    }
+
     private var artworkSection: some View {
         ZStack(alignment: .topLeading) {
             if favorite.itemType == "song", let song = favorite.toSong() {
-                NavigationLink(destination: NewSongDetailView(song: song)) {
-                    ArtworkView(item: .song(song))
-                        .aspectRatio(contentMode: .fill)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .simultaneousGesture(TapGesture().onEnded {
-                    print("[FeedReviewCard] Artwork tapped (NavigationLink) type=song itemId=\(favorite.itemId) reviewId=\(favorite.id.uuidString)")
-                })
+                artworkWithHero(ArtworkView(item: .song(song)), id: "artwork-song-\(song.id)")
             } else if favorite.itemType == "album", let album = favorite.toAlbum() {
-                NavigationLink(destination: AlbumDetailView(album: album)) {
-                    ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
-                        .aspectRatio(contentMode: .fill)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .simultaneousGesture(TapGesture().onEnded {
-                    print("[FeedReviewCard] Artwork tapped (NavigationLink) type=album itemId=\(favorite.itemId) reviewId=\(favorite.id.uuidString)")
-                })
+                artworkWithHero(ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl)), id: "artwork-album-\(album.id)")
             } else if favorite.itemType == "artist" {
                 let artistName = favorite.artist ?? favorite.title ?? favorite.itemId
-                NavigationLink(destination: ArtistDetailView(artistName: artistName)) {
-                    ArtworkView(item: .artist(name: artistName, url: nil))
-                        .aspectRatio(contentMode: .fill)
-                }
-                .buttonStyle(PlainButtonStyle())
-                .simultaneousGesture(TapGesture().onEnded {
-                    print("[FeedReviewCard] Artwork tapped (NavigationLink) type=artist itemId=\(favorite.itemId) reviewId=\(favorite.id.uuidString)")
-                })
+                artworkWithHero(ArtworkView(item: .artist(name: artistName, url: nil)), id: "artwork-artist-\(artistName)")
             } else {
                 Color(.secondarySystemBackground)
-                    .onTapGesture {
-                        print("[FeedReviewCard] Artwork tapped (fallback) type=\(favorite.itemType) itemId=\(favorite.itemId) reviewId=\(favorite.id.uuidString)")
-                        onAlbumArtTapped?()
-                    }
             }
         }
         .frame(width: 120, height: 120)
@@ -497,111 +494,6 @@ struct FeedReviewCard: View {
     @StateObject private var reviewCommentService = ReviewCommentService.shared
     @StateObject private var socialStateManager = SocialStateManager.shared
 
-    private var likeButton: some View {
-        Button(action: toggleLike) {
-            HStack(spacing: 4) {
-                if isLoadingLike {
-                    ProgressView().scaleEffect(0.5)
-                } else {
-                    Image(systemName: isLiked ? "heart.fill" : "heart")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(isLiked ? .red : .secondary)
-                }
-                
-                if likeCount > 0 && !isLoadingLike {
-                    Text("\(likeCount)")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .fixedSize()
-                }
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 4)
-            .scaleEffect(1.0)
-            .animation(.easeInOut(duration: 0.1), value: isLiked)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    private var commentButton: some View {
-        Button(action: { 
-            // Prefetch comments before opening detail view
-            Task.detached {
-                try? await ReviewCommentService.shared.prefetchComments(for: favorite.id.uuidString)
-            }
-            onCommentTapped?() ?? onCardTapped?() 
-        }) {
-            HStack(spacing: 4) {
-                Image(systemName: "message")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.secondary)
-                
-                if commentCount > 0 {
-                    Text("\(commentCount)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .fixedSize()
-                }
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 4)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    private var repostButton: some View {
-        Button(action: { toggleRepost() }) {
-            HStack(spacing: 4) {
-                                        Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(isReposted ? .blue : .secondary)
-                
-                if repostCount > 0 {
-                    Text("\(repostCount)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .fixedSize()
-                }
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 4)
-            .scaleEffect(1.0)
-            .animation(.easeInOut(duration: 0.1), value: isReposted)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    private var shareButton: some View {
-        Button(action: { showNativeShareSheet = true }) {
-            Image(systemName: "square.and.arrow.up")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .sheet(isPresented: $showNativeShareSheet) {
-            NativeShareSheet(
-                favorite: favorite,
-                profile: profile,
-                onDismiss: {
-                    showNativeShareSheet = false
-                },
-                onShareToDMs: { recipient in
-                    pendingDMRecipient = recipient
-                    showDMComposer = true
-                }
-            )
-            .presentationDetents([.fraction(0.35), .medium, .large])
-            .presentationDragIndicator(.hidden) // We have our own drag indicator
-        }
-        .sheet(isPresented: $showDMComposer) {
-            if let recipient = pendingDMRecipient {
-                DMReviewComposerSheet(recipient: recipient, review: favorite) { _ in }
-            }
-        }
-    }
-
     private func loadSocialData() {
         Task {
             do {
@@ -624,8 +516,10 @@ struct FeedReviewCard: View {
                         )
                     )
                 }
-            } catch {}
-            
+            } catch {
+                print("[FeedReviewCard] Failed to load social state: \(error)")
+            }
+
             await loadRepostStatus()
             await loadRepostCount()
         }
@@ -768,7 +662,7 @@ struct FeedReviewCard: View {
         
         // Phase 3: Burst collapse (0.4s delay)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.7)) {
+            withAnimation(.snareDeleteCollapse) {
                 isDeleting = true
                 deleteScale = 0.0
                 deleteRotation = 45.0
@@ -800,13 +694,6 @@ struct FeedReviewCard: View {
         }
     }
 
-    private var cardBackground: Color {
-        colorScheme == .dark ? Color(.tertiarySystemBackground) : Color(.systemBackground)
-    }
-
-    private var shadowColor: Color {
-        colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.08)
-    }
 }
 
  

@@ -10,7 +10,7 @@ private func print(_ items: Any..., separator: String = " ", terminator: String 
 class ScenarioService: ObservableObject {
     static let shared = ScenarioService()
     
-    private let client: SupabaseClient
+    private let client = SupabaseService.shared.client
     private let authService = AuthService.shared
     private let musicService = MusicService.shared
     private let cacheService = CacheService.shared
@@ -22,12 +22,7 @@ class ScenarioService: ObservableObject {
     // Signal that a submission just occurred so UI can present voting once
     @Published var justSubmittedScenarioId: UUID?
     
-    private init() {
-        self.client = SupabaseClient(
-            supabaseURL: URL(string: AppConfig.shared.supabaseUrl)!,
-            supabaseKey: AppConfig.shared.supabaseAnonKey
-        )
-    }
+    private init() {}
     
     // MARK: - Public API
     
@@ -1116,8 +1111,8 @@ struct SubmissionWithSong {
     var submitters: [ScenarioSubmission]
     var voteCount: Int
     
-    var primarySubmission: ScenarioSubmission {
-        submitters.first!
+    var primarySubmission: ScenarioSubmission? {
+        submitters.first
     }
     
     var submitterCount: Int {
@@ -1150,4 +1145,3 @@ enum ScenarioError: Error, LocalizedError {
         }
     }
 }
-

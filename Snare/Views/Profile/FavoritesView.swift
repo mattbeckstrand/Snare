@@ -51,7 +51,7 @@ struct FavoritesView: View {
                 HStack(spacing: 0) {
                     ForEach(ProfileView.FavoritesTab.allCases, id: \.self) { tab in
                         Button(action: { 
-                            withAnimation(.easeInOut(duration: 0.2)) {
+                            withAnimation(.snareStateChange) {
                                 selectedFavoritesTab = tab
                             }
                         }) {

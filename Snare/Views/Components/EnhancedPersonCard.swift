@@ -112,7 +112,7 @@ struct EnhancedPersonCard: View {
                 .disabled(isProcessingFollow)
                 .allowsHitTesting(true)
                 .scaleEffect(buttonScale)
-                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: buttonScale)
+                .animation(.snareButtonPress, value: buttonScale)
                 
             case .notFollowing:
                 Button(action: { 
@@ -128,7 +128,7 @@ struct EnhancedPersonCard: View {
                 .disabled(isProcessingFollow)
                 .allowsHitTesting(true)
                 .scaleEffect(buttonScale)
-                .animation(.spring(response: 0.3, dampingFraction: 0.6), value: buttonScale)
+                .animation(.snareButtonPress, value: buttonScale)
                 
             case .pending:
                 Button(action: {}) {
@@ -246,7 +246,7 @@ struct EnhancedPersonCard: View {
         }
         
         // Animate button press
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+        withAnimation(.snareButtonPress) {
             buttonScale = 0.95
         }
         
@@ -262,7 +262,7 @@ struct EnhancedPersonCard: View {
                 self.isProcessingFollow = false
                 
                 // Animate button back to normal size
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                withAnimation(.snareButtonPress) {
                     buttonScale = 1.0
                 }
                 
@@ -277,7 +277,7 @@ struct EnhancedPersonCard: View {
                 self.isProcessingFollow = false
                 
                 // Animate button back to normal size
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                withAnimation(.snareButtonPress) {
                     buttonScale = 1.0
                 }
                 
@@ -298,7 +298,7 @@ struct EnhancedPersonCard: View {
         }
         
         // Animate button press
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+        withAnimation(.snareButtonPress) {
             buttonScale = 0.95
         }
         
@@ -312,7 +312,7 @@ struct EnhancedPersonCard: View {
                 self.isProcessingFollow = false
                 
                 // Animate button back to normal size
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                withAnimation(.snareButtonPress) {
                     buttonScale = 1.0
                 }
                 
@@ -327,7 +327,7 @@ struct EnhancedPersonCard: View {
                 self.isProcessingFollow = false
                 
                 // Animate button back to normal size
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                withAnimation(.snareButtonPress) {
                     buttonScale = 1.0
                 }
                 

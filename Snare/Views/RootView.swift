@@ -36,7 +36,7 @@ struct RootView: View {
                     AppColors.background.ignoresSafeArea()
                     BrandLogoView(size: 120)
                         .scaleEffect(startupManager.startupProgress > 0.5 ? 1.06 : 1.0)
-                        .animation(.easeInOut(duration: 0.3), value: startupManager.startupProgress)
+                        .animation(.snareNavigation, value: startupManager.startupProgress)
                         .offset(y: -24)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -46,36 +46,52 @@ struct RootView: View {
                     AppColors.background.ignoresSafeArea()
                 } else {
                     // Any authentication errors are now displayed directly on the login screen.
-                    switch authViewModel.authState {
-                case .signedOut:
-                    AuthView()
-        .environmentObject(authViewModel)
-                case .onboardingProfile:
-                    ProfileCreationView()
-        .environmentObject(authViewModel)
-                case .onboardingPlatform:
-                    MusicPlatformConnectView(context: .onboarding)
-        .environmentObject(MusicPlatformAuthViewModel.shared)
-                case .onboardingNotifications:
-                    GenrePickerView()
-                        .environmentObject(authViewModel)
-                case .onboardingWelcome:
-                    AlbumPickerView()
-                        .environmentObject(authViewModel)
-                case .complete:
                     ZStack {
-                        AppColors.background.ignoresSafeArea()
-                        ContentView()
-                            .background(Color.clear)
+                        switch authViewModel.authState {
+                        case .signedOut:
+                            AuthView()
+                                .environmentObject(authViewModel)
+                                .transition(.snareOnboardingForward)
+                        case .onboardingProfile:
+                            VStack(spacing: 0) {
+                                OnboardingProgressDots(currentStep: 1, totalSteps: 4)
+                                ProfileCreationView()
+                                    .environmentObject(authViewModel)
+                            }
+                            .transition(.snareOnboardingForward)
+                        case .onboardingPlatform:
+                            VStack(spacing: 0) {
+                                OnboardingProgressDots(currentStep: 2, totalSteps: 4)
+                                MusicPlatformConnectView(context: .onboarding)
+                                    .environmentObject(MusicPlatformAuthViewModel.shared)
+                            }
+                            .transition(.snareOnboardingForward)
+                        case .onboardingNotifications:
+                            VStack(spacing: 0) {
+                                OnboardingProgressDots(currentStep: 3, totalSteps: 4)
+                                GenrePickerView()
+                                    .environmentObject(authViewModel)
+                            }
+                            .transition(.snareOnboardingForward)
+                        case .onboardingWelcome:
+                            VStack(spacing: 0) {
+                                OnboardingProgressDots(currentStep: 4, totalSteps: 4)
+                                AlbumPickerView()
+                                    .environmentObject(authViewModel)
+                            }
+                            .transition(.snareOnboardingForward)
+                        case .complete:
+                            ZStack {
+                                AppColors.background.ignoresSafeArea()
+                                ContentView()
+                                    .background(Color.clear)
+                            }
+                            .environmentObject(authViewModel)
+                            .environmentObject(deepLinkService)
+                            .transition(.opacity)
+                        }
                     }
-                        .environmentObject(authViewModel)
-                        .environmentObject(deepLinkService)
-                default:
-                    ZStack {
-                        AppColors.background.ignoresSafeArea()
-                        ProgressView("Loading...")
-                    }
-                }
+                    .animation(.snareOnboardingTransition, value: authViewModel.authState)
             }
         }
         }

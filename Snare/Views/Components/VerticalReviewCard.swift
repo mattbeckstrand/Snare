@@ -76,7 +76,7 @@ struct VerticalReviewCard: View {
             .background(Color.black)
             .clipped()
             .confirmationDialog("More Options", isPresented: $showMoreOptions, titleVisibility: .visible) { moreOptions }
-            .sheet(isPresented: $showReportSheet) { ReportReviewSheet(review: review, onDismiss: { showReportSheet = false }) }
+            .sheet(isPresented: $showReportSheet) { ReportSheet(contentType: .review(id: review.id), onDismiss: { showReportSheet = false }) }
             .onTapGesture(perform: onCardTapped)
             .onAppear(perform: loadSocialData)
             .sheet(isPresented: $showFullReview) { fullReviewSheet }
@@ -167,13 +167,14 @@ struct VerticalReviewCard: View {
     private var titleArtistSection: some View {
         VStack(spacing: 4) {
             Text(review.title ?? "Unknown")
-                .font(.system(size: 24, weight: .bold))
+                .appTextStyle(.cardTitle)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
             if let artist = review.artist, !artist.isEmpty {
                 Text(artist)
-                    .font(.system(size: 17, weight: .medium))
+                    .appTextStyle(.body)
+                    .fontWeight(.medium)
                     .opacity(0.8)
                     .multilineTextAlignment(.center)
             }
@@ -183,20 +184,7 @@ struct VerticalReviewCard: View {
     }
 
     private func displayRatingStars(rating: Double) -> some View {
-        HStack(spacing: 4) {
-            ForEach(0..<5, id: \.self) { index in
-                let lower = Double(index)
-                let symbol: String = {
-                    if rating >= lower + 1 { return "star.fill" }
-                    else if rating >= lower + 0.5 { return "star.leadinghalf.filled" }
-                    else { return "star" }
-                }()
-                Image(systemName: symbol)
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundColor(symbol == "star" ? Color.white.opacity(0.3) : .yellow)
-                    .shadow(color: symbol == "star" ? .clear : .yellow.opacity(0.5), radius: 3, x: 0, y: 1)
-            }
-        }
+        InlineStarRating(rating: rating, size: 20, spacing: 4, emptyColor: .white.opacity(0.3))
     }
 
     // MARK: - Social Overlay
@@ -216,7 +204,7 @@ struct VerticalReviewCard: View {
                 } else {
                     Image(systemName: isLiked ? "heart.fill" : "heart")
                         .font(.system(size: 22, weight: .medium)).foregroundColor(isLiked ? .red : .white)
-                        .scaleEffect(isLiked ? 1.2 : 1.0).animation(.spring(response: 0.3, dampingFraction: 0.6), value: isLiked)
+                        .scaleEffect(isLiked ? 1.2 : 1.0).animation(.snareButtonPress, value: isLiked)
                 }
             }
             Text(likeCount > 0 ? "\(likeCount)" : " ").appTextStyle(.caption)
@@ -258,7 +246,7 @@ struct VerticalReviewCard: View {
         .presentationDragIndicator(.hidden)
     }
     private var fullReviewSheet: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -290,9 +278,9 @@ struct VerticalReviewCard: View {
     
     // MARK: - Data Methods
     private func loadSocialData() { Task { await loadLikeStatus(); await loadLikeCount(); await loadCommentCount() } }
-    private func loadLikeStatus() async { do { let liked = try await supabaseService.hasLikedReview(review.id.uuidString); await MainActor.run { isLiked = liked } } catch { } }
-    private func loadLikeCount() async { do { let count = try await supabaseService.getLikeCount(for: review.id.uuidString); await MainActor.run { likeCount = count } } catch { } }
-    private func loadCommentCount() async { do { let count = try await reviewCommentService.getCommentCount(for: review.id.uuidString); await MainActor.run { commentCount = count } } catch { } }
+    private func loadLikeStatus() async { do { let liked = try await supabaseService.hasLikedReview(review.id.uuidString); await MainActor.run { isLiked = liked } } catch { print("[VerticalReviewCard] Failed to load like status: \(error)") } }
+    private func loadLikeCount() async { do { let count = try await supabaseService.getLikeCount(for: review.id.uuidString); await MainActor.run { likeCount = count } } catch { print("[VerticalReviewCard] Failed to load like count: \(error)") } }
+    private func loadCommentCount() async { do { let count = try await reviewCommentService.getCommentCount(for: review.id.uuidString); await MainActor.run { commentCount = count } } catch { print("[VerticalReviewCard] Failed to load comment count: \(error)") } }
 
     private func toggleLike() {
         guard !isLoadingLike else { return }
@@ -327,7 +315,9 @@ struct VerticalReviewCard: View {
                 default: break
                 }
                 await MainActor.run { onReviewUpdated?() }
-            } catch { }
+            } catch {
+                print("[VerticalReviewCard] Failed to delete review: \(error)")
+            }
         }
     }
 

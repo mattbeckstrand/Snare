@@ -13,7 +13,7 @@ class HomeViewCacheManager: ObservableObject {
     @Published var cachedFollowingUsers: [Profile] = []
     // Frozen/presented avatar carousel ordering (keeps order stable until manual refresh)
     @Published var presentedFollowingUsers: [Profile] = []
-    private var isCarouselOrderFrozen: Bool = false
+    var isCarouselOrderFrozen: Bool = false
     
     // Profile-specific caching for fast friend switching
     private var profileListeningHistoryCache: [String: (data: [ListeningHistory], timestamp: Date)] = [:]
@@ -38,20 +38,26 @@ class HomeViewCacheManager: ObservableObject {
     private let followingUsersCacheDuration: TimeInterval = 300 // 5 minutes (reduced for better responsiveness to new music indicators)
     
     // Services
-    private let cacheService = CacheService.shared
+    let cacheService = CacheService.shared
     private let sharedDataManager = SharedDataManager.shared
     private let relationshipService = RelationshipService.shared
     private let listeningHistoryService = ListeningHistoryService.shared
-    private let authService = AuthService.shared
+    let authService = AuthService.shared
     private let profileService = ProfileService.shared
     private let supabaseService = SupabaseService.shared
-    
+
+    /// Get current user ID from Supabase client session (reliable, auto-restored)
+    /// unlike authService.session which may be nil during startup
+    private func getCurrentUserId() async throws -> UUID {
+        try await SupabaseService.shared.client.auth.session.user.id
+    }
+
     // Track current Following fetch task to allow cancellation during manual prune
     private var followingFetchTask: Task<Void, Never>? = nil
     
     // Persisted state keys
     private let lastKnownUserIdKey = "last_known_user_id"
-    private var lastKnownUserId: String? {
+    var lastKnownUserId: String? {
         get { UserDefaults.standard.string(forKey: lastKnownUserIdKey) }
         set { UserDefaults.standard.set(newValue, forKey: lastKnownUserIdKey) }
     }
@@ -238,7 +244,10 @@ class HomeViewCacheManager: ObservableObject {
         do {
             let startTime = Date()
             if Task.isCancelled { return }
-            
+
+            // Resolve current user ID reliably (Supabase client session auto-restores)
+            let resolvedUserId = try await getCurrentUserId()
+
             // Use shared data manager for following users (much faster)
             var followingUsers = await sharedDataManager.getFollowingUsers()
             
@@ -274,9 +283,7 @@ class HomeViewCacheManager: ObservableObject {
 
             var userIdsToFetch = followingUsers.map { $0.id }
             // Add current user
-            if let currentUser = AuthService.shared.session?.user {
-                userIdsToFetch.append(currentUser.id.uuidString)
-            }
+            userIdsToFetch.append(resolvedUserId.uuidString)
             
             // Fetch data in parallel with aggressive timeouts
             let (allHistory, allReviews, discoveries, reposts) = await withTaskGroup(of: (String, Any?).self) { group in
@@ -298,7 +305,7 @@ class HomeViewCacheManager: ObservableObject {
                         let reviews = try await withTimeout(seconds: 3) {
                             try await SupabaseService.shared.fetchRecentReviewsFromUsers(
                                 userIdsToFetch.compactMap(UUID.init),
-                                currentUserId: AuthService.shared.session?.user.id
+                                currentUserId: resolvedUserId
                             )
                         }
                         return ("reviews", reviews)
@@ -312,7 +319,7 @@ class HomeViewCacheManager: ObservableObject {
                         let discoveries = try await withTimeout(seconds: 3) {
                             try await DiscoveryService.shared.fetchDiscoveriesFromUsers(
                                 userIdsToFetch.compactMap(UUID.init),
-                                currentUserId: AuthService.shared.session?.user.id
+                                currentUserId: resolvedUserId
                             )
                         }
                         return ("discoveries", discoveries)
@@ -621,7 +628,8 @@ class HomeViewCacheManager: ObservableObject {
             #if DEBUG
             let __t_follow_start = CFAbsoluteTimeGetCurrent()
             #endif
-            let followingUsers = try await relationshipService.fetchFollowing(for: authService.session?.user.id ?? UUID())
+            let currentUserId = try await getCurrentUserId()
+            let followingUsers = try await relationshipService.fetchFollowing(for: currentUserId)
             #if DEBUG
             let __ms_follow = (CFAbsoluteTimeGetCurrent() - __t_follow_start) * 1000
             print(String(format: "PERF Cache.following_fetch: %.1f ms (count=%d)", __ms_follow, followingUsers.count))
@@ -676,13 +684,11 @@ class HomeViewCacheManager: ObservableObject {
             }
             
             // CRITICAL: Ensure current user is always first, regardless of any other sorting
-            guard let currentUserId = authService.session?.user.id.uuidString else {
-                return allUsers
-            }
+            let currentUserIdStr = currentUserId.uuidString
             
             // Find current user and separate from others (case-insensitive comparison)
-            let currentUser = allUsers.first { $0.id.lowercased() == currentUserId.lowercased() }
-            let otherUsers = allUsers.filter { $0.id.lowercased() != currentUserId.lowercased() }
+            let currentUser = allUsers.first { $0.id.lowercased() == currentUserIdStr.lowercased() }
+            let otherUsers = allUsers.filter { $0.id.lowercased() != currentUserIdStr.lowercased() }
             
             
             // Ensure blue-ring indicators are fresh so sorting prioritizes correctly
@@ -704,13 +710,13 @@ class HomeViewCacheManager: ObservableObject {
                 // Activity-first fallback with daily rotation tie-breaker
                 sortedOtherUsers = HomeViewCacheManager.sortProfilesActivityFirst(
                     otherUsers,
-                    currentUserId: currentUserId,
+                    currentUserId: currentUserIdStr,
                     recentActivity: recentActivity,
                     sevenDayCounts: userActivityCounts
                 )
             } else {
                 // Normal priority (rings/custom avatar/lastViewed/alphabetical)
-                sortedOtherUsers = HomeViewCacheManager.sortProfilesByPriority(otherUsers, currentUserId: currentUserId)
+                sortedOtherUsers = HomeViewCacheManager.sortProfilesByPriority(otherUsers, currentUserId: currentUserIdStr)
             }
             #if DEBUG
             let __ms_sort = (CFAbsoluteTimeGetCurrent() - __t_sort_start) * 1000
@@ -759,21 +765,7 @@ class HomeViewCacheManager: ObservableObject {
             
             // Cache the following users
             cacheService.save(object: filteredUsers, for: key("homeview_following_users_cache"))
-            
-            
-            // Detailed order debugging
-            for (index, user) in filteredUsers.enumerated() {
-                let hasNewMusic = NewMusicIndicatorService.shared.hasNewMusic(for: user.id)
-                let lastViewed = NewMusicIndicatorService.shared.getLastViewedTime(for: user.id)
-                let indicator = hasNewMusic ? "🔵" : "⚪"
-                let lastViewedText = lastViewed == Date.distantPast ? "never" : "\(Int(Date().timeIntervalSince(lastViewed)/60))m ago"
-            }
-            
-            let usersWithBlueCircles = filteredUsers.filter { NewMusicIndicatorService.shared.hasNewMusic(for: $0.id) }
-            
-            // Show users who haven't been viewed recently
-            let neverViewedUsers = filteredUsers.filter { NewMusicIndicatorService.shared.getLastViewedTime(for: $0.id) == Date.distantPast }
-            
+
             #if DEBUG
             let __perf_ms_total = (CFAbsoluteTimeGetCurrent() - __perf_start) * 1000
             print(String(format: "PERF Cache.loadAndSortFollowingUsers total: %.1f ms (final=%d)", __perf_ms_total, filteredUsers.count))
@@ -1519,7 +1511,7 @@ class HomeViewCacheManager: ObservableObject {
         }
         
         // Clear listening history caches
-        SupabaseService.shared.clearAllListeningHistoryCaches()
+        SupabaseService.shared.clearListeningHistoryCache()
         
         // Reload recent plays
         await loadRecentlyPlayed()
@@ -1538,7 +1530,7 @@ class HomeViewCacheManager: ObservableObject {
         
         do {
             // Clear listening history caches
-            SupabaseService.shared.clearAllListeningHistoryCaches()
+            SupabaseService.shared.clearListeningHistoryCache()
             
             // Reload recent plays
             await loadRecentlyPlayed()
@@ -1661,7 +1653,7 @@ class HomeViewCacheManager: ObservableObject {
     /// Clear all caches to force fresh data
     private func clearAllCaches() {
         // Clear listening history cache for all users
-        SupabaseService.shared.clearAllListeningHistoryCaches()
+        SupabaseService.shared.clearListeningHistoryCache()
         
         // Clear local caches
         cachedFollowingActivity.removeAll()
@@ -1734,18 +1726,7 @@ class HomeViewCacheManager: ObservableObject {
             }
         }
         #if DEBUG
-        do {
-            let currentMark = (currentUserLower != nil) ? 1 : 0
-            print("[AvatarOrder] candidates: total=\(usersToProcess.count) after_privacy=\(candidates.count) currentIncluded=\(currentMark)")
-            let sampleCand = candidates.prefix(10).map { user -> String in
-                let name = user.display_name ?? user.username ?? "?"
-                let id6 = String(user.id.prefix(6))
-                return "\(name):\(id6)"
-            }.joined(separator: ", ")
-            if !sampleCand.isEmpty {
-                print("[AvatarOrder] candidate sample: [\(sampleCand)]")
-            }
-        }
+        print("[AvatarOrder] candidates: total=\(usersToProcess.count) after_privacy=\(candidates.count)")
         #endif
 
         // If we don't yet have an authenticated session, bypass the has-ever-tracked gate
@@ -1773,22 +1754,8 @@ class HomeViewCacheManager: ObservableObject {
                 try await self.supabaseService.getUsersWhoHaveTracked(userIds: candidateUUIDs)
             }
             #if DEBUG
-            print("[AvatarOrder] Batched hasTracked query succeeded: candidates=\(candidateUUIDs.count) tracked=\(hasTrackedSet.count)")
-            let trackedUsers = candidates.filter { hasTrackedSet.contains($0.id.lowercased()) }
-            let missingUsers = candidates.filter { !hasTrackedSet.contains($0.id.lowercased()) }
-            print("[AvatarOrder] hasTracked breakdown: tracked=\(trackedUsers.count) missing=\(missingUsers.count)")
-            let sampleTracked = trackedUsers.prefix(10).map { user -> String in
-                let name = user.display_name ?? user.username ?? "?"
-                let id6 = String(user.id.prefix(6))
-                return "\(name):\(id6)"
-            }.joined(separator: ", ")
-            if !sampleTracked.isEmpty { print("[AvatarOrder] tracked sample: [\(sampleTracked)]") }
-            let sampleMissing = missingUsers.prefix(10).map { user -> String in
-                let name = user.display_name ?? user.username ?? "?"
-                let id6 = String(user.id.prefix(6))
-                return "\(name):\(id6)"
-            }.joined(separator: ", ")
-            if !sampleMissing.isEmpty { print("[AvatarOrder] missing sample: [\(sampleMissing)]") }
+            let trackedCount = candidates.filter { hasTrackedSet.contains($0.id.lowercased()) }.count
+            print("[AvatarOrder] hasTracked: candidates=\(candidateUUIDs.count) tracked=\(trackedCount) missing=\(candidateUUIDs.count - trackedCount)")
             #endif
         } catch {
             #if DEBUG
@@ -1863,37 +1830,7 @@ class HomeViewCacheManager: ObservableObject {
                 .execute()
                 .value
 
-            // Enrich with content in parallel
-            let enriched: [Repost] = await withTaskGroup(of: Repost?.self, returning: [Repost].self) { group in
-                for repost in reposts {
-                    group.addTask {
-                        switch repost.contentType {
-                        case .review:
-                            if let review = try? await UnifiedReviewService.shared.fetchReviewById(repost.contentId) {
-                                return Repost(id: repost.id, userId: repost.userId, contentType: repost.contentType, contentId: repost.contentId, createdAt: repost.createdAt, content: review, discovery: nil, comment: nil, discoveryComment: nil, user: repost.user)
-                            }
-                        case .discovery:
-                            if let disc = try? await DiscoveryService.shared.fetchDiscoveryById(repost.contentId) {
-                                return Repost(id: repost.id, userId: repost.userId, contentType: repost.contentType, contentId: repost.contentId, createdAt: repost.createdAt, content: nil, discovery: disc, comment: nil, discoveryComment: nil, user: repost.user)
-                            }
-                        case .comment:
-                            // Skip comments for home feed for now
-                           break
-                        }
-                        return nil
-                    }
-                }
-
-                var results: [Repost] = []
-                for await result in group {
-                    if let result = result {
-                        results.append(result)
-                    }
-                }
-                return results
-            }
-            
-            return enriched
+            return await RepostService.shared.enrichForHomeFeed(reposts)
         } catch {
             return []
         }
@@ -1955,103 +1892,3 @@ class HomeViewCacheManager: ObservableObject {
         }
     }
 }
-
-// MARK: - Carousel Freeze/Unfreeze and Sync
-extension HomeViewCacheManager {
-    /// Freeze the current avatar carousel order. Subsequent data refreshes will not reorder it.
-    func freezeCarouselOrder() {
-        guard !isCarouselOrderFrozen else { return }
-        isCarouselOrderFrozen = true
-        // Take a snapshot of the current cached order
-        presentedFollowingUsers = cachedFollowingUsers
-        // Persist the presented snapshot for instant restore on next launch
-        if let uid = authService.session?.user.id.uuidString ?? lastKnownUserId {
-            cacheService.save(object: presentedFollowingUsers, for: "homeview_presented_following_users_snapshot_\(uid)")
-            // Remember last-known user id for pre-auth restores
-            lastKnownUserId = uid
-        }
-        #if DEBUG
-        debugLogCurrentOrders(reason: "freezeCarouselOrder")
-        #endif
-    }
-    /// Unfreeze the avatar carousel and present the current cached order.
-    func unfreezeCarouselOrder() {
-        isCarouselOrderFrozen = false
-        presentedFollowingUsers = cachedFollowingUsers
-        // Update persisted snapshot to reflect the latest presented order
-        if let uid = authService.session?.user.id.uuidString ?? lastKnownUserId, !presentedFollowingUsers.isEmpty {
-            cacheService.save(object: presentedFollowingUsers, for: "homeview_presented_following_users_snapshot_\(uid)")
-        }
-        #if DEBUG
-        debugLogCurrentOrders(reason: "unfreezeCarouselOrder")
-        #endif
-    }
-    /// Keep presented users in sync with cached data while preserving order if frozen.
-    func syncPresentedUsersFromCached() {
-        if isCarouselOrderFrozen {
-            // If cache is temporarily empty during a refresh, keep the current snapshot
-            guard !cachedFollowingUsers.isEmpty else {
-                #if DEBUG
-                debugLogCurrentOrders(reason: "syncPresentedUsersFromCached(frozen-keep-snapshot)")
-                #endif
-                return
-            }
-            // Keep the same order of IDs that were already presented, but update their structs from cache.
-            let cacheById = Dictionary(uniqueKeysWithValues: cachedFollowingUsers.map { ($0.id.lowercased(), $0) })
-            var updated: [Profile] = []
-            updated.reserveCapacity(presentedFollowingUsers.count)
-            for user in presentedFollowingUsers {
-                let key = user.id.lowercased()
-                if let fresh = cacheById[key] {
-                    updated.append(fresh)
-                }
-                // If user disappeared from cache (privacy/filter) we drop it from the presented list.
-            }
-            presentedFollowingUsers = updated
-        } else {
-            presentedFollowingUsers = cachedFollowingUsers
-        }
-        // Persist the presented snapshot so first paint on next launch is instant
-        if let uid = authService.session?.user.id.uuidString ?? lastKnownUserId, !presentedFollowingUsers.isEmpty {
-            cacheService.save(object: presentedFollowingUsers, for: "homeview_presented_following_users_snapshot_\(uid)")
-            // Update last-known user id when possible
-            lastKnownUserId = uid
-        }
-        #if DEBUG
-        debugLogCurrentOrders(reason: isCarouselOrderFrozen ? "syncPresentedUsersFromCached(frozen)" : "syncPresentedUsersFromCached(live)")
-        #endif
-    }
-    /// Print a concise snapshot of avatar ordering for diagnosis
-    func debugLogCurrentOrders(reason: String, limit: Int = 12) {
-        #if DEBUG
-        func row(_ u: Profile) -> String {
-            let hasRing = NewMusicIndicatorService.shared.hasNewMusic(for: u.id)
-            let lastViewed = NewMusicIndicatorService.shared.getLastViewedTime(for: u.id)
-            let lastViewedMins: Int = lastViewed == Date.distantPast ? -1 : Int(Date().timeIntervalSince(lastViewed) / 60)
-            let custom = HomeViewCacheManager.hasRealCustomAvatar(u)
-            let name = u.display_name ?? u.username ?? "(unknown)"
-            let ring = hasRing ? "🔵" : "⚪"
-            let customMark = custom ? "⭐" : "·"
-            return "\(ring)\(customMark) \(name) [id=\(u.id.prefix(6)).. lastViewed=\(lastViewedMins)m]"
-        }
-        print("[AvatarOrder][\(reason)] presented=\(presentedFollowingUsers.count) cached=\(cachedFollowingUsers.count) frozen=\(isCarouselOrderFrozen)")
-        let p = presentedFollowingUsers.prefix(limit)
-        if !p.isEmpty {
-            print("[AvatarOrder][presented top] ->")
-            for (i,u) in p.enumerated() { print(String(format: "%2d. %@", i+1, row(u))) }
-        } else {
-            print("[AvatarOrder][presented top] (empty)")
-        }
-        let c = cachedFollowingUsers.prefix(limit)
-        if !c.isEmpty {
-            print("[AvatarOrder][cached    top] ->")
-            for (i,u) in c.enumerated() { print(String(format: "%2d. %@", i+1, row(u))) }
-        } else {
-            print("[AvatarOrder][cached    top] (empty)")
-        }
-        #endif
-    }
-}
-
-// MARK: - Timeout Helper
-// Note: withTimeout function is now in AsyncUtils.swift

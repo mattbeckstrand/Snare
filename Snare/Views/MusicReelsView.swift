@@ -97,7 +97,7 @@ struct MusicReelsView: View {
             ),
             content: {
                 if let song = selectedSongForDetail {
-                    NavigationView {
+                    NavigationStack {
                         NewSongDetailView(song: song)
                             .toolbar(.visible, for: .navigationBar)
                             .background(AppColors.background.ignoresSafeArea())
@@ -112,7 +112,7 @@ struct MusicReelsView: View {
             ),
             content: {
                 if let album = selectedAlbumForDetail {
-                    NavigationView {
+                    NavigationStack {
                         AlbumDetailView(album: album)
                             .toolbar(.visible, for: .navigationBar)
                             .background(AppColors.background.ignoresSafeArea())
@@ -127,7 +127,7 @@ struct MusicReelsView: View {
             ),
             content: {
                 if let artist = selectedArtistForDetail {
-                    NavigationView {
+                    NavigationStack {
                         ArtistDetailView(artistName: artist)
                             .toolbar(.visible, for: .navigationBar)
                             .background(AppColors.background.ignoresSafeArea())
@@ -320,7 +320,7 @@ struct MusicReelsView: View {
                         // Show only when this page is centered
                         .opacity(scrollId == song.id ? 1.0 : 0.0)
                         .allowsHitTesting(scrollId == song.id)
-                        .animation(.easeInOut(duration: 0.12), value: scrollId)
+                        .animation(.snareMicroInteraction, value: scrollId)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .padding(.top, topPadding)
@@ -390,7 +390,7 @@ struct MusicReelsView: View {
         }
         .allowsHitTesting(false)
         .opacity(viewModel.currentPlayingSong?.id == song.id && !viewModel.isPlaying ? 1.0 : 0.0)
-        .animation(.easeInOut(duration: 0.2), value: viewModel.isPlaying)
+        .animation(.snareStateChange, value: viewModel.isPlaying)
     }
     
     // MARK: - Placeholder Album Art
@@ -610,8 +610,8 @@ struct MusicReelsView: View {
         }
         .buttonStyle(PlainButtonStyle())
         .disabled(viewModel.isAdding(song) || viewModel.isAdded(song))
-        .animation(.easeInOut(duration: 0.2), value: viewModel.isAdded(song))
-        .animation(.easeInOut(duration: 0.2), value: viewModel.isAdding(song))
+        .animation(.snareStateChange, value: viewModel.isAdded(song))
+        .animation(.snareStateChange, value: viewModel.isAdding(song))
     }
     
     // MARK: - Song Rating View (NEW)
@@ -624,7 +624,7 @@ struct MusicReelsView: View {
                 Task { await viewModel.rateSong(song, rating: .thumbsDown) }
             }
             .scaleEffect(viewModel.getRating(for: song) == .thumbsDown ? 1.1 : 1.0)
-            .animation(.easeInOut(duration: 0.2), value: viewModel.getRating(for: song))
+            .animation(.snareStateChange, value: viewModel.getRating(for: song))
 
             GlassIconButton(
                 systemName: viewModel.getRating(for: song) == .thumbsUp ? "hand.thumbsup.fill" : "hand.thumbsup",
@@ -633,7 +633,7 @@ struct MusicReelsView: View {
                 Task { await viewModel.rateSong(song, rating: .thumbsUp) }
             }
             .scaleEffect(viewModel.getRating(for: song) == .thumbsUp ? 1.1 : 1.0)
-            .animation(.easeInOut(duration: 0.2), value: viewModel.getRating(for: song))
+            .animation(.snareStateChange, value: viewModel.getRating(for: song))
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 4)

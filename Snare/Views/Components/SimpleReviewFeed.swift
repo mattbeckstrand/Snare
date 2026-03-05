@@ -686,7 +686,7 @@ extension SimpleReviewFeed {
 // MARK: - Preview
 struct SimpleReviewFeed_Previews: PreviewProvider {
     static var previews: some View {
-        NavigationView {
+        NavigationStack {
             SimpleReviewFeed.allReviews()
         }
     }

@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 import Supabase
 import PostHog
 import UIKit
@@ -22,7 +21,7 @@ class AuthViewModel: ObservableObject {
     @Published var emailConfirmationResent: Bool = false
     @Published var loginPrefillEmail: String? = nil
     
-    enum AuthState {
+    enum AuthState: Equatable {
         case signedOut
         case onboardingProfile
         case onboardingPlatform
@@ -34,11 +33,11 @@ class AuthViewModel: ObservableObject {
     @Published var authState: AuthState = .signedOut
     @Published var profile: Profile?
     
-    private var cancellables = Set<AnyCancellable>()
     private let authService = AuthService.shared
     private let profileService = ProfileService.shared
     private let supabaseService = SupabaseService.shared
     private var isSigningOut = false
+    private var observerToken: NSObjectProtocol?
     private let lastKnownAuthStateKey = "last_known_auth_state"
     private var hasInitializedFromCache = false
     
@@ -72,7 +71,7 @@ class AuthViewModel: ObservableObject {
         listenToAuthState()
         
         // Listen for session restoration failures
-        NotificationCenter.default.addObserver(
+        observerToken = NotificationCenter.default.addObserver(
             forName: .sessionRestorationFailed,
             object: nil,
             queue: .main
@@ -88,6 +87,12 @@ class AuthViewModel: ObservableObject {
         }
     }
     
+    deinit {
+        if let token = observerToken {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
+
     private func listenToAuthState() {
         Task {
             for await (event, session) in authService.authStateChanges {
@@ -455,19 +460,17 @@ class AuthViewModel: ObservableObject {
     }
     
     func fetchAvailableMusicPlatforms() {
-        supabaseService.fetchMusicPlatforms()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] completion in
-                if case .failure(let error) = completion {
-                    self?.error = error.localizedDescription
-                }
-            } receiveValue: { [weak self] platforms in
-                self?.availableMusicPlatforms = platforms
+        Task {
+            do {
+                let platforms = try await supabaseService.fetchMusicPlatforms()
+                self.availableMusicPlatforms = platforms
                 if platforms.count > 0 {
-                    self?.selectedPlatform = platforms.first
+                    self.selectedPlatform = platforms.first
                 }
+            } catch {
+                self.error = error.localizedDescription
             }
-            .store(in: &cancellables)
+        }
     }
     
     func selectMusicPlatform(platform: MusicPlatform) {

@@ -9,7 +9,7 @@ struct HomeHeaderView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Text("Snare")
-                    .font(.system(size: 32, weight: .bold, design: .serif))
+                    .appFont(AppTypography.logo)
                     .foregroundColor(.primary)
                     .accessibilityLabel("Anthology")
 

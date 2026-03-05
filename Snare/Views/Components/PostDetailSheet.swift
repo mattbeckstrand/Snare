@@ -31,10 +31,9 @@ struct PostDetailSheet: View {
         .onAppear {
             checkIfFavorited()
         }
-        .swipeToGoBack()
         .sheet(isPresented: $showQuickReview) {
             if case .listening(let history) = feedItem, let song = history.song {
-                NavigationView {
+                NavigationStack {
                     MediaDetailView(
                         mediaType: .song(song),
                         isOwner: true,
@@ -127,7 +126,7 @@ struct PostDetailSheet: View {
         HStack(spacing: 24) {
             // Instagram-style Heart/Favorite button
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                withAnimation(.snareButtonPress) {
                     isLikeAnimating = true
                     isFavorited.toggle()
                 }

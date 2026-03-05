@@ -10,7 +10,7 @@ struct MessagesView: View {
     @State private var selectedUserIdForNewChat: String? = nil
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 LinearGradient(
                     colors: [
@@ -191,7 +191,7 @@ struct MessagesView: View {
     
     private func navigateToNewChat(withUserId userId: String) {
         // Navigate via a temporary route that will resolve/create the conversation and show the thread
-        // We accomplish this by pushing a launcher view in the same NavigationView using a presentation helper
+        // We accomplish this by pushing a launcher view in the same NavigationStack using a presentation helper
         // Strategy: use the existing hidden NavigationLink by first creating a conversation id indirectly.
         // Instead of juggling the hidden link, present a lightweight hosting controller push.
         #if canImport(UIKit)

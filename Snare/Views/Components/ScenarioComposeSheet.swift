@@ -11,7 +11,7 @@ struct ScenarioComposeSheet: View {
     @State private var errorMessage: String?
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
                 Section(header: Text("Prompt")) {
                     ZStack(alignment: .topLeading) {

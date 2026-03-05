@@ -2,7 +2,7 @@ import SwiftUI
 
 struct PopularThisWeekSection: View {
     @ObservedObject var viewModel: DiscoverViewModel = DiscoverViewModel.shared
-    @State private var selectedProfileId: String? = nil
+    @State private var selectedProfileId: IdentifiableString? = nil
     @State private var selectedReviewItem: FeedItem? = nil
     
     var body: some View {
@@ -36,7 +36,7 @@ struct PopularThisWeekSection: View {
                     onReviewTapped: { _, _ in },
                     onUserTapped: { profile in
                         selectedReviewItem = nil
-                        selectedProfileId = profile.id
+                        selectedProfileId = IdentifiableString(profile.id)
                     },
                     startingItem: startingItem
                 )
@@ -44,9 +44,9 @@ struct PopularThisWeekSection: View {
                 EmptyView()
             }
         }
-        .sheet(item: $selectedProfileId) { userId in
-            if let uuid = UUID(uuidString: userId) {
-                                            ProfileNavigationHelper.profileView(for: uuid)
+        .sheet(item: $selectedProfileId) { profileId in
+            if let uuid = UUID(uuidString: profileId.value) {
+                ProfileNavigationHelper.profileView(for: uuid)
             }
         }
     }
@@ -56,7 +56,7 @@ struct PopularThisWeekSection: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("Most Listened This Week")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .appTextStyle(.sectionTitle)
                     .foregroundColor(.primary)
                 
                 Spacer()
@@ -89,7 +89,7 @@ struct PopularThisWeekSection: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("Most Reviews This Week")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .appTextStyle(.sectionTitle)
                     .foregroundColor(.primary)
                 
                 Spacer()
@@ -122,7 +122,7 @@ struct PopularThisWeekSection: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("Review Spotlights")
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .appTextStyle(.sectionTitle)
                     .foregroundColor(.primary)
                 
                 Spacer()
@@ -144,7 +144,7 @@ struct PopularThisWeekSection: View {
                     mostLikedReview: mostLikedReview,
                     onUserTapped: {
                         if let profile = mostLikedReview.review.user {
-                            self.selectedProfileId = profile.id
+                            self.selectedProfileId = IdentifiableString(profile.id)
                         }
                     },
                     onCardTapped: {

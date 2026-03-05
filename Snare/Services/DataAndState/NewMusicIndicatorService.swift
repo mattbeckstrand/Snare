@@ -12,9 +12,13 @@ class NewMusicIndicatorService: ObservableObject {
     
     // Cache for user IDs that have new music
     @Published private var usersWithNewMusic: Set<String> = []
-    
+
     // Public property to track when indicators change
     @Published var hasNewMusicIndicators: Bool = false
+
+    /// Cooldown: skip redundant updates within this interval (seconds)
+    private static let updateCooldown: TimeInterval = 30
+    private var lastUpdateTime: Date = .distantPast
     
     private init() {
         // Load cached indicators immediately for instant display
@@ -70,8 +74,15 @@ class NewMusicIndicatorService: ObservableObject {
     }
     
     /// Update the new music indicators for all users
-    /// This should be called periodically or when the app becomes active
-    func updateNewMusicIndicators() async {
+    /// This should be called periodically or when the app becomes active.
+    /// Skips if called within the cooldown window unless `force` is true (e.g. pull-to-refresh).
+    func updateNewMusicIndicators(force: Bool = false) async {
+        let now = Date()
+        if !force && now.timeIntervalSince(lastUpdateTime) < Self.updateCooldown {
+            return
+        }
+        lastUpdateTime = now
+
         do {
             let lastViewed = getLastViewedTimestamps()
             var newUsersWithNewMusic: Set<String> = []
@@ -131,13 +142,15 @@ class NewMusicIndicatorService: ObservableObject {
         }
     }
     
-    /// Quick update that loads indicators from cache and updates in background
-    func quickUpdateIndicators() async {
+    /// Quick update that loads indicators from cache and updates in background.
+    /// Respects the same cooldown as `updateNewMusicIndicators`.
+    func quickUpdateIndicators(force: Bool = false) async {
         // Load from cache immediately (already done in init)
-        
+
         // Update in background without blocking UI
+        let forceFlag = force
         Task.detached(priority: .background) {
-            await self.updateNewMusicIndicators()
+            await self.updateNewMusicIndicators(force: forceFlag)
         }
     }
     

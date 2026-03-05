@@ -64,7 +64,7 @@ class StartupPerformanceManager: ObservableObject {
         // PHASE 1 OPTIMIZATION: Start aggressive preloading after Discovery page loads
         startAggressivePreloading()
         
-        let totalTime = Date().timeIntervalSince(startTime)
+        let _ = Date().timeIntervalSince(startTime)
     }
     
     /// PHASE 1 OPTIMIZATION: Start aggressive preloading after Discovery page loads
@@ -79,50 +79,32 @@ class StartupPerformanceManager: ObservableObject {
                 return
             }
             
-            // Preload all other tab data in parallel
+            // Preload non-Home tab data in parallel.
+            // Home-related calls (getFollowingActivity, getFollowingUsers,
+            // getRecentlyPlayed, quickUpdateIndicators) removed — HomeView.onAppear
+            // already handles these, and calling them here just duplicated work.
+            // Throwaway FollowingMusicViewModel also removed.
             await withTaskGroup(of: Void.self) { group in
-                // Priority 1: Home feed cache (most commonly used after Discovery)
-                group.addTask {
-                    let _ = await HomeViewCacheManager.shared.getFollowingActivity()
-                    let _ = await HomeViewCacheManager.shared.getFollowingUsers()
-                    let _ = await HomeViewCacheManager.shared.getRecentlyPlayed()
-                }
-                
-                // Priority 2: Shared data (profile, following, popular users)
+                // Shared data (profile, following, popular users)
                 group.addTask {
                     await SharedDataManager.shared.preloadAllData()
                 }
-                
-                // Priority 3: Friends list and activity (using shared data)
+
+                // Friends list and activity
                 group.addTask {
                     await FriendsViewModel.shared.refreshAll(forceRefresh: false)
                 }
-                
-                // Priority 4: Enhancement data for Discovery
+
+                // Enhancement data for Discovery
                 group.addTask {
                     await DiscoverViewModel.shared.loadEnhancementContentInBackground()
                 }
-                
-                // Priority 5: Background sync
+
+                // Background sync
                 group.addTask {
                     if await SyncManager.shared.needsSync {
                         await SyncManager.shared.quickSync()
                     }
-                }
-                
-                // Priority 6: New music indicators
-                group.addTask {
-                    await NewMusicIndicatorService.shared.quickUpdateIndicators()
-                }
-                
-                // Priority 7: Following music data (using shared data)
-                group.addTask {
-                    await FollowingMusicViewModel().loadFollowing()
-                }
-                
-                // Priority 8: Preload profile avatars for better UX
-                group.addTask {
-                    await self.preloadProfileAvatars()
                 }
             }
             
@@ -131,37 +113,11 @@ class StartupPerformanceManager: ObservableObject {
         backgroundTasks.append(preloadTask)
     }
     
-    /// Profile avatar preloading removed (was using old ImageCacheService). Keeping method for compatibility.
-    private func preloadProfileAvatars() async {
-        // No-op: Kingfisher handles progressive image loading & caching automatically.
-    }
+    // preloadProfileAvatars removed — was already a no-op (Kingfisher handles caching).
     
-    /// PHASE 1 OPTIMIZATION: Load enhancement data in background
-    private func loadEnhancementDataInBackground() async {
-        // PHASE 1 OPTIMIZATION: Load enhancement data directly without Task.detached wrapper
-        await withTaskGroup(of: Void.self) { group in
-            // Load enhancement data for Home
-            group.addTask {
-                let vm = await MainActor.run { HomeViewModelFactory.create() }
-                await vm.loadEnhancementDataInBackground()
-            }
-            
-            // Load enhancement data for Discover using public interface
-            group.addTask {
-                await DiscoverViewModel.shared.loadEnhancementContentInBackground()
-            }
-            
-            // Load following data
-            group.addTask {
-                await FollowingMusicViewModel().loadFollowing()
-            }
-            
-            // Update new music indicators
-            group.addTask {
-                await NewMusicIndicatorService.shared.updateNewMusicIndicators()
-            }
-        }
-    }
+    // loadEnhancementDataInBackground removed — was dead code (never called in
+    // performOptimizedStartup). The work it did is already handled by HomeView.onAppear,
+    // DiscoverView.onAppear, and startAggressivePreloading.
     
     /// PHASE 1 OPTIMIZATION: Perform background sync
     private func performBackgroundSync() async {
@@ -195,19 +151,9 @@ class StartupPerformanceManager: ObservableObject {
     
     /// PHASE 1 OPTIMIZATION: Load critical data for immediate UI display
     private func loadCriticalData() async {
-        // PHASE 1 OPTIMIZATION: Load critical data in parallel for maximum speed
-        await withTaskGroup(of: Void.self) { group in
-            // Load essential feed data
-            group.addTask {
-                let vm = await MainActor.run { HomeViewModelFactory.create() }
-                await vm.loadCriticalDataFirst()
-            }
-            
-            // Load essential discovery data using public interface
-            group.addTask {
-                await DiscoverViewModel.shared.loadCriticalContentFirst()
-            }
-        }
+        // HomeViewModel and DiscoverViewModel loading removed — the real @StateObject
+        // instances in HomeView.onAppear and DiscoverView.onAppear handle their own
+        // data fetching. Creating throwaway VMs here just duplicated network calls.
     }
     
     /// PHASE 1 OPTIMIZATION: Cancel all background tasks

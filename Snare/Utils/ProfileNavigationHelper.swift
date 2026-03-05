@@ -1,4 +1,22 @@
 import SwiftUI
+import UIKit
+
+enum ProfileShareHelper {
+    static func presentShareSheet(userId: String, username: String?) {
+        let profileUrl = "https://snaremusic.app/user/\(userId)"
+        let shareText = "Check out @\(username ?? "this user")'s music profile on Snare!"
+
+        let activityVC = UIActivityViewController(
+            activityItems: [shareText, profileUrl],
+            applicationActivities: nil
+        )
+
+        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+           let window = windowScene.windows.first {
+            window.rootViewController?.present(activityVC, animated: true)
+        }
+    }
+}
 
 struct ProfileNavigationHelper {
     

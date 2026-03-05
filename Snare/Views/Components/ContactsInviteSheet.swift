@@ -106,7 +106,7 @@ struct ContactsInviteSheet: View {
         .overlay(alignment: .bottom) {
             if showCopyToast {
                 copyToast
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.snareToast)
                     .padding(.bottom, 24)
             }
         }
@@ -136,11 +136,11 @@ struct ContactsInviteSheet: View {
     private func showCopiedToast() {
         let generator = UINotificationFeedbackGenerator()
         generator.notificationOccurred(.success)
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.88)) {
+        withAnimation(.snareToastIn) {
             showCopyToast = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-            withAnimation(.easeInOut(duration: 0.25)) {
+            withAnimation(.snareToastOut) {
                 showCopyToast = false
             }
         }

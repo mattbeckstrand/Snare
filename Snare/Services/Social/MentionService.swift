@@ -5,14 +5,9 @@ import Supabase
 class MentionService: ObservableObject {
     static let shared = MentionService()
     
-    private let client: SupabaseClient
-    
-    private init() {
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            fatalError("Supabase URL is invalid")
-        }
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
-    }
+    private let client = SupabaseService.shared.client
+
+    private init() {}
     
     // MARK: - Mention Parsing
     

@@ -27,7 +27,6 @@ struct NewReleaseGridView: View {
                                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                                     .strokeBorder(Color.secondary.opacity(0.1), lineWidth: 0.5)
                             )
-                            .debugSize("NewReleaseGridView.tile")
                     }
                 }
             }
@@ -59,7 +58,7 @@ struct NewReleaseGridView_Previews: PreviewProvider {
                   externalUrls: nil)
         }
         let rels = mockAlbums.map { NewRelease(album: $0, source: .appleMusic, releaseDate: Date()) }
-        NavigationView {
+        NavigationStack {
             NewReleaseGridView(releases: rels)
         }
     }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 @MainActor
-class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol, RepliesViewModelProtocol {
+class UserProfileViewModel: ObservableObject, ProfileDataProviding {
     @Published var user: Profile?
     @Published var userFavorites: [UserFavorite] = []
     @Published var favoriteSongs: [UserFavorite] = []
@@ -73,52 +73,59 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol,
     private var hasLoadedProfile = false
     private var hasLoadedFavorites = false
     private var hasLoadedFollowerInfo = false
-    
+    private var observerTokens: [NSObjectProtocol] = []
+
     init() {
         setupNotificationObservers()
     }
-    
+
+    deinit {
+        observerTokens.forEach { NotificationCenter.default.removeObserver($0) }
+    }
+
     private func setupNotificationObservers() {
-        // Listen for follower count changes to refresh follower info
-        NotificationCenter.default.addObserver(
-            forName: NSNotification.Name("followerCountsChanged"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task {
-                await self?.refreshFollowerInfo()
+        observerTokens.append(
+            NotificationCenter.default.addObserver(
+                forName: NSNotification.Name("followerCountsChanged"),
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task {
+                    await self?.refreshFollowerInfo()
+                }
             }
-        }
-
-        NotificationCenter.default.addObserver(
-            forName: .listeningHistoryDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task {
-                await self?.fetchListeningHistory()
+        )
+        observerTokens.append(
+            NotificationCenter.default.addObserver(
+                forName: .listeningHistoryDidChange,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task {
+                    await self?.fetchListeningHistory()
+                }
             }
-        }
-
-        // Listen for listening history sync completion
-        NotificationCenter.default.addObserver(
-            forName: .listeningHistorySynced,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task {
-                guard let self = self, let userID = self.userID else { return }
-                await self.fetchListeningHistory(for: userID)
+        )
+        observerTokens.append(
+            NotificationCenter.default.addObserver(
+                forName: .listeningHistorySynced,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                Task {
+                    guard let self = self, let userID = self.userID else { return }
+                    await self.fetchListeningHistory(for: userID)
+                }
             }
-        }
-
-        // Listen for current user's profile updates (e.g., avatar change)
-        NotificationCenter.default.addObserver(forName: .userProfileUpdated, object: nil, queue: .main) { [weak self] _ in
-            guard let self = self else { return }
-            Task {
-                await self.refreshProfileIfNeeded()
+        )
+        observerTokens.append(
+            NotificationCenter.default.addObserver(forName: .userProfileUpdated, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self else { return }
+                Task {
+                    await self.refreshProfileIfNeeded()
+                }
             }
-        }
+        )
     }
 
     /// Reloads the profile data quickly when notified of an update.
@@ -151,9 +158,10 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol,
                 self.following = fetchedFollowing
             }
         } catch {
+            print("[UserProfileViewModel] Error in refreshFollowerInfo: \(error)")
         }
     }
-    
+
     func loadData(for userID: UUID, currentUserID: String) async {
         
         // Prevent multiple simultaneous fetches
@@ -750,8 +758,8 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol,
         }
         
         let groupedBySong = Dictionary(grouping: validHistory, by: { $0.0.id })
-        return groupedBySong.map { (songID, songHistories) -> SongDisplayItem in
-            let firstHistory = songHistories.first!
+        return groupedBySong.compactMap { (songID, songHistories) -> SongDisplayItem? in
+            guard let firstHistory = songHistories.first else { return nil }
             let song = firstHistory.0
             let totalPlays = songHistories.count
             let lastPlayed = songHistories.max(by: { $0.1.timestamp < $1.1.timestamp })?.1.timestamp ?? Date()
@@ -776,8 +784,8 @@ class UserProfileViewModel: ObservableObject, ListeningHistoryViewModelProtocol,
         
         let groupedByAlbum = Dictionary(grouping: validHistory, by: { "\($0.0.album)-\($0.0.artist)" })
         
-        return groupedByAlbum.map { (albumKey, songHistories) -> AlbumDisplayItem in
-            let firstHistory = songHistories.first!
+        return groupedByAlbum.compactMap { (albumKey, songHistories) -> AlbumDisplayItem? in
+            guard let firstHistory = songHistories.first else { return nil }
             let song = firstHistory.0
             
             return AlbumDisplayItem(

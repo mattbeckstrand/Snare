@@ -180,19 +180,10 @@ struct ProfileHeaderView: View {
     
     private func shareProfile() {
         guard let userId = viewModel.user?.id else { return }
-        
-        let profileUrl = "https://snaremusic.app/user/\(userId)"
-        let shareText = "Check out @\(viewModel.user?.username ?? "this user")'s music profile on Snare!"
-        
-        let activityVC = UIActivityViewController(
-            activityItems: [shareText, profileUrl],
-            applicationActivities: nil
+        ProfileShareHelper.presentShareSheet(
+            userId: userId,
+            username: viewModel.user?.username
         )
-        
-        if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-           let window = windowScene.windows.first {
-            window.rootViewController?.present(activityVC, animated: true)
-        }
     }
     
     // MARK: - Cache Debug View
@@ -337,6 +328,4 @@ struct ProfileHeaderView: View {
         }
     }
 }
-
-
 

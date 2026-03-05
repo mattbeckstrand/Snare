@@ -26,10 +26,13 @@ struct AppTypography {
     /// Footnote—smaller than caption for dense tables or disclaimers
     static let footnote = Font.system(size: 11, weight: .medium, design: .rounded)
 
+    /// Immersive card title (e.g., VerticalReviewCard)
+    static let cardTitle = Font.system(size: 22, weight: .bold, design: .rounded)
+
     // --- Branded Logo Font ---
-    /// Logo word-mark for the app header (uses a tall, condensed weight)
+    /// Logo word-mark for the app header (serif contrast against rounded UI text)
     /// You can swap the font name here to instantly change the logo across the app.
-    static let logo = Font.system(size: 38, weight: .bold, design: .default)
+    static let logo = Font.system(size: 32, weight: .bold, design: .serif)
 }
 
 struct AppColors {
@@ -70,6 +73,7 @@ enum AppTextStyle {
     case headline
     case footnote
     case logo
+    case cardTitle
 
     /// Map each style to its corresponding AppTypography font.
     /// - Returns: A SwiftUI Font representing the style.
@@ -85,6 +89,7 @@ enum AppTextStyle {
         case .headline:       return AppTypography.headline
         case .footnote:       return AppTypography.footnote
         case .logo:           return AppTypography.logo
+        case .cardTitle:      return AppTypography.cardTitle
         }
     }
 }
@@ -117,4 +122,64 @@ extension Text {
     func appForeground(_ color: Color) -> Text {
         self.foregroundColor(color)
     }
-} 
+}
+
+// MARK: - Spacing (4pt base grid)
+struct AppSpacing {
+    static let xxs: CGFloat = 2
+    static let xs: CGFloat = 4
+    static let sm: CGFloat = 8
+    static let md: CGFloat = 12
+    static let lg: CGFloat = 16
+    static let xl: CGFloat = 20
+    static let xxl: CGFloat = 32
+}
+
+// MARK: - Corner Radii
+struct AppCornerRadius {
+    static let sm: CGFloat = 8
+    static let md: CGFloat = 12
+    static let lg: CGFloat = 16
+}
+
+// MARK: - Shadows
+struct AppShadow {
+    static func card(for colorScheme: ColorScheme) -> (color: Color, radius: CGFloat, y: CGFloat) {
+        colorScheme == .dark
+            ? (Color.white.opacity(0.05), 4, 2)
+            : (Color.black.opacity(0.08), 4, 2)
+    }
+}
+
+// MARK: - Card Background
+extension AppColors {
+    static func cardBackground(for colorScheme: ColorScheme) -> Color {
+        colorScheme == .dark ? Color(.tertiarySystemBackground) : Color(.systemBackground)
+    }
+}
+
+// MARK: - Card Style Modifier
+struct AppCardStyleModifier: ViewModifier {
+    let colorScheme: ColorScheme
+    let showBackground: Bool
+    let showShadow: Bool
+
+    func body(content: Content) -> some View {
+        let shadow = AppShadow.card(for: colorScheme)
+        content
+            .background(showBackground ? AppColors.cardBackground(for: colorScheme) : Color.clear)
+            .clipShape(RoundedRectangle(cornerRadius: showBackground ? AppCornerRadius.lg : 0, style: .continuous))
+            .shadow(
+                color: showShadow ? shadow.color : .clear,
+                radius: showShadow ? shadow.radius : 0,
+                x: 0,
+                y: showShadow ? shadow.y : 0
+            )
+    }
+}
+
+extension View {
+    func appCardStyle(colorScheme: ColorScheme, showBackground: Bool = true, showShadow: Bool = true) -> some View {
+        modifier(AppCardStyleModifier(colorScheme: colorScheme, showBackground: showBackground, showShadow: showShadow))
+    }
+}

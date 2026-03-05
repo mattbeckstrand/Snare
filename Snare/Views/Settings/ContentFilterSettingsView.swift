@@ -205,7 +205,7 @@ struct FilterExampleRow: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         ContentFilterSettingsView()
     }
 } 

@@ -2,45 +2,22 @@ import Foundation
 import Supabase
 
 @MainActor
-class ReviewCommentService: ObservableObject {
+class ReviewCommentService: ObservableObject, CommentServiceProtocol {
+    typealias CommentType = ReviewComment
+
     static let shared = ReviewCommentService()
-    private let client: SupabaseClient
+    let client = SupabaseService.shared.client
     private let authService = AuthService.shared
-    
-    private init() {
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            fatalError("Supabase URL is invalid")
-        }
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
-    }
 
-    // MARK: - Lightweight in-memory cache  (Tip #1)
-    private var commentCache: [String: [ReviewComment]] = [:]
+    let tableName = "review_comments"
+    let parentIdColumn = "review_id"
+    let addedNotificationName = "CommentAdded"
+    let deletedNotificationName = "CommentDeleted"
+    let updatedNotificationName = "CommentUpdated"
 
-    /// Prefetch comments for a review and keep them in memory so they are ready when the user opens the detail view.
-    @discardableResult
-    func prefetchComments(for reviewId: String) async throws -> [ReviewComment] {
-        // If cached already, return immediately to avoid duplicate network work
-        if let cached = commentCache[reviewId] { return cached }
-        let fetched = try await fetchComments(for: reviewId)
-        commentCache[reviewId] = fetched
-        return fetched
-    }
+    var commentCache: [String: [ReviewComment]] = [:]
 
-    /// Return cached comments if they exist (nil otherwise)
-    func cachedComments(for reviewId: String) -> [ReviewComment]? {
-        commentCache[reviewId]
-    }
-    
-    /// Clear cache for a specific review (useful for ensuring fresh data)
-    func clearCache(for reviewId: String) {
-        commentCache.removeValue(forKey: reviewId)
-    }
-    
-    /// Clear all cache
-    func clearAllCache() {
-        commentCache.removeAll()
-    }
+    private init() {}
     
     // MARK: - Comment Operations
     
@@ -232,20 +209,6 @@ class ReviewCommentService: ObservableObject {
             
         } catch {
         }
-    }
-    
-    // MARK: - Notification for UI Updates
-    
-    private func notifyCommentAdded() {
-        NotificationCenter.default.post(name: NSNotification.Name("CommentAdded"), object: nil)
-    }
-    
-    private func notifyCommentDeleted() {
-        NotificationCenter.default.post(name: NSNotification.Name("CommentDeleted"), object: nil)
-    }
-    
-    private func notifyCommentUpdated() {
-        NotificationCenter.default.post(name: NSNotification.Name("CommentUpdated"), object: nil)
     }
     
     /// Fetch all comments for a given review
@@ -497,92 +460,6 @@ class ReviewCommentService: ObservableObject {
         // Notify UI to update comment count
         notifyCommentDeleted()
     }
-    
-    func getCommentCount(for reviewId: String) async throws -> Int {
-        // Use head: true with count: .exact so Supabase returns the total number of rows in the
-        // Content-Range header. Without `count: .exact` the `count` property will be nil and the UI
-        // will always show 0 comments.
-        let response = try await client.database
-            .from("review_comments")
-            .select("id", head: true, count: .exact)
-            .eq("review_id", value: reviewId)
-            .execute()
-        return response.count ?? 0
-    }
-    
-    func getReplyCount(for commentId: UUID) async throws -> Int {
-        let response = try await client.database
-            .from("review_comments")
-            .select("id", head: true, count: .exact)
-            .eq("parent_id", value: commentId.uuidString)
-            .execute()
-        return response.count ?? 0
-    }
-    
-    // MARK: - Comment Like Operations
-
-    /// Check if the current user has liked a comment
-    func hasLikedComment(_ commentId: UUID) async throws -> Bool {
-        let userId = try await client.auth.session.user.id
-        let response = try await client.database
-            .from("comment_likes")
-            .select("comment_id", head: true, count: .exact)
-            .eq("comment_id", value: commentId.uuidString)
-            .eq("user_id", value: userId.uuidString)
-            .limit(1)
-            .execute()
-        return (response.count ?? 0) > 0
-    }
-
-    /// Get like count for a comment
-    func getLikeCount(for commentId: UUID) async throws -> Int {
-        let response = try await client.database
-            .from("comment_likes")
-            .select("*", head: true, count: .exact)
-            .eq("comment_id", value: commentId.uuidString)
-            .execute()
-        return response.count ?? 0
-    }
-
-    /// Like a comment
-    func likeComment(_ commentId: UUID) async throws {
-        let userId = try await client.auth.session.user.id
-        
-        // Create a simple dictionary for the database insert
-        let likeData = [
-            "user_id": userId.uuidString,
-            "comment_id": commentId.uuidString
-        ]
-        
-        do {
-            let result = try await client.database
-                .from("comment_likes")
-                .insert(likeData)
-                .execute()
-        } catch let error as PostgrestError {
-            if error.code == "23505" {
-                return
-            } else {
-                throw error
-            }
-        }
-    }
-
-    /// Unlike a comment
-    func unlikeComment(_ commentId: UUID) async throws {
-        let userId = try await client.auth.session.user.id
-        _ = try await client.database
-            .from("comment_likes")
-            .delete()
-            .eq("comment_id", value: commentId.uuidString)
-            .eq("user_id", value: userId.uuidString)
-            .execute()
-    }
-    
-    // MARK: - Notification Helpers (Deprecated - Now handled by database triggers)
-    
-    // These functions are no longer needed as notifications are handled by database triggers
-    // Keeping for reference but they should not be called
     
     // MARK: - Mention Notifications
     

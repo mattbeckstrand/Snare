@@ -59,7 +59,7 @@ struct NewSongDetailView: View {
                     }
                     .buttonStyle(PlainButtonStyle())
 
-                    OpenInProviderButtonView(song: song, compact: true)
+                    OpenInProviderButton(content: .song(song), compact: true)
                         .frame(width: 52)
                 }
                 .padding(.horizontal)
@@ -129,12 +129,10 @@ struct NewSongDetailView: View {
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
-        .swipeToGoBack()
         .onAppear {
             loadStats()
             loadUserReviewAndRating()
             loadReviews()
-
         }
         .sheet(isPresented: $showListenersSheet) {
             SongListenersSheet(song: song)
@@ -278,7 +276,7 @@ struct NewSongDetailView: View {
     // MARK: - Open in Provider Button
     @ViewBuilder
     private var openInProviderButton: some View {
-        OpenInProviderButtonView(song: song)
+        OpenInProviderButton(content: .song(song))
     }
     
     
@@ -467,15 +465,24 @@ private struct SongInfoHeader: View {
     let song: Song
     @ObservedObject private var player = MusicServiceManager.shared
     @ObservedObject private var platformAuth = MusicPlatformAuthViewModel.shared
-    
+    @Environment(\.heroNamespace) private var heroNamespace
+
     var body: some View {
         VStack(alignment: .center, spacing: 12) {
             // Artwork centered (match album page sizing)
             ZStack(alignment: .bottomTrailing) {
-                ArtworkView(item: .song(song))
-                    .frame(width: 260, height: 260)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
-                    .shadow(radius: 6)
+                if let ns = heroNamespace {
+                    ArtworkView(item: .song(song))
+                        .frame(width: 260, height: 260)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .shadow(radius: 6)
+                        .matchedGeometryEffect(id: "artwork-song-\(song.id)", in: ns)
+                } else {
+                    ArtworkView(item: .song(song))
+                        .frame(width: 260, height: 260)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .shadow(radius: 6)
+                }
 
                 // Play/Pause overlay button
                 let canPlay = player.hasAnyConnection

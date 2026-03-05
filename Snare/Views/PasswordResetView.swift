@@ -5,7 +5,7 @@ struct PasswordResetView: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 30) {
                 if authViewModel.passwordResetSent {
                     // Success state

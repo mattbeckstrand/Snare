@@ -16,7 +16,7 @@ struct ScenarioDetailView: View {
     @State private var selectedSongForDetail: Song? = nil
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 // Scenario prompt header
                 HStack(alignment: .top) {
@@ -121,6 +121,7 @@ struct ScenarioDetailView: View {
                         } else {
                             // Song list
                             ForEach(Array(submissions.enumerated()), id: \.element.song.id) { index, submission in
+                                let primaryId = submission.primarySubmission?.id
                                 ScenarioPlaylistSongRow(
                                     submission: submission,
                                     index: index + 1,
@@ -128,11 +129,11 @@ struct ScenarioDetailView: View {
                                         selectedProfileId = profileId
                                     },
                                     selectionMode: isSelectingWinner,
-                                    isSelected: selectedSubmissionId == submission.primarySubmission.id
+                                    isSelected: selectedSubmissionId == primaryId
                                 )
                                 .onTapGesture {
                                     if isSelectingWinner {
-                                        selectedSubmissionId = submission.primarySubmission.id
+                                        selectedSubmissionId = primaryId
                                     } else {
                                         selectedSongForDetail = submission.song
                                     }
@@ -185,7 +186,7 @@ struct ScenarioDetailView: View {
         }
         .sheet(isPresented: $showReportOwnerSheet) {
             if let owner = scenarioWithStats.scenario.ownerId, let uuid = UUID(uuidString: owner) {
-                ReportUserSheet(reportedUserId: uuid)
+                ReportSheet(contentType: .user(id: uuid), onDismiss: { showReportOwnerSheet = false })
             }
         }
         .sheet(item: Binding<Song?>(
@@ -381,5 +382,4 @@ struct ScenarioPlaylistSongRowSkeleton: View {
         .background(Color(.systemBackground))
     }
 }
-
 

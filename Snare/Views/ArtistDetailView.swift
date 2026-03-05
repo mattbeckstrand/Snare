@@ -115,7 +115,6 @@ struct ArtistDetailView: View {
         }
         .toolbarBackground(.hidden, for: .navigationBar)
         .ignoresSafeArea(edges: .top)
-        .swipeToGoBack()
         .onAppear {
             loadStats()
             loadUserReviewAndRating()
@@ -236,7 +235,9 @@ struct ArtistDetailView: View {
             do {
                 let fetched = try await UnifiedReviewService.shared.fetchReviewsForArtist(artistName)
                 await MainActor.run { self.reviews = fetched }
-            } catch { }
+            } catch {
+                print("[ArtistDetailView] Failed to load reviews: \(error)")
+            }
         }
     }
 
@@ -293,7 +294,7 @@ struct ArtistDetailView: View {
     // MARK: - Open in Provider Button
     @ViewBuilder
     private var openInProviderButton: some View {
-        OpenInProviderArtistButtonView(artistName: artistName)
+        OpenInProviderButton(content: .artist(name: artistName))
     }
 }
 
@@ -541,7 +542,7 @@ struct ArtistListenersSheet: View {
     @State private var errorMessage: String? = nil
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if isLoading {
                     ProgressView("Loading listeners…")
@@ -614,7 +615,7 @@ struct ArtistReviewsSheet: View {
     @State private var followingUserIDs: Set<String> = []
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if isLoading {
                     ProgressView("Loading reviews…")

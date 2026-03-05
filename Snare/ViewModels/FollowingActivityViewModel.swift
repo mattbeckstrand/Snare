@@ -11,42 +11,50 @@ final class FollowingActivityViewModel: ObservableObject {
     private let supabaseService = SupabaseService.shared
     private let listeningHistoryService = ListeningHistoryService.shared
     private var cancellables = Set<AnyCancellable>()
-    
+    private var observerTokens: [NSObjectProtocol] = []
+
     init() {
         loadFollowingActivity()
-        
-        // Observe following relationship changes to refresh activity
-        NotificationCenter.default.addObserver(forName: .friendsDataChanged, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshActivity()
-        }
-        
-        // Observe when the following users list is updated
-        NotificationCenter.default.addObserver(forName: .followingUsersUpdated, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshActivity()
-        }
-        
-        // Observe review creation/deletion to refresh activity
-        NotificationCenter.default.addObserver(forName: .reviewCreated, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshActivity()
-        }
-        
-        NotificationCenter.default.addObserver(forName: .reviewDeleted, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshActivity()
-        }
-        
-        // Observe repost creation/deletion to refresh activity
-        NotificationCenter.default.addObserver(forName: .repostCreated, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshActivity()
-        }
-        
-        NotificationCenter.default.addObserver(forName: .repostDeleted, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshActivity()
-        }
-        
-        // Observe listening history changes
-        NotificationCenter.default.addObserver(forName: .listeningHistoryDidChange, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshActivity()
-        }
+
+        observerTokens.append(
+            NotificationCenter.default.addObserver(forName: .friendsDataChanged, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshActivity()
+            }
+        )
+        observerTokens.append(
+            NotificationCenter.default.addObserver(forName: .followingUsersUpdated, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshActivity()
+            }
+        )
+        observerTokens.append(
+            NotificationCenter.default.addObserver(forName: .reviewCreated, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshActivity()
+            }
+        )
+        observerTokens.append(
+            NotificationCenter.default.addObserver(forName: .reviewDeleted, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshActivity()
+            }
+        )
+        observerTokens.append(
+            NotificationCenter.default.addObserver(forName: .repostCreated, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshActivity()
+            }
+        )
+        observerTokens.append(
+            NotificationCenter.default.addObserver(forName: .repostDeleted, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshActivity()
+            }
+        )
+        observerTokens.append(
+            NotificationCenter.default.addObserver(forName: .listeningHistoryDidChange, object: nil, queue: .main) { [weak self] _ in
+                self?.refreshActivity()
+            }
+        )
+    }
+
+    deinit {
+        observerTokens.forEach { NotificationCenter.default.removeObserver($0) }
     }
     
     func refreshActivity() {

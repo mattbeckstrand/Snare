@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 
 struct DMReviewComposerSheet: View {
     let recipient: Profile
@@ -10,7 +9,6 @@ struct DMReviewComposerSheet: View {
     @State private var draft: String = ""
     @State private var isSending: Bool = false
     @State private var errorMessage: String? = nil
-    @State private var cancellables: Set<AnyCancellable> = []
     @FocusState private var isEditingMessage: Bool
 
     init(recipient: Profile, review: UserFavorite, onSent: @escaping (String) -> Void) {
@@ -21,7 +19,7 @@ struct DMReviewComposerSheet: View {
     }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
                     header
@@ -149,60 +147,51 @@ struct DMReviewComposerSheet: View {
         errorMessage = nil
 
         print("[DMReviewComposer] Creating/Getting conversation for recipient=\(recipient.id)")
-        SupabaseService.shared.createOrGetConversation(withUserID: recipient.id)
-            .receive(on: DispatchQueue.main)
-            .sink(receiveCompletion: { completion in
-                if case .failure(let error) = completion {
+        Task {
+            do {
+                let conversation = try await SupabaseService.shared.createOrGetConversation(withUserID: recipient.id)
+                print("[DMReviewComposer] Sending review message to convo=\(conversation.id)")
+                let attached = MessageAttachment(
+                    song: nil,
+                    review: AttachedReview(
+                        id: review.id.uuidString,
+                        itemType: review.itemType,
+                        title: review.title,
+                        artist: review.artist,
+                        album: review.album,
+                        artworkUrl: {
+                            if let s = review.toSong()?.albumArtUrl { return s }
+                            if let a = review.toAlbum()?.artworkUrl { return a }
+                            return nil
+                        }(),
+                        rating: review.rating,
+                        snippet: {
+                            let text = (review.review ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                            if text.count <= 200 { return text }
+                            return String(text.prefix(197)) + "…"
+                        }()
+                    ),
+                    album: nil,
+                    artist: nil
+                )
+                _ = try await SupabaseService.shared.sendDirectMessageAsync(
+                    conversationId: conversation.id,
+                    content: text,
+                    messageType: "review",
+                    attachment: attached
+                )
+                await MainActor.run {
                     isSending = false
-                    errorMessage = "Failed to open conversation: \(error.localizedDescription)"
+                    onSent(conversation.id)
+                    dismiss()
                 }
-            }, receiveValue: { conversation in
-                Task {
-                    do {
-                        print("[DMReviewComposer] Sending review message to convo=\(conversation.id)")
-                        let attached = MessageAttachment(
-                            song: nil,
-                            review: AttachedReview(
-                                id: review.id.uuidString,
-                                itemType: review.itemType,
-                                title: review.title,
-                                artist: review.artist,
-                                album: review.album,
-                                artworkUrl: {
-                                    if let s = review.toSong()?.albumArtUrl { return s }
-                                    if let a = review.toAlbum()?.artworkUrl { return a }
-                                    return nil
-                                }(),
-                                rating: review.rating,
-                                snippet: {
-                                    let text = (review.review ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                                    if text.count <= 200 { return text }
-                                    return String(text.prefix(197)) + "…"
-                                }()
-                            ),
-                            album: nil,
-                            artist: nil
-                        )
-                        _ = try await SupabaseService.shared.sendDirectMessageAsync(
-                            conversationId: conversation.id,
-                            content: text,
-                            messageType: "review",
-                            attachment: attached
-                        )
-                        await MainActor.run {
-                            isSending = false
-                            onSent(conversation.id)
-                            dismiss()
-                        }
-                    } catch {
-                        await MainActor.run {
-                            isSending = false
-                            errorMessage = "Failed to send: \(error.localizedDescription)"
-                        }
-                    }
+            } catch {
+                await MainActor.run {
+                    isSending = false
+                    errorMessage = "Failed to send: \(error.localizedDescription)"
                 }
-            })
-            .store(in: &cancellables)
+            }
+        }
     }
 }
 

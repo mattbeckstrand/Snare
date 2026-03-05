@@ -10,7 +10,7 @@ struct ArtistSearchSheet: View {
     private let musicServiceManager = MusicServiceManager.shared
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 searchBar
                 Divider()

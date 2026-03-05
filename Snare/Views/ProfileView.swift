@@ -7,24 +7,15 @@ import PhotosUI
 import UIKit
 #endif
 
-struct IdentifiableString: Identifiable, Equatable {
-    let id: String
-    var value: String
-    init(_ value: String) {
-        self.value = value
-        self.id = value
-    }
-}
-
 struct ProfileView: View {
     @EnvironmentObject var authViewModel: AuthViewModel
     @EnvironmentObject var musicPlatformAuthViewModel: MusicPlatformAuthViewModel
-    @ObservedObject private var viewModel = ProfileViewModel.shared
+    @ObservedObject var viewModel = ProfileViewModel.shared
     @ObservedObject var homeViewModel: HomeViewModel
-    @StateObject private var notificationService = NotificationService.shared
-    
+    @StateObject var notificationService = NotificationService.shared
+
     // State for showing various sheets
-    @State private var activeSheet: ActiveSheet?
+    @State var activeSheet: ActiveSheet?
     @State private var selectedFavoritesTab: FavoritesTab = .songs
     @State private var selectedSong: Song?
     @State private var selectedAlbum: Album?
@@ -40,32 +31,33 @@ struct ProfileView: View {
     @State private var selectedMediaDetail: MediaDetailView.MediaType?
     @State private var selectedSongForDetail: Song? = nil
     @State private var pendingSongForDetail: Song? = nil
-    @State private var showReviewCreation = false
-    @State private var showRepliesSearch = false
-    @State private var repliesSearchText = ""
+    @State var showReviewCreation = false
+    @State var showRepliesSearch = false
+    @State var repliesSearchText = ""
 
-    // New: Selected review to display in ReviewDetailView
-    @State private var selectedReviewForDetail: UserFavorite? = nil
+    // Selected review to display in ReviewDetailView
+    @State var selectedReviewForDetail: UserFavorite? = nil
 
-    // New: Selected discovery to display in DiscoveryDetailView
-    @State private var activeDiscoveryForDetail: Discovery? = nil
-    
+    // Selected discovery to display in DiscoveryDetailView
+    @State var activeDiscoveryForDetail: Discovery? = nil
+
     // Replies tab navigation state (separate from DeepLinkService to avoid conflicts)
-    @State private var repliesNavigationState: RepliesNavigationState? = nil
+    @State var repliesNavigationState: RepliesNavigationState? = nil
 
-    @State private var showPlaylistSelector = false
-    
+    @State var showPlaylistSelector = false
+
     // Followers/Following navigation state
-    @State private var showFollowers = false
-    @State private var showFollowing = false
-    
+    @State var showFollowers = false
+    @State var showFollowing = false
+
     // Ratings state for the favorite views
     @State private var songRatings: [UUID: Double] = [:]
     @State private var albumRatings: [String: Double] = [:]
     @State private var artistRatings: [String: Double] = [:]
 
     // Cache tab numbers to prevent bouncing
-    @State private var cachedTabNumbers: [ProfileTab: String] = [:]
+    @State var cachedTabNumbers: [ProfileTab: String] = [:]
+    @StateObject private var router = SnareRouter()
 
     // New: Interactive stats tab
     enum ProfileTab: String, CaseIterable {
@@ -76,7 +68,7 @@ struct ProfileView: View {
     }
     
     // Computed property to filter available tabs based on listening history availability
-    private var availableTabs: [ProfileTab] {
+    var availableTabs: [ProfileTab] {
         // Consider listening history "loaded" if any of these are true:
         // - cached summary has listens > 0
         // - viewModel summaryListensCount > 0
@@ -92,7 +84,7 @@ struct ProfileView: View {
         return hasListeningHistory ? ProfileTab.allCases : [.reviews, .playlists, .replies]
     }
     
-    @State private var selectedProfileTab: ProfileTab = .reviews
+    @State var selectedProfileTab: ProfileTab = .reviews
     @State private var hasInitializedTabs = false
 
     // MARK: - ActiveSheet Enum
@@ -105,155 +97,10 @@ struct ProfileView: View {
     
     // (RepliesNavigationState moved to Views/Profile/RepliesView.swift)
     
-    // Helper: rolling 30-day listens count - use the same logic as ModernListeningHistoryView
-    private var rollingListensCount: Int {
-        // Use the total listening history count from the database for accuracy
-        // Only return the count if listening history has been loaded
-        return viewModel.totalListeningHistoryCount
-    }
-    // Helper: reviews count - use actual user favorites count
-    private var reviewsCount: Int {
-        let live = viewModel.userFavorites.count
-        return live > 0 ? live : viewModel.cachedReviewCount
-    }
+    // Extracted to ProfileComponents/ProfileHelpers.swift:
+    // rollingListensCount, reviewsCount, tabNumber, calculateTabNumber,
+    // getConnectedPlatforms, platformLogo
 
-    
-    // Helper: tab number - smooth loading with cached values to prevent glitchy behavior
-    private func tabNumber(for tab: ProfileTab) -> String {
-        // Return cached value if available to prevent recalculation on every render
-        if let cached = cachedTabNumbers[tab] {
-            return cached
-        }
-        
-        let number = calculateTabNumber(for: tab)
-
-        // One-time debug log per tab value to understand hydration vs. fetch timing
-        struct __ProfileTabLogCache { static var last: [String: String] = [:] }
-        if __ProfileTabLogCache.last[tab.rawValue] != number {
-            let hasCachedData = (viewModel.user != nil) || !viewModel.listeningHistory.isEmpty || viewModel.totalListeningHistoryCount > 0 || viewModel.cachedReviewCount > 0 || viewModel.replyCount > 0
-            let playlistsCount = UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds")?.count ?? viewModel.playlists.count
-            print("[ProfileView] tabNumber tab=\(tab.rawValue) value=\(number) hasCachedData=\(hasCachedData) listensTotal=\(viewModel.totalListeningHistoryCount) historyItems=\(viewModel.listeningHistory.count) reviewsLive=\(viewModel.userFavorites.count) reviewsCached=\(viewModel.cachedReviewCount) replies=\(viewModel.replyCount) playlists=\(playlistsCount)")
-            __ProfileTabLogCache.last[tab.rawValue] = number
-        }
-        cachedTabNumbers[tab] = number
-        return number
-    }
-    
-    // Separate calculation function for tab numbers
-    private func calculateTabNumber(for tab: ProfileTab) -> String {
-        // Always return a stable number once we have any data
-        // This prevents the bouncing between placeholder and actual values
-        
-            // Prefer cached ProfileSummary snapshot immediately for first paint
-            let summary = getCachedProfileSummary()
-            switch tab {
-        case .listens:
-            // Check if user has access to listening history features
-                let hasAccess = FeatureFlags.enableProfileSummary || viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-            
-            if !hasAccess {
-                return "0" // Stable value for non-Apple Music users
-            }
-            
-            // Return cached count immediately if available
-            if let s = summary, s.listens > 0 {
-                return "\(s.listens)"
-            } else if FeatureFlags.enableProfileSummary, viewModel.summaryListensCount > 0 {
-                return "\(viewModel.summaryListensCount)"
-            } else if viewModel.totalListeningHistoryCount > 0 {
-                return "\(viewModel.totalListeningHistoryCount)"
-            } else if !viewModel.listeningHistory.isEmpty {
-                return "\(viewModel.listeningHistory.count)"
-            } else {
-                return "0" // Stable fallback instead of "—"
-            }
-            
-        case .reviews:
-            // Use summary count if available, otherwise legacy count
-            if let s = summary, s.reviews > 0 {
-                return "\(s.reviews)"
-            } else if FeatureFlags.enableProfileSummary, viewModel.summaryReviewsCount > 0 {
-                return "\(viewModel.summaryReviewsCount)"
-            } else {
-                return "\(max(reviewsCount, 0))"
-            }
-            
-        case .playlists:
-            let hasAccess = FeatureFlags.enableProfileSummary || viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-            
-            if !hasAccess {
-                return "0" // Stable value for non-Apple Music users
-            }
-            
-            // Return cached count immediately
-            if let s = summary, s.playlists > 0 {
-                return "\(s.playlists)"
-            } else if FeatureFlags.enableProfileSummary, viewModel.summaryPlaylistsCount > 0 {
-                return "\(viewModel.summaryPlaylistsCount)"
-            } else {
-                let selectedPlaylistIds = Set(UserDefaults.standard.stringArray(forKey: "selectedPlaylistIds") ?? [])
-                return "\(selectedPlaylistIds.count)"
-            }
-            
-        case .replies:
-            // Use summary count if available, otherwise legacy count
-            if let s = summary, s.replies > 0 {
-                return "\(s.replies)"
-            } else if FeatureFlags.enableProfileSummary, viewModel.summaryRepliesCount > 0 {
-                return "\(viewModel.summaryRepliesCount)"
-            } else {
-                return "\(max(viewModel.replyCount, 0))"
-            }
-        }
-    }
-    
-    // Helper: get connected platforms
-    private func getConnectedPlatforms() -> [String] {
-        var platforms: [String] = []
-        
-        // Check platform connections from the view model
-        for connection in viewModel.platformConnections {
-            if connection.isActive {
-                if let platform = connection.platform {
-                    platforms.append(platform.name)
-                } else {
-                    // Fallback based on platform ID if platform object is not loaded
-                    if connection.platformId.uuidString == "b715612c-4085-45a6-9894-83c77448d6e5" {
-                        platforms.append("Spotify")
-                    } else if connection.platformId.uuidString == "245d86e8-4d9a-4e6b-8c6c-551b3830f4af" {
-                        platforms.append("Apple Music")
-                    }
-                }
-            }
-        }
-        
-        return platforms
-    }
-    
-    // Helper: get platform logo view
-    @ViewBuilder
-    private func platformLogo(for platform: String) -> some View {
-        switch platform.lowercased() {
-        case "apple music":
-            Image(systemName: "applelogo")
-                .appTextStyle(.body)
-                .foregroundColor(.primary)
-        case "spotify":
-            Image(systemName: "dot.radiowaves.left.and.right")
-                .appTextStyle(.body)
-                .foregroundColor(.green)
-        default:
-            HStack(spacing: 4) {
-                Image(systemName: "music.note")
-                    .appTextStyle(.body)
-                    .foregroundColor(.gray)
-                Text(platform)
-                    .appTextStyle(.secondary)
-                    .foregroundColor(.gray)
-            }
-        }
-    }
-    
     enum FavoritesTab: String, CaseIterable {
         case songs, albums, artists
         var icon: String {
@@ -273,406 +120,12 @@ struct ProfileView: View {
     }
     
     // MARK: - Computed Properties
-    
-    private var headerButtons: some View {
-        HStack {
-            Spacer()
-            HStack(spacing: 12) {
-                Button(action: {
-                    NotificationCenter.default.post(name: NSNotification.Name("ShowNotifications"), object: nil)
-                }) {
-                    ZStack {
-                        Image(systemName: "bell")
-                            .font(.system(size: 18, weight: .medium))
-                            .foregroundColor(.primary)
-                            .frame(width: 32, height: 32)
-                            .background(
-                                Circle()
-                                    .fill(Color(.systemGray6))
-                            )
-                        
-                        // Notification badge (red dot)
-                        if notificationService.unreadCount > 0 {
-                            Circle()
-                                .fill(Color.red)
-                                .frame(width: 8, height: 8)
-                                .offset(x: 12, y: -12)
-                                .onAppear {
-                                }
-                        }
-                    }
-                }
-                
-                Button(action: {
-                    activeSheet = .editProfile
-                }) {
-                    Image(systemName: "gearshape")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.primary)
-                        .frame(width: 32, height: 32)
-                        .background(
-                            Circle()
-                                .fill(Color(.systemGray6))
-                        )
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-        }
-    }
-    
-    private var followersFollowingCounts: some View {
-        HStack(spacing: 16) {
-            Button(action: { showFollowers = true }) {
-                HStack(spacing: 4) {
-                    Text("\(viewModel.followerCount)")
-                        .appTextStyle(.secondary)
-                        .appForeground(AppColors.primary)
-                    Text("followers")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.gray)
-                }
-            }
-            .buttonStyle(PlainButtonStyle())
-            
-            Button(action: { showFollowing = true }) {
-                HStack(spacing: 4) {
-                    Text("\(viewModel.followingCount)")
-                        .appTextStyle(.secondary)
-                        .appForeground(AppColors.primary)
-                    Text("following")
-                        .appTextStyle(.caption)
-                        .foregroundColor(.gray)
-                }
-            }
-            .buttonStyle(PlainButtonStyle())
-        }
-    }
-    
-    private var connectedPlatforms: some View {
-        Group {
-            // Only show platform logos if user has access to listening history features - only Apple Music users get full access
-            let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-            
-            if hasAccess && !getConnectedPlatforms().isEmpty {
-                HStack(spacing: 8) {
-                    ForEach(getConnectedPlatforms(), id: \.self) { platform in
-                        platformLogo(for: platform)
-                    }
-                }
-                .padding(.leading, 12)
-            }
-        }
-    }
-    
-    private var contextButtons: some View {
-        Group {
-            if selectedProfileTab == .reviews {
-                reviewsContextButtons
-            } else if selectedProfileTab == .listens {
-                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-                
-                if hasAccess {
-                    listensContextButtons
-                } else {
-                    EmptyView()
-                }
-            } else if selectedProfileTab == .playlists {
-                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-                
-                if hasAccess {
-                    playlistsContextButtons
-                } else {
-                    EmptyView()
-                }
-            } else if selectedProfileTab == .replies {
-                repliesContextButtons
-            }
-        }
-    }
-    
-    private var reviewsContextButtons: some View {
-        HStack {
-            followersFollowingCounts
-            connectedPlatforms
-            Spacer()
-            Button(action: { showReviewCreation.toggle() }) {
-                HStack(spacing: 6) {
-                    Image(systemName: showReviewCreation ? "minus" : "plus")
-                        .appTextStyle(.secondary)
-                    Text(showReviewCreation ? "Cancel" : "Add Review")
-                        .appTextStyle(.secondary)
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(Color(hex: "#007AFF"))
-                )
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-    
-    private var listensContextButtons: some View {
-        HStack {
-            followersFollowingCounts
-            connectedPlatforms
-            Spacer()
-            Button(action: { activeSheet = .recentlyPlayed }) {
-                HStack(spacing: 6) {
-                    Text("Recently Listened")
-                    .appTextStyle(.secondary)
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(Color(hex: "#007AFF"))
-                )
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-    
-    private var playlistsContextButtons: some View {
-        HStack {
-            followersFollowingCounts
-            connectedPlatforms
-            Spacer()
-            Button(action: { 
-                // Ensure playlists are loaded before showing selector
-                Task {
-                    await viewModel.fetchPlaylists()
-                }
-                showPlaylistSelector = true 
-            }) {
-                HStack(spacing: 6) {
-                    Image(systemName: "plus")
-                        .appTextStyle(.secondary)
-                    Text("Add Playlists")
-                        .appTextStyle(.secondary)
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(Color(hex: "#007AFF"))
-                )
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-    
-    private var repliesContextButtons: some View {
-        HStack {
-            followersFollowingCounts
-            connectedPlatforms
-            Spacer()
-            Button(action: { showRepliesSearch.toggle() }) {
-                HStack(spacing: 6) {
-                    Image(systemName: showRepliesSearch ? "xmark" : "magnifyingglass")
-                        .appTextStyle(.secondary)
-                    Text(showRepliesSearch ? "Cancel" : "Search")
-                        .appTextStyle(.secondary)
-                }
-                .foregroundColor(.white)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(
-                    RoundedRectangle(cornerRadius: 20)
-                        .fill(Color(hex: "#007AFF"))
-                )
-            }
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-    
-    private var tabBar: some View {
-        HStack(spacing: 0) {
-            ForEach(availableTabs, id: \.self) { tab in
-                tabButton(for: tab)
-            }
-        }
-        .padding(.top, 6)
-    }
-    
-    private func tabButton(for tab: ProfileTab) -> some View {
-        Button(action: { 
-            selectedProfileTab = tab
-            // Refresh reply count when replies tab is selected
-            if tab == .replies {
-                Task {
-                    await viewModel.forceRefreshReplyCount()
-                    clearTabNumberCache() // Clear cache to update numbers
-                }
-            }
-            // Sync playlists to database when playlists tab is selected
-            if tab == .playlists {
-                Task {
-                    await viewModel.syncPlaylistsToDatabase()
-                    clearTabNumberCache() // Clear cache to update numbers
-                }
-            }
-        }) {
-            VStack(spacing: 1) {
-                // Show number above label with smooth transitions
-                let tabNumberText = tabNumber(for: tab)
-                let isLoading = tabNumberText == "..."
-                
-                Text(tabNumberText)
-                    .appTextStyle(.body)
-                    .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
-                    .animation(.easeInOut(duration: 0.2), value: tabNumberText)
-                    .transition(.opacity.combined(with: .scale(0.9)))
-                    .modifier(LoadingIndicatorModifier(isLoading: isLoading))
-                
-                Text(tab.rawValue)
-                    .appTextStyle(.footnote)
-                    .foregroundColor(selectedProfileTab == tab ? .primary : .secondary)
-                
-                if selectedProfileTab == tab {
-                    Rectangle()
-                        .fill(Color.blue)
-                        .frame(height: 2)
-                        .padding(.top, 2)
-                        .transition(.opacity.combined(with: .move(edge: .leading)))
-                } else {
-                    Rectangle()
-                        .fill(Color.clear)
-                        .frame(height: 2)
-                        .padding(.top, 2)
-                }
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
-    
-    private var repliesSearchBar: some View {
-        Group {
-            if selectedProfileTab == .replies && showRepliesSearch {
-                HStack {
-                    HStack(spacing: 12) {
-                        Image(systemName: "magnifyingglass")
-                            .appTextStyle(.body)
-                            .foregroundColor(.secondary)
-                        
-                        TextField("Search replies...", text: $repliesSearchText)
-                            .appTextStyle(.body)
-                            .textFieldStyle(PlainTextFieldStyle())
-                        
-                        if !repliesSearchText.isEmpty {
-                            Button(action: { repliesSearchText = "" }) {
-                                Image(systemName: "xmark.circle.fill")
-                                    .appTextStyle(.body)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .background(
-                        RoundedRectangle(cornerRadius: 12)
-                            .fill(Color(.systemGray6))
-                    )
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-            }
-        }
-    }
-    
-    private var mainContent: some View {
-        Group {
-            if selectedProfileTab == .listens {
-                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-                
-                if hasAccess {
-                    ListensWrappedView(viewModel: viewModel)
-                        .padding(.top, 12)
-                } else {
-                    EmptyView()
-                }
-            } else if selectedProfileTab == .reviews {
-                UnifiedReviewsView(
-                    viewModel: viewModel,
-                    showReviewCreation: $showReviewCreation
-                )
-            } else if selectedProfileTab == .playlists {
-                let hasAccess = viewModel.platformConnections.contains { $0.platform?.name.lowercased() == "apple music" }
-                
-                if hasAccess {
-                    PlaylistsView(viewModel: viewModel)
-                        .padding(.top, 0)
-                } else {
-                    EmptyView()
-                }
-            } else if selectedProfileTab == .replies {
-                RepliesView(
-                    viewModel: viewModel, 
-                    searchText: repliesSearchText, 
-                    navigationState: $repliesNavigationState,
-                    selectedReviewForDetail: $selectedReviewForDetail,
-                    activeDiscoveryForDetail: $activeDiscoveryForDetail
-                )
-                .padding(.top, 0)
-            }
-        }
-    }
-    
-    private func navigateToNextTab() {
-        let allTabs = availableTabs
-        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
-        
-        let nextIndex = (currentIndex + 1) % allTabs.count
-        selectedProfileTab = allTabs[nextIndex]
-        
-        // Refresh reply count when switching to replies tab
-        if selectedProfileTab == .replies {
-            Task {
-                await viewModel.forceRefreshReplyCount()
-                clearTabNumberCache() // Clear cache to update numbers
-            }
-        }
-        // Sync playlists to database when switching to playlists tab
-        if selectedProfileTab == .playlists {
-            Task {
-                await viewModel.syncPlaylistsToDatabase()
-                clearTabNumberCache() // Clear cache to update numbers
-            }
-        }
-    }
-    
-    private func navigateToPreviousTab() {
-        let allTabs = availableTabs
-        guard let currentIndex = allTabs.firstIndex(of: selectedProfileTab) else { return }
-        
-        let previousIndex = currentIndex == 0 ? allTabs.count - 1 : currentIndex - 1
-        selectedProfileTab = allTabs[previousIndex]
-        
-        // Refresh reply count when switching to replies tab
-        if selectedProfileTab == .replies {
-            Task {
-                await viewModel.forceRefreshReplyCount()
-                clearTabNumberCache() // Clear cache to update numbers
-            }
-        }
-        // Sync playlists to database when switching to playlists tab
-        if selectedProfileTab == .playlists {
-            Task {
-                await viewModel.syncPlaylistsToDatabase()
-                clearTabNumberCache() // Clear cache to update numbers
-            }
-        }
-    }
-    
+    // Extracted to ProfileComponents/:
+    // ProfileHeaderButtons.swift — headerButtons
+    // ProfileContextButtons.swift — contextButtons, followersFollowingCounts, connectedPlatforms, all *ContextButtons
+    // ProfileTabBar.swift — tabBar, tabButton, repliesSearchBar, mainContent, navigateToNextTab/Previous
+    // ProfileHelpers.swift — getConnectedPlatforms, platformLogo, rollingListensCount, reviewsCount, tabNumber, calculateTabNumber
+
     private var scrollContent: some View {
         LazyVStack(spacing: 0) {
             // Clean profile header
@@ -741,10 +194,13 @@ struct ProfileView: View {
     }
     
     private var mainNavigationView: some View {
-        NavigationView {
+        NavigationStack(path: $router.path) {
             mainZStack
+                .navigationDestination(for: SnareDestination.self) { destination in
+                    SnareDestinationResolver(destination: destination)
+                        .environmentObject(authViewModel)
+                }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
     }
     
     private var onAppearModifier: some View {
@@ -862,7 +318,7 @@ struct ProfileView: View {
                 }
                 startingSong = nil
             }) {
-                NavigationView {
+                NavigationStack {
                     if let song = startingSong {
                         SimpleReviewFeed.userSongReviews(
                             userId: authViewModel.user?.id ?? "",
@@ -900,7 +356,7 @@ struct ProfileView: View {
                 }
                 startingAlbum = nil
             }) {
-                NavigationView {
+                NavigationStack {
                     if let album = startingAlbum {
                         SimpleReviewFeed.userAlbumReviews(
                             userId: authViewModel.user?.id ?? "",
@@ -938,7 +394,7 @@ struct ProfileView: View {
                 }
                 startingArtist = nil
             }) {
-                NavigationView {
+                NavigationStack {
                     if let artist = startingArtist {
                         SimpleReviewFeed.userArtistReviews(
                             userId: authViewModel.user?.id ?? "",
@@ -973,7 +429,7 @@ struct ProfileView: View {
         fullScreenCoverModifiers
             .sheet(isPresented: $showMediaDetail) {
                 if let mediaType = selectedMediaDetail {
-                    NavigationView {
+                    NavigationStack {
                         MediaDetailView(
                             mediaType: mediaType,
                             isOwner: true,
@@ -1022,14 +478,14 @@ struct ProfileView: View {
         navigationLinkBackground
             // Present full-screen ReviewDetailView when a review card is tapped
             .fullScreenCover(item: $selectedReviewForDetail) { review in
-                NavigationView {
+                NavigationStack {
                     ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
                         .environmentObject(authViewModel)
                 }
             }
             // Present full-screen DiscoveryDetailView when a discovery card is tapped
             .fullScreenCover(item: $activeDiscoveryForDetail) { discovery in
-                NavigationView {
+                NavigationStack {
                     DiscoveryDetailView(discovery: discovery, profile: discovery.user, targetCommentId: nil)
                         .environmentObject(authViewModel)
                 }
@@ -1075,7 +531,7 @@ struct ProfileView: View {
 // (review components moved to Views/Profile/UnifiedReviewsView.swift)
 
 // MARK: - ProfileView Extension
-private extension ProfileView {
+extension ProfileView {
     // Read-only helper: pull a cached ProfileSummary snapshot using the resolved user id
     func getCachedProfileSummary() -> ProfileSummary? {
         guard FeatureFlags.enableProfileSummary else { return nil }
@@ -1243,7 +699,7 @@ struct RecentlyPlayedView: View {
     @State private var showReviewModal = false
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 AppColors.background.ignoresSafeArea(edges: .top)
                 
@@ -1273,7 +729,7 @@ struct RecentlyPlayedView: View {
             .navigationBarHidden(true)
         }
         .fullScreenCover(item: $selectedSongForDetail) { song in
-            NavigationView {
+            NavigationStack {
                 NewSongDetailView(song: song)
                     .environmentObject(authViewModel)
             }

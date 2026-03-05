@@ -5,11 +5,21 @@ import Combine
 class FriendsViewModel: ObservableObject {
     static let shared = FriendsViewModel()
     
+    private var observerToken: NSObjectProtocol?
+
     private init() {
-        NotificationCenter.default.addObserver(self, selector: #selector(handleFriendsDataChanged), name: .friendsDataChanged, object: nil)
-        
+        observerToken = NotificationCenter.default.addObserver(forName: .friendsDataChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.handleFriendsDataChanged()
+        }
+
         // Load cached data immediately on init
         loadCachedData()
+    }
+
+    deinit {
+        if let token = observerToken {
+            NotificationCenter.default.removeObserver(token)
+        }
     }
     
     // Published properties for UI binding
@@ -383,7 +393,7 @@ class FriendsViewModel: ObservableObject {
                 await cacheRecommendedPeople(fallbackPeople)
             }
         } catch {
-            // If fallback also fails, keep the error message
+            print("[FriendsViewModel] Error in fallback recommendation fetch: \(error)")
         }
     }
     
@@ -519,7 +529,7 @@ class FriendsViewModel: ObservableObject {
     }
     
     // MARK: - Notification Handling
-    @objc private func handleFriendsDataChanged() {
+    private func handleFriendsDataChanged() {
         Task {
             // Refresh following people and available users count
             // This prevents cards from disappearing when following someone

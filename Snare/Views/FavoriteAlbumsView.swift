@@ -15,7 +15,7 @@ struct FavoriteAlbumsView: View {
     @State private var showDeleteAlert = false
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 20) {
                     ForEach(favoriteAlbums, id: \.id) { album in

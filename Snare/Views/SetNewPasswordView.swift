@@ -14,7 +14,7 @@ struct SetNewPasswordView: View {
     let tokens: (accessToken: String, refreshToken: String)
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 30) {
                 if success {
                     // Success state

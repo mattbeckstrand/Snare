@@ -8,7 +8,7 @@ struct AdminSetupView: View {
     @State private var isSuccess = false
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 20) {
                 Text("Admin Setup")
                     .font(.largeTitle)

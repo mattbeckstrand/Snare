@@ -22,7 +22,7 @@ struct ProfileCreationView: View {
     @State private var isUsernameUnique = true
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 MonochromeBackground()
                 ScrollView {
@@ -153,7 +153,7 @@ struct ProfileCreationView: View {
                         .foregroundColor(colorScheme == .light ? .white : .black)
                     }
                     .disabled(!isFormValid || isSaving)
-                    .animation(.easeInOut(duration: 0.2), value: isFormValid)
+                    .animation(.snareStateChange, value: isFormValid)
                     
                     Spacer(minLength: 40)
                 }

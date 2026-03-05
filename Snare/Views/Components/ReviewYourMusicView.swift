@@ -53,7 +53,7 @@ struct ReviewYourMusicView: View {
     }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 Color(.systemBackground).ignoresSafeArea()
                 

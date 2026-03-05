@@ -13,7 +13,7 @@ struct AllScenariosView: View {
     @State private var selectedScenarioForOwnerReview: Scenario?
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 AppColors.background.ignoresSafeArea(edges: .top)
                 

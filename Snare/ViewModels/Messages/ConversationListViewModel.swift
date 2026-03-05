@@ -1,5 +1,4 @@
 import Foundation
-import Combine
 import Supabase
 
 @MainActor
@@ -17,7 +16,6 @@ final class ConversationListViewModel: ObservableObject {
     }
 
     private let supabase = SupabaseService.shared
-    private var cancellables: Set<AnyCancellable> = []
     private var isSubscribed = false
 
     func load() {
@@ -32,25 +30,17 @@ final class ConversationListViewModel: ObservableObject {
             self.isLoading = true
         }
 
-        supabase
-            .fetchConversations()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] completion in
-                guard let self = self else { return }
-                switch completion {
-                case .failure:
-                    self.isLoading = false
-                    self.errorMessage = "Failed to load conversations."
-                    print("[ConversationListVM][Error] fetchConversations failed")
-                case .finished:
-                    break
-                }
-            } receiveValue: { [weak self] conversations in
-                guard let self = self else { return }
+        Task {
+            do {
+                let conversations = try await supabase.fetchConversations()
                 print("[ConversationListVM] fetchConversations success count=\(conversations.count)")
-                Task { await self.buildItems(from: conversations) }
+                await self.buildItems(from: conversations)
+            } catch {
+                self.isLoading = false
+                self.errorMessage = "Failed to load conversations."
+                print("[ConversationListVM][Error] fetchConversations failed")
             }
-            .store(in: &cancellables)
+        }
     }
 
     func startRealtime() {

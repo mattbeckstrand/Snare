@@ -50,7 +50,7 @@ struct VisualReviewShareSheet: View {
     }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 // Header
                 VStack(spacing: 16) {
@@ -176,7 +176,7 @@ struct VisualReviewShareSheet: View {
                             .shadow(color: Color.black.opacity(0.2), radius: 10, x: 0, y: 4)
                     )
                     .padding(.bottom, 24)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.snareToast)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -304,9 +304,9 @@ struct VisualReviewShareSheet: View {
     private func saveImageToPhotos() {
         guard let image = shareImage else { return }
         UIImageWriteToSavedPhotosAlbum(image, nil, nil, nil)
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { showSavedToast = true }
+        withAnimation(.snareToastIn) { showSavedToast = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
-            withAnimation(.easeInOut(duration: 0.25)) { showSavedToast = false }
+            withAnimation(.snareToastOut) { showSavedToast = false }
         }
     }
     

@@ -271,13 +271,7 @@ struct PriorityFeedCard: View {
                 .padding(.vertical, 8)
             }
         }
-        .background(cardBackground)
-        .cornerRadius(18)
-        .overlay(
-            RoundedRectangle(cornerRadius: 18)
-                .stroke(Color(.systemGray4), lineWidth: 0.8)
-        )
-        .shadow(color: Color.black.opacity(0.04), radius: 6, x: 0, y: 3)
+        .appCardStyle(colorScheme: colorScheme)
         .contentShape(Rectangle())
         .onTapGesture {
             onCardTapped?()
@@ -626,24 +620,8 @@ struct PriorityFeedCard: View {
     }
     
     private func starRating(_ rating: Double) -> some View {
-        HStack(spacing: 2) {
-            ForEach(0..<5, id: \.self) { index in
-                let lower = Double(index)
-                let symbol: String = {
-                    if rating >= lower + 1.0 {
-                        return "star.fill"
-                    } else if rating >= lower + 0.5 {
-                        return "star.leadinghalf.filled"
-                    } else {
-                        return "star"
-                    }
-                }()
-                Image(systemName: symbol)
-                    .appTextStyle(.body)
-                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
-            }
-        }
-        .padding(.top, 2)
+        InlineStarRating(rating: rating, size: 16, spacing: 2)
+            .padding(.top, 2)
     }
     
     // Helper to create FeedItem for action bar
@@ -700,13 +678,12 @@ struct PriorityFeedCard: View {
                     likeCount = l
                     commentCount = c
                 }
-            } catch {}
+            } catch {
+                print("[PriorityFeedCard] Failed to load counts: \(error)")
+            }
         }
     }
     
-    private var cardBackground: Color {
-        colorScheme == .dark ? Color(.tertiarySystemBackground) : Color(.systemBackground)
-    }
 }
 
 // MARK: - Instagram-style Action Bar
@@ -720,7 +697,7 @@ struct InstagramActionBar: View {
         HStack(spacing: 20) {
             // Heart/Like button
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                withAnimation(.snareButtonPress) {
                     isLikeAnimating = true
                     isFavorited.toggle()
                 }
@@ -947,23 +924,7 @@ struct FeedCardContent: View {
     }
     
     private func starRating(_ rating: Double) -> some View {
-        HStack(spacing: 2) {
-            ForEach(0..<5, id: \.self) { index in
-                let lower = Double(index)
-                let symbol: String = {
-                    if rating >= lower + 1.0 {
-                        return "star.fill"
-                    } else if rating >= lower + 0.5 {
-                        return "star.leadinghalf.filled"
-                    } else {
-                        return "star"
-                    }
-                }()
-                Image(systemName: symbol)
-                    .appTextStyle(.caption)
-                    .foregroundColor(symbol == "star" ? .gray.opacity(0.3) : .yellow)
-            }
-        }
-        .padding(.top, 2)
+        InlineStarRating(rating: rating, size: 12, spacing: 2)
+            .padding(.top, 2)
     }
-} 
+}

@@ -48,7 +48,7 @@ struct FollowRequestView: View {
     @StateObject private var viewModel = FollowRequestViewModel()
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack {
                 if viewModel.isLoading {
                     ProgressView()

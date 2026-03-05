@@ -77,7 +77,7 @@ struct SupportMessageView: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         SupportMessageView(subject: "Contact Support", placeholder: "Describe your issue...")
     }
 } 

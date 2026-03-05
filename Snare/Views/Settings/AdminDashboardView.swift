@@ -39,7 +39,7 @@ struct AdminDashboardView: View {
     @State private var backfillMessage: String?
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack {
                 if isLoading {
                     ProgressView("Loading...")

@@ -167,7 +167,7 @@ struct TwitterCommentRow: View {
         mainContentView
             .background(backgroundView)
             .scaleEffect(showTemporaryHighlight ? 1.03 : (isHighlighted ? 1.02 : 1.0))
-            .animation(.easeInOut(duration: 0.3), value: isHighlighted)
+            .animation(.snareNavigation, value: isHighlighted)
             .onAppear {
                 loadSocialCounts()
                 
@@ -203,7 +203,7 @@ struct TwitterCommentRow: View {
                 Button("Cancel", role: .cancel) {}
             }
             .sheet(isPresented: $isEditingComment) {
-                NavigationView {
+                NavigationStack {
                     VStack(alignment: .leading) {
                         TextEditor(text: $editText)
                             .padding(12)
@@ -229,14 +229,8 @@ struct TwitterCommentRow: View {
                 }
             }
             .sheet(isPresented: $showReportSheet) {
-                ReportCommentSheet(
-                    comment: comment,
-                    parentType: {
-                        switch parent {
-                        case .review(let id): return .review(id: id)
-                        case .discovery(let id): return .discovery(id: id)
-                        }
-                    }(),
+                ReportSheet(
+                    contentType: .comment(id: (comment as? ReviewComment)?.id ?? (comment as? DiscoveryComment)?.id ?? UUID()),
                     onDismiss: {
                         showReportSheet = false
                     }
@@ -255,7 +249,7 @@ struct TwitterCommentRow: View {
     
     
     private var shareSheetView: some View {
-        NavigationView {
+        NavigationStack {
             VStack {
                 Text("Share Comment")
                     .font(.headline)
@@ -495,7 +489,7 @@ struct TwitterCommentRow: View {
             )
             .contentShape(Rectangle())
             .scaleEffect(1.0)
-            .animation(.easeInOut(duration: 0.1), value: isToggled)
+            .animation(.snareMicroInteraction, value: isToggled)
         }
         .buttonStyle(PlainButtonStyle())
     }

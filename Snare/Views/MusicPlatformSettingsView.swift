@@ -258,7 +258,7 @@ struct PlatformConnectionRow: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         MusicPlatformSettingsView()
             .environmentObject(AuthViewModel())
     }

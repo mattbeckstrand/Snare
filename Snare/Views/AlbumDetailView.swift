@@ -57,7 +57,7 @@ struct AlbumDetailView: View {
                     .buttonStyle(PlainButtonStyle())
                     .frame(maxWidth: .infinity)
 
-                    OpenInProviderAlbumButtonView(album: album, compact: true)
+                    OpenInProviderButton(content: .album(album), compact: true)
                         .frame(width: 52)
                 }
                 .padding(.horizontal)
@@ -143,7 +143,6 @@ struct AlbumDetailView: View {
             }
         }
         .toolbarBackground(.hidden, for: .navigationBar)
-        .swipeToGoBack()
         .onAppear {
             loadStats()
             loadUserReviewAndRating()
@@ -267,9 +266,14 @@ struct AlbumDetailView: View {
     private func loadReviews() {
         Task {
             do {
-                let fetched = try await UnifiedReviewService.shared.fetchReviewsForAlbum(album)
+                var fetched = try await UnifiedReviewService.shared.fetchReviewsForAlbum(album)
+                // Fallback to title/artist search if ID-based query finds few or no reviews
+                if fetched.isEmpty {
+                    fetched = try await UnifiedReviewService.shared.fetchReviewsForAlbumByTitle(album)
+                }
                 await MainActor.run { self.reviews = fetched }
             } catch {
+                // Review loading failed silently
             }
         }
     }
@@ -322,7 +326,7 @@ struct AlbumDetailView: View {
     // MARK: - Open in Provider Button
     @ViewBuilder
     private var openInProviderButton: some View {
-        OpenInProviderAlbumButtonView(album: album)
+        OpenInProviderButton(content: .album(album))
     }
 }
 
@@ -436,14 +440,23 @@ struct AlbumHeroHeaderView: View {
 private struct AlbumInfoRow: View {
     let album: Album
     let isExplicit: Bool
-    
+    @Environment(\.heroNamespace) private var heroNamespace
+
     var body: some View {
         VStack(alignment: .center, spacing: 12) {
             // Artwork centered
-            ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
-                .frame(width: 220, height: 220)
-                .clipShape(RoundedRectangle(cornerRadius: 16))
-                .shadow(radius: 6)
+            if let ns = heroNamespace {
+                ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
+                    .frame(width: 220, height: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .shadow(radius: 6)
+                    .matchedGeometryEffect(id: "artwork-album-\(album.id)", in: ns)
+            } else {
+                ArtworkView(item: .album(name: album.title, artist: album.artist, url: album.artworkUrl))
+                    .frame(width: 220, height: 220)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .shadow(radius: 6)
+            }
 
             // Title + explicit badge if album marked explicit in title metadata
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -599,7 +612,7 @@ struct AlbumListenersSheet: View {
     @State private var errorMessage: String? = nil
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if isLoading {
                     ProgressView("Loading listeners…")
@@ -672,7 +685,7 @@ struct AlbumReviewsSheet: View {
     @State private var followingUserIDs: Set<String> = []
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if isLoading {
                     ProgressView("Loading reviews…")

@@ -19,7 +19,7 @@ struct AdminScenariosView: View {
 }
 
 #Preview {
-    NavigationView { AdminScenariosView() }
+    NavigationStack { AdminScenariosView() }
 }
 
 

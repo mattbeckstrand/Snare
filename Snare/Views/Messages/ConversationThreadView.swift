@@ -198,7 +198,7 @@ struct ConversationThreadView: View {
                     }
                 }
                 .padding(.horizontal, 4)
-                .transition(.opacity)
+                .transition(.snareFade)
             } else if let album = viewModel.attachedAlbum {
                 HStack(spacing: 8) {
                     AsyncImage(url: URL(string: album.artworkUrl)) { image in
@@ -216,7 +216,7 @@ struct ConversationThreadView: View {
                     }
                 }
                 .padding(.horizontal, 4)
-                .transition(.opacity)
+                .transition(.snareFade)
             } else if let artist = viewModel.attachedArtist {
                 HStack(spacing: 8) {
                     AsyncImage(url: URL(string: artist.artworkURL ?? "")) { image in
@@ -234,7 +234,7 @@ struct ConversationThreadView: View {
                     }
                 }
                 .padding(.horizontal, 4)
-                .transition(.opacity)
+                .transition(.snareFade)
             }
             HStack(alignment: .bottom, spacing: 8) {
                 Menu {

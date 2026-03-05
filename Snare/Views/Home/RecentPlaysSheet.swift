@@ -45,7 +45,7 @@ struct RecentPlaysSheet: View {
 
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 header
                 songList
@@ -92,7 +92,7 @@ struct RecentPlaysSheet: View {
                         .fill(Color.black.opacity(0.75))
                 )
                 .padding(.bottom, 24)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .transition(.snareToast)
             }
         }
         .task {
@@ -133,7 +133,7 @@ struct RecentPlaysSheet: View {
             }
         }
         .fullScreenCover(item: $selectedSongForDetail) { song in
-            NavigationView {
+            NavigationStack {
                 NewSongDetailView(song: song)
                     .environmentObject(authViewModel)
             }
@@ -174,7 +174,7 @@ struct RecentPlaysSheet: View {
             }
         }
         .sheet(isPresented: $showDebugInfo) {
-            NavigationView {
+            NavigationStack {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Sync Debug Information")
                         .font(.headline)

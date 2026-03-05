@@ -85,7 +85,7 @@ struct UnifiedReviewsView: View {
                         .padding(.vertical, 12)
                     }
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .transition(.snareDropdown)
             }
             
             if combinedReviews.isEmpty {
@@ -213,7 +213,7 @@ struct UnifiedReviewsView: View {
         }
         // Present ReviewDetailView full screen for selected review
         .fullScreenCover(item: $selectedReviewForDetail) { review in
-            NavigationView {
+            NavigationStack {
                 ReviewDetailView(favorite: review, profile: review.user, targetCommentId: nil)
                     .environmentObject(authViewModel)
             }
@@ -642,7 +642,7 @@ struct ProfileSearchResultRow: View {
             .contentShape(Rectangle())
         }
         .scaleEffect(isPressed ? 0.95 : 1.0)
-        .animation(.easeInOut(duration: 0.1), value: isPressed)
+        .animation(.snareMicroInteraction, value: isPressed)
         .buttonStyle(PlainButtonStyle())
     }
     

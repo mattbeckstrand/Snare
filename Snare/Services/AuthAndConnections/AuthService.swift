@@ -175,7 +175,7 @@ class AuthService {
         
         try await client.auth.resetPasswordForEmail(
             email,
-            redirectTo: URL(string: "snare://password-reset")!
+            redirectTo: URL(string: "snare://password-reset")
         )
     }
     
@@ -259,7 +259,7 @@ class AuthService {
         do {
             let session = try await client.auth.signInWithOAuth(
                 provider: .apple,
-                redirectTo: URL(string: "snare://apple-callback")!
+                redirectTo: URL(string: "snare://apple-callback")
             )
             
             // Register device token after sign in with Apple

@@ -367,7 +367,7 @@ struct DataDeletionView: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         PrivacySettingsView()
             .environmentObject(ProfileViewModel.shared)
     }

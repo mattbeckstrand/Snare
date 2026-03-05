@@ -118,5 +118,5 @@ struct TermsOfServiceView: View {
 }
 
 #Preview {
-    NavigationView { TermsOfServiceView() }
+    NavigationStack { TermsOfServiceView() }
 } 

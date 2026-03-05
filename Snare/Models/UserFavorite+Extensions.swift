@@ -14,16 +14,7 @@ extension UserFavorite {
         }
         
         // Extract album art URL from metadata if available
-        var albumArtUrl = ""
-        if let metadata = self.itemMetadata,
-           let data = metadata.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let artUrl = json["albumArtUrl"] as? String {
-            albumArtUrl = artUrl
-            
-        } else {
-            print("[ShareCard][toSong] No albumArtUrl found in itemMetadata for review id=\(self.id)")
-        }
+        let albumArtUrl = MetadataParser.extractArtworkUrl(from: self.itemMetadata) ?? ""
         
         let song = Song(
             id: UUID(uuidString: self.itemId) ?? UUID(),
@@ -55,15 +46,7 @@ extension UserFavorite {
               let artist = self.artist else { return nil }
         
         // Extract artwork URL from metadata if available
-        var artworkUrl = ""
-        if let metadata = self.itemMetadata,
-           let data = metadata.data(using: .utf8),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let artUrl = json["artworkUrl"] as? String {
-            artworkUrl = artUrl
-        } else {
-            print("[ShareCard][toAlbum] No artworkUrl found in itemMetadata for review id=\(self.id)")
-        }
+        let artworkUrl = MetadataParser.extractArtworkUrl(from: self.itemMetadata) ?? ""
         
         return Album(
             id: UUID(uuidString: self.itemId) ?? UUID(),
@@ -79,5 +62,29 @@ extension UserFavorite {
             previewUrl: nil,
             externalUrls: nil
         )
+    }
+
+    /// True when a review contains meaningful user-authored content.
+    var hasMeaningfulContent: Bool {
+        let hasReviewText = review?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        let hasPositiveRating = (rating ?? 0) > 0
+        return hasReviewText || hasPositiveRating
+    }
+
+    /// True when a review has text or any rating signal (including 0).
+    var hasAnyReviewSignal: Bool {
+        let hasReviewText = review?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+        return hasReviewText || rating != nil
+    }
+
+    /// True when the review metadata indicates it is a discovery share.
+    var isDiscoveryShare: Bool {
+        guard let metadata = itemMetadata,
+              let data = metadata.data(using: .utf8),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let shareType = json["share_type"] as? String else {
+            return false
+        }
+        return shareType == "discovery"
     }
 } 

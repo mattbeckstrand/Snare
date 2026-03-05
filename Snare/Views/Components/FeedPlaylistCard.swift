@@ -66,12 +66,10 @@ struct FeedPlaylistCard: View {
 
             mainContent
         }
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 12)
-        .background(showBackground ? cardBackground : Color.clear)
-        .cornerRadius(showBackground ? 16 : 0)
-        .shadow(color: showShadow ? shadowColor : .clear, radius: showShadow ? 4 : 0, x: 0, y: 2)
+        .padding(.horizontal, AppSpacing.md)
+        .padding(.top, AppSpacing.sm)
+        .padding(.bottom, AppSpacing.md)
+        .appCardStyle(colorScheme: colorScheme, showBackground: showBackground, showShadow: showShadow)
         .contentShape(Rectangle())
         .onTapGesture { onCardTapped?() }
         .contextMenu {
@@ -134,16 +132,22 @@ struct FeedPlaylistCard: View {
             }
 
             // Social bar
-            HStack {
-                commentButton
-                Spacer()
-                repostButton
-                Spacer()
-                likeButton
-                Spacer()
-                shareButton
-            }
-            .foregroundColor(.secondary)
+            FeedSocialBar(
+                commentCount: commentCount,
+                repostCount: repostCount,
+                likeCount: likeCount,
+                isLiked: isLiked,
+                isReposted: isReposted,
+                isLoadingLike: isLoadingLike,
+                isLoadingRepost: isLoadingRepost,
+                onComment: {
+                    Task.detached { try? await ReviewCommentService.shared.prefetchComments(for: favorite.id.uuidString) }
+                    onCardTapped?()
+                },
+                onRepost: { toggleRepost() },
+                onLike: toggleLike,
+                onShare: { onCardTapped?() }
+            )
         }
     }
 
@@ -203,83 +207,6 @@ struct FeedPlaylistCard: View {
         }
     }
 
-    private var likeButton: some View {
-        Button(action: toggleLike) {
-            HStack(spacing: 4) {
-                if isLoadingLike {
-                    ProgressView().scaleEffect(0.5)
-                } else {
-                    Image(systemName: isLiked ? "heart.fill" : "heart")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(isLiked ? .red : .secondary)
-                }
-                if likeCount > 0 && !isLoadingLike {
-                    Text("\(likeCount)")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .fixedSize()
-                }
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 4)
-            .animation(.easeInOut(duration: 0.1), value: isLiked)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    private var commentButton: some View {
-        Button(action: {
-            Task.detached { try? await ReviewCommentService.shared.prefetchComments(for: favorite.id.uuidString) }
-            onCardTapped?()
-        }) {
-            HStack(spacing: 4) {
-                Image(systemName: "message")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(.secondary)
-                if commentCount > 0 {
-                    Text("\(commentCount)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .fixedSize()
-                }
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 4)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    private var repostButton: some View {
-        Button(action: { toggleRepost() }) {
-            HStack(spacing: 4) {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(isReposted ? .blue : .secondary)
-                if repostCount > 0 {
-                    Text("\(repostCount)")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundColor(.secondary)
-                        .fixedSize()
-                }
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 4)
-            .animation(.easeInOut(duration: 0.1), value: isReposted)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
-    private var shareButton: some View {
-        Button(action: { onCardTapped?() }) {
-            Image(systemName: "square.and.arrow.up")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundColor(.secondary)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 4)
-        }
-        .buttonStyle(PlainButtonStyle())
-    }
-
     private func loadSocialData() {
         Task {
             do {
@@ -301,7 +228,9 @@ struct FeedPlaylistCard: View {
                         )
                     )
                 }
-            } catch {}
+            } catch {
+                print("[FeedPlaylistCard] Failed to load social state: \(error)")
+            }
             await loadRepostStatus()
             await loadRepostCount()
         }
@@ -318,7 +247,9 @@ struct FeedPlaylistCard: View {
                     repostCount: repostCount
                 )
             }
-        } catch {}
+        } catch {
+            print("[FeedPlaylistCard] Failed to load repost status: \(error)")
+        }
     }
 
     private func loadRepostCount() async {
@@ -332,7 +263,9 @@ struct FeedPlaylistCard: View {
                     repostCount: count
                 )
             }
-        } catch {}
+        } catch {
+            print("[FeedPlaylistCard] Failed to load repost count: \(error)")
+        }
     }
 
     private func toggleLike() {
@@ -413,15 +346,4 @@ struct FeedPlaylistCard: View {
         }
     }
 
-    private var cardBackground: Color {
-        colorScheme == .dark ? Color(.tertiarySystemBackground) : Color(.systemBackground)
-    }
-
-    private var shadowColor: Color {
-        colorScheme == .dark ? Color.white.opacity(0.05) : Color.black.opacity(0.08)
-    }
 }
-
-
-
-

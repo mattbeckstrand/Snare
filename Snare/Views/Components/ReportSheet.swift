@@ -1,8 +1,17 @@
 import SwiftUI
 
-struct ReportCommentSheet: View {
-    let comment: Any // Can be either ReviewComment or DiscoveryComment
-    let parentType: CommentParentType
+/// The type of content being reported — drives which ReportService method is called.
+enum ReportContentType {
+    case review(id: UUID)
+    case discovery(id: UUID)
+    case comment(id: UUID)
+    case user(id: UUID)
+}
+
+/// Unified report sheet that replaces ReportReviewSheet, ReportDiscoverySheet,
+/// ReportCommentSheet, and ReportUserSheet.
+struct ReportSheet: View {
+    let contentType: ReportContentType
     var onDismiss: () -> Void
 
     enum ReportReason: String, CaseIterable, Identifiable {
@@ -19,12 +28,30 @@ struct ReportCommentSheet: View {
     @State private var comments: String = ""
     @State private var submissionError: String?
     @State private var didSubmitSuccessfully = false
-    
-    @StateObject private var reportService = ReportService.shared
-    @Environment(\.presentationMode) private var presentationMode
+    @State private var isSubmitting = false
+
+    @Environment(\.dismiss) private var dismiss
+
+    private var navigationTitle: String {
+        switch contentType {
+        case .review: return "Report Review"
+        case .discovery: return "Report Discovery"
+        case .comment: return "Report Comment"
+        case .user: return "Report User"
+        }
+    }
+
+    private var reasonPrompt: String {
+        switch contentType {
+        case .review: return "Why are you reporting this review?"
+        case .discovery: return "Why are you reporting this discovery?"
+        case .comment: return "Why are you reporting this comment?"
+        case .user: return "Why are you reporting this user?"
+        }
+    }
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Form {
                 if didSubmitSuccessfully {
                     successView
@@ -32,18 +59,18 @@ struct ReportCommentSheet: View {
                     reportForm
                 }
             }
-            .navigationTitle("Report Comment")
+            .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .navigationBarItems(leading: Button("Cancel") {
                 onDismiss()
             })
-            .disabled(reportService.isSubmitting)
+            .disabled(isSubmitting)
         }
     }
 
     @ViewBuilder
     private var reportForm: some View {
-        Section(header: Text("Why are you reporting this comment?")) {
+        Section(header: Text(reasonPrompt)) {
             Picker("Reason", selection: $selectedReason) {
                 ForEach(ReportReason.allCases) { reason in
                     Text(reason.rawValue).tag(reason)
@@ -72,7 +99,7 @@ struct ReportCommentSheet: View {
             Button(action: submitReport) {
                 HStack {
                     Spacer()
-                    if reportService.isSubmitting {
+                    if isSubmitting {
                         ProgressView()
                     } else {
                         Text("Submit Report")
@@ -89,14 +116,15 @@ struct ReportCommentSheet: View {
         Section {
             VStack(spacing: 20) {
                 Image(systemName: "checkmark.circle.fill")
-                    .appTextStyle(.title)
-                
+                    .font(.system(size: 48))
+                    .foregroundColor(.green)
+
                 Text("Report Submitted")
-                    .appTextStyle(.sectionTitle)
-                
+                    .font(.headline)
+
                 Text("Thank you for helping keep our community safe. Our moderation team will review your report.")
-                    .appTextStyle(.secondary)
-                    .appForeground(AppColors.secondary)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
 
@@ -111,34 +139,36 @@ struct ReportCommentSheet: View {
 
     private func submitReport() {
         submissionError = nil
+        isSubmitting = true
         Task {
             do {
-                let commentId: UUID
-                
-                // Extract comment ID based on the type
-                if let reviewComment = comment as? ReviewComment {
-                    commentId = reviewComment.id
-                } else if let discoveryComment = comment as? DiscoveryComment {
-                    commentId = discoveryComment.id
-                } else {
-                    throw NSError(domain: "ReportCommentSheet", code: 400, userInfo: [NSLocalizedDescriptionKey: "Invalid comment type"])
+                let reason = selectedReason.rawValue
+                let trimmedComments = comments.trimmingCharacters(in: .whitespacesAndNewlines)
+                switch contentType {
+                case .review(let id):
+                    try await ReportService.shared.submitReport(
+                        reviewId: id, reason: reason, comments: trimmedComments
+                    )
+                case .discovery(let id):
+                    try await ReportService.shared.submitDiscoveryReport(
+                        discoveryId: id, reason: reason, comments: trimmedComments
+                    )
+                case .comment(let id):
+                    try await ReportService.shared.submitCommentReport(
+                        commentId: id, reason: reason, comments: trimmedComments
+                    )
+                case .user(let id):
+                    try await ReportService.shared.submitUserReport(
+                        reportedUserId: id, reason: reason, comments: trimmedComments
+                    )
                 }
-                
-                try await reportService.submitCommentReport(
-                    commentId: commentId,
-                    reason: selectedReason.rawValue,
-                    comments: comments.trimmingCharacters(in: .whitespacesAndNewlines)
-                )
-                didSubmitSuccessfully = true
+                await MainActor.run { didSubmitSuccessfully = true }
             } catch {
-                submissionError = "Failed to submit report. Please try again later."
+                await MainActor.run {
+                    submissionError = "Failed to submit report. Please try again later."
+                }
             }
+            await MainActor.run { isSubmitting = false }
         }
     }
 }
-
-// MARK: - Comment Parent Type
-enum CommentParentType {
-    case review(id: String)
-    case discovery(id: String)
-} 

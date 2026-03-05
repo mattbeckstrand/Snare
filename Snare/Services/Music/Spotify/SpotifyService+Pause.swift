@@ -5,7 +5,7 @@ extension SpotifyService {
         let userToken = await SpotifyAuthService.shared.getAccessToken()
         let appToken = await SpotifyAuthService.shared.getAppAccessToken()
         guard let token = userToken ?? appToken else { return }
-        let url = URL(string: "https://api.spotify.com/v1/me/player/pause")!
+        guard let url = URL(string: "https://api.spotify.com/v1/me/player/pause") else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "PUT"
         request.addValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -17,7 +17,7 @@ extension SpotifyService {
         let userToken = await SpotifyAuthService.shared.getAccessToken()
         let appToken = await SpotifyAuthService.shared.getAppAccessToken()
         guard let token = userToken ?? appToken else { return }
-        let url = URL(string: "https://api.spotify.com/v1/me/player/play")!
+        guard let url = URL(string: "https://api.spotify.com/v1/me/player/play") else { return }
         var request = URLRequest(url: url)
         request.httpMethod = "PUT"
         request.addValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

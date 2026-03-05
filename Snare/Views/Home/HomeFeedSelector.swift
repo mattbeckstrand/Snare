@@ -7,18 +7,18 @@ struct HomeFeedSelector: View {
         HStack(spacing: 6) {
             Button(action: { selectedFeedSegment = 1 }) {
                 Text("For You")
-                    .font(.subheadline.weight(.semibold))
+                    .appTextStyle(.secondary).fontWeight(.semibold)
                     .foregroundColor(selectedFeedSegment == 1 ? .blue : .secondary)
             }
             .buttonStyle(PlainButtonStyle())
             
             Text("/")
-                .font(.subheadline.weight(.semibold))
+                .appTextStyle(.secondary).fontWeight(.semibold)
                 .foregroundColor(.secondary)
             
             Button(action: { selectedFeedSegment = 0 }) {
                 Text("Following")
-                    .font(.subheadline.weight(.semibold))
+                    .appTextStyle(.secondary).fontWeight(.semibold)
                     .foregroundColor(selectedFeedSegment == 0 ? .blue : .secondary)
             }
             .buttonStyle(PlainButtonStyle())

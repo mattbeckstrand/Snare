@@ -228,5 +228,5 @@ struct PrivacyPolicyView: View {
 }
 
 #Preview {
-    NavigationView { PrivacyPolicyView() }
+    NavigationStack { PrivacyPolicyView() }
 } 

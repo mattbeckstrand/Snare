@@ -11,7 +11,7 @@ struct FeatureRequestsSheet: View {
     @State private var activeRequest: FeatureRequestService.FeatureRequest? = nil
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 header
                 content
@@ -37,7 +37,7 @@ struct FeatureRequestsSheet: View {
             }
         }
         .sheet(isPresented: $showingCompose) {
-            NavigationView { composeView }
+            NavigationStack { composeView }
         }
         .sheet(item: $activeRequest) { req in
             FeatureRequestDetailSheet(request: req) { updated in

@@ -20,9 +20,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         }
         
         // Initialize PostHog Analytics
-        let POSTHOG_API_KEY = "phc_2aGWvdjVbms44HR9FVVSZZuGrqAbsVRu97vXIGyXmeJ"
-        let POSTHOG_HOST = "https://us.i.posthog.com"
-        let config = PostHogConfig(apiKey: POSTHOG_API_KEY, host: POSTHOG_HOST)
+        let appConfig = AppConfig.shared
+        let config = PostHogConfig(apiKey: appConfig.postHogApiKey, host: appConfig.postHogHost)
         PostHogSDK.shared.setup(config)
         
         // Optional: basic launch event

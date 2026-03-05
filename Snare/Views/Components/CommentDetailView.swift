@@ -147,14 +147,8 @@ struct CommentDetailView: View {
             shareSheetView
         }
         .sheet(isPresented: $showReportSheet) {
-            ReportCommentSheet(
-                comment: comment,
-                parentType: {
-                    switch parent {
-                    case .review(let id): return .review(id: id)
-                    case .discovery(let id): return .discovery(id: id)
-                    }
-                }(),
+            ReportSheet(
+                contentType: .comment(id: (comment as? ReviewComment)?.id ?? (comment as? DiscoveryComment)?.id ?? UUID()),
                 onDismiss: {
                     showReportSheet = false
                 }
@@ -396,7 +390,7 @@ struct CommentDetailView: View {
             )
             .contentShape(Rectangle())
             .scaleEffect(1.0)
-            .animation(.easeInOut(duration: 0.1), value: isLiked)
+            .animation(.snareMicroInteraction, value: isLiked)
         }
         .buttonStyle(PlainButtonStyle())
         .onHover { isHovered in
@@ -485,7 +479,7 @@ struct CommentDetailView: View {
                     }
                     .appTextStyle(.secondary)
                     .foregroundColor(.blue)
-                    .transition(.opacity.combined(with: .scale))
+                    .transition(.snareBadge)
                 }
             }
             .padding(.horizontal, 16)
@@ -496,7 +490,7 @@ struct CommentDetailView: View {
 
     // MARK: - Share Sheet
     private var shareSheetView: some View {
-        NavigationView {
+        NavigationStack {
             VStack {
                 Text("Share Comment")
                     .font(.headline)
@@ -618,7 +612,9 @@ struct CommentDetailView: View {
                 case .discovery: discoveryReplies = fetchedDiscovery
                 }
             }
-        } catch {}
+        } catch {
+            print("[CommentDetailView] Failed to load replies: \(error)")
+        }
     }
     
     private func loadLikeStatus() async {
@@ -631,23 +627,21 @@ struct CommentDetailView: View {
                 self.isLiked = liked
                 self.likeCount = count
             }
-        } catch {}
+        } catch {
+            print("[CommentDetailView] Failed to load like status: \(error)")
+        }
     }
     
     private func loadLikeCount() async {
         guard let commentId = commentId else { return }
         do {
-            let count: Int
-            switch parent {
-            case .review:
-                count = try await reviewCommentService.getLikeCount(for: commentId) ?? 0
-            case .discovery:
-                count = try await discoveryCommentService.getLikeCount(for: commentId) ?? 0
-            }
+            let count = try await commentLikeService.getLikeCount(for: commentId)
             await MainActor.run { likeCount = count }
-        } catch {}
+        } catch {
+            print("[CommentDetailView] Failed to load like count: \(error)")
+        }
     }
-    
+
     private func loadCommentCount() async {
         guard let commentId = commentId else { return }
         do {
@@ -671,7 +665,9 @@ struct CommentDetailView: View {
                 }
             }
             await MainActor.run { commentCount = count }
-        } catch {}
+        } catch {
+            print("[CommentDetailView] Failed to load comment count: \(error)")
+        }
     }
 
     private func toggleLike() {

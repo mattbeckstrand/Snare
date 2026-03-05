@@ -120,7 +120,7 @@ struct RemoteConfigDebugView: View {
 }
 
 #Preview {
-    NavigationView { RemoteConfigDebugView() }
+    NavigationStack { RemoteConfigDebugView() }
 }
 
 

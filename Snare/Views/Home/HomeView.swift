@@ -13,18 +13,14 @@ struct HomeView: View {
     @State private var scrollOffset: CGFloat = 0
     @State private var selectedProfileId: String? = nil
     @State private var selectedFeedItem: FeedItem? = nil
-    @StateObject private var followingMusicVM = FollowingMusicViewModel()
     // Keep cache manager as StateObject since it's a singleton and needs immediate access
     @StateObject private var homeViewCache = HomeViewCacheManager.shared
-    // Keep new music service as StateObject since it's a singleton with cached data
-    @StateObject private var newMusicService = NewMusicIndicatorService.shared
-    
     @State private var selectedReviewItem: FeedItem? = nil
     @State private var autoFocusComposer = false
     // Removed to avoid presentation conflicts with ContentView
     // @State private var activeReviewForDetail: UserFavorite? = nil
 
-    @State private var activeProfileIdForDetail: UUID? = nil
+    // Profile navigation now uses router.push(.userProfile(uuid))
     @State private var selectedSongForReview: Song? = nil
     @State private var showReviewModal = false
     @State private var selectedSongForDetail: Song? = nil
@@ -38,9 +34,7 @@ struct HomeView: View {
     @State private var showCreateChooser = false
     @State private var showRefreshError = false
     
-    @State private var showMusicReels = false
     @State private var showMessages = false
-    @StateObject private var reelsViewModel = MusicReelsViewModel()
     @State private var messagesUnreadCount = 0
     @State private var showSupport = false
     // New Releases state (owned by HomeView so it persists across feed switches)
@@ -49,20 +43,19 @@ struct HomeView: View {
 
 
     
-    @State private var activeProfilePresentedAt: Date? = nil
     // One-time gate to avoid duplicate initial preloads
     @State private var didRunInitialPreload = false
     // Feed toggle: 0 = Following, 1 = For You (default For You for new users)
     @State private var selectedFeedSegment: Int = 1
-    #if DEBUG
-    @State private var didLogAvatarUsersReady = false
-    #endif
     var body: some View {
         viewWithSheetsAndCovers
     }
 
+    @StateObject private var router = SnareRouter()
+    @Namespace private var heroNamespace
+
     private var homeViewContent: some View {
-        NavigationView {
+        NavigationStack(path: $router.path) {
             ScrollViewReader { proxy in
                 ZStack {
                     AppColors.background.ignoresSafeArea(edges: .top)
@@ -87,7 +80,7 @@ struct HomeView: View {
                         await performRefresh()
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .HomeTabReselected)) { _ in
-                        withAnimation(.easeInOut(duration: 0.3)) {
+                        withAnimation(.snareNavigation) {
                             proxy.scrollTo("home_top_anchor", anchor: .top)
                         }
                     }
@@ -110,7 +103,7 @@ struct HomeView: View {
                                 
                                 // The plus button (stays in original position)
                                 FrostedCircleButton(systemName: "plus") {
-                                    showCreateChooser = true
+                                    showSongSelectionForReview = true
                                 }
                                 .zIndex(6)
                             }
@@ -127,7 +120,7 @@ struct HomeView: View {
                                 .padding()
                                 .background(Color.black.opacity(0.7))
                                 .cornerRadius(10)
-                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                                .transition(.snareToast)
                                 .padding(.bottom, 50)
                         }
                     }
@@ -170,20 +163,13 @@ struct HomeView: View {
                     didRunInitialPreload = true
                     Task.detached(priority: .userInitiated) {
                         let __perf_start = CFAbsoluteTimeGetCurrent()
-                        // Phase 1: Load cached data in parallel (preserving existing caching behavior)
+                        // Load cached data in parallel (preserving existing caching behavior)
                         await withTaskGroup(of: Void.self) { group in
                             group.addTask {
                                 let _ = await homeViewCache.getFollowingActivity(forceRefresh: false)
                             }
                             group.addTask {
-                                let _ = await homeViewCache.getFollowingUsers()
-                            }
-                            group.addTask {
                                 let _ = await homeViewCache.getRecentlyPlayed()
-                            }
-                            group.addTask {
-                                // Update new music indicators (preserving existing functionality)
-                                await NewMusicIndicatorService.shared.quickUpdateIndicators()
                             }
                             group.addTask {
                                 // Preload For You feed in background (preserving existing preloading)
@@ -207,41 +193,11 @@ struct HomeView: View {
                 }
                 let vm = viewModel
                 if newVal == 1 {
-                    // Switched to For You: start auto-delta and ensure freshness
-                    vm.startForYouAutoRefreshCycle()
+                    // Switched to For You: ensure freshness
                     Task { await vm.refreshForYouDelta() }
-                } else {
-                    // Switched away from For You: pause auto-delta
-                    _ = vm.pauseForYouAutoRefresh()
                 }
                 
             }
-            .onChange(of: newMusicService.hasNewMusicIndicators) { _ in
-                // Refresh in place when indicators change; keep existing snapshot visible
-                Task {
-                    print("[HomeView] Indicators changed; refreshing following users in place")
-                    await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .userProfileUpdated)) { _ in
-                // Refresh following users when profile is updated
-                Task {
-                    await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true)
-                }
-            }
-            .onReceive(NotificationCenter.default.publisher(for: .followingUsersUpdated)) { _ in
-                // Force UI refresh when following users are updated
-                // The @StateObject should automatically trigger a UI update, but we can force it if needed
-                print("[HomeView] NOTIFICATION: followingUsersUpdated received at \(Date())")
-            }
-            #if DEBUG
-            .onChange(of: homeViewCache.cachedFollowingUsers.count) { newCount in
-                if newCount > 0 && !didLogAvatarUsersReady {
-                    didLogAvatarUsersReady = true
-                    print("PERF Avatar users became non-empty: count=\(newCount)")
-                }
-            }
-            #endif
             .onReceive(NotificationCenter.default.publisher(for: .followingActivityUpdated)) { _ in
                 print("[HomeView] NOTIFICATION: followingActivityUpdated received at \(Date()) - cache has \(homeViewCache.cachedFollowingActivity.count) items")
                 // This notification should trigger UI refresh when background fetch completes
@@ -254,17 +210,16 @@ struct HomeView: View {
             .onChange(of: selectedProfileId) { profileId in
                 if let profileId = profileId,
                    let uuid = UUID(uuidString: profileId) {
-                    // Navigate to profile using the modern approach
-                    activeProfileIdForDetail = uuid
-                    // Clear the selectedProfileId after navigation
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        self.selectedProfileId = nil
-                    }
+                    router.push(.userProfile(uuid))
+                    selectedProfileId = nil
                 }
             }
         }
-        .navigationViewStyle(StackNavigationViewStyle())
-        
+        .environment(\.heroNamespace, heroNamespace)
+        .navigationDestination(for: SnareDestination.self) { destination in
+            SnareDestinationResolver(destination: destination)
+                .environmentObject(authViewModel)
+        }
         .background(navigationLinks)
         // Let ContentView handle review navigation to avoid presentation conflicts
         // .onReceive(deepLinkService.$activeReview) { reviewInfo in
@@ -280,13 +235,9 @@ struct HomeView: View {
                 // This handles navigation from within sheets
                 // The sheet will be dismissed first, then we'll present the profile
                 
-                // Use a longer delay to ensure the current sheet is fully dismissed
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                    print("[DeepLink] pendingProfileNavigation consumed -> presenting profile id=\(profileId.uuidString)")
-                    self.activeProfileIdForDetail = profileId
-                    self.activeProfilePresentedAt = Date()
-                    // Clear the pending navigation
-                    deepLinkService.pendingProfileNavigation = nil
+                DispatchQueue.main.async {
+                    self.router.push(.userProfile(profileId))
+                    self.deepLinkService.pendingProfileNavigation = nil
                 }
             }
         }
@@ -295,9 +246,7 @@ struct HomeView: View {
             if let profileId = profileId {
                 // Present profile directly when not in a sheet context
                 DispatchQueue.main.async {
-                    print("[DeepLink] activeProfileID received -> presenting profile id=\(profileId.uuidString)")
-                    self.activeProfileIdForDetail = profileId
-                    self.activeProfilePresentedAt = Date()
+                    self.router.push(.userProfile(profileId))
                     // Clear the active profile id to avoid duplicate presentations
                     deepLinkService.activeProfileID = nil
                 }
@@ -332,25 +281,29 @@ struct HomeView: View {
                 case .discovery(let discovery, let profile):
                     DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
                         .environmentObject(authViewModel)
+                        .presentationBackground(.ultraThinMaterial)
                 default:
                     PostDetailSheet(feedItem: item)
                         .environmentObject(authViewModel)
+                        .presentationBackground(.ultraThinMaterial)
                 }
             }
             .sheet(item: $selectedScenarioForResults) { scenario in
                 ScenarioResultsView(scenario: scenario)
             }
             // Full review detail view in Reels style
-            .fullScreenCover(item: $selectedReviewItem, onDismiss: { autoFocusComposer = false }) { item in
+            .fullScreenCover(item: $selectedReviewItem, onDismiss: {
+                autoFocusComposer = false
+            }) { item in
                 Group {
                     switch item {
                     case .review(let review, let profile):
-                        NavigationView {
+                        NavigationStack {
                             ReviewDetailView(favorite: review, profile: profile, autoFocus: autoFocusComposer, targetCommentId: nil)
                                 .environmentObject(authViewModel)
                         }
                     case .discovery(let discovery, let profile):
-                        NavigationView {
+                        NavigationStack {
                             DiscoveryDetailView(discovery: discovery, profile: profile, targetCommentId: nil)
                                 .environmentObject(authViewModel)
                         }
@@ -358,64 +311,6 @@ struct HomeView: View {
                         EmptyView()
                     }
                 }
-            }
-            // Profile navigation only - let ContentView handle review/discovery navigation
-            // .fullScreenCover(item: $activeReviewForDetail) { review in
-            //     NavigationView {
-            //         ReviewDetailView(favorite: review, profile: review.user, targetCommentId: deepLinkService.targetCommentId)
-            //         .environmentObject(authViewModel)
-            //     }
-            // }
-            .fullScreenCover(item: $activeProfileIdForDetail) { userId in
-                UserProfileView(
-                    userID: userId,
-                    showCustomNavBar: true,
-                    sourceTab: 3 // 3 = Profile/Notifications tab
-                )
-                .environmentObject(authViewModel)
-                .onDisappear {
-                    // Detect early dismissal (presentation conflict) and auto-retry once
-                    let elapsed = self.activeProfilePresentedAt.map { Date().timeIntervalSince($0) } ?? 999
-                    if elapsed < 0.5 {
-                        print("[DeepLink][Bounce] UserProfileView dismissed after \(String(format: "%.2f", elapsed))s. Retrying presentation...")
-                        // Retry presentation after a slightly longer delay to avoid conflicts
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                            self.activeProfileIdForDetail = userId
-                            self.activeProfilePresentedAt = Date()
-                            print("[DeepLink][Bounce] Re-presenting UserProfileView for id=\(userId.uuidString)")
-                        }
-                        return
-                    }
-                    
-                    // Normal cleanup when user dismissed intentionally or after stable presentation
-                    print("[DeepLink] UserProfileView onDisappear, clearing state")
-                    deepLinkService.resetAllState()
-                    deepLinkService.isInSheetContext = false
-                    
-                    // Ensure the profile ID is cleared when the view disappears
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                        if self.activeProfileIdForDetail == userId {
-                            self.activeProfileIdForDetail = nil
-                            print("[DeepLink] Cleared activeProfileIdForDetail")
-                        }
-                    }
-                }
-                .onAppear {
-                    // Mark that we're in a profile view to prevent conflicts
-                    print("[DeepLink] Presenting UserProfileView for id=\(userId.uuidString)")
-                    deepLinkService.isInSheetContext = true
-                }
-            }
-            // Full-screen cover for the swipeable Recent Plays "story" experience
-            .fullScreenCover(item: Binding(
-                get: { followingMusicVM.selectedUser },
-                set: { followingMusicVM.selectedUser = $0 }
-            )) { profile in
-                let avatarUsers = homeViewCache.presentedFollowingUsers.isEmpty ? homeViewCache.cachedFollowingUsers : homeViewCache.presentedFollowingUsers
-                RecentPlaysStoryView(initialProfile: profile, followingUsers: avatarUsers)
-                    .environmentObject(authViewModel)
-                    // Prevent accidental pull-down dismissal while swiping horizontally
-                    .interactiveDismissDisabled()
             }
             .sheet(isPresented: $showReviewModal) {
                 if let song = selectedSongForReview {
@@ -441,12 +336,6 @@ struct HomeView: View {
                 ScenarioComposeSheet()
                     .environmentObject(authViewModel)
             }
-            .fullScreenCover(isPresented: $showMusicReels) {
-                MusicReelsView(viewModel: reelsViewModel)
-                    .onAppear { print("[HomeView][ReelsCover] onAppear") }
-                    .onDisappear { print("[HomeView][ReelsCover] onDisappear") }
-                    .interactiveDismissDisabled()
-            }
             .fullScreenCover(isPresented: $showMessages) {
                 MessagesView()
             }
@@ -469,7 +358,7 @@ struct HomeView: View {
                 },
                 isActive: Binding(
                     get: { selectedSongForDetail != nil },
-                    set: { if !$0 { print("[HomeView] Song detail nav popped; clearing selectedSongForDetail"); selectedSongForDetail = nil } }
+                    set: { if !$0 { selectedSongForDetail = nil } }
                 )
             ) {
                 EmptyView()
@@ -486,7 +375,7 @@ struct HomeView: View {
                 },
                 isActive: Binding(
                     get: { selectedAlbumForDetail != nil },
-                    set: { if !$0 { print("[HomeView] Album detail nav popped; clearing selectedAlbumForDetail"); selectedAlbumForDetail = nil } }
+                    set: { if !$0 { selectedAlbumForDetail = nil } }
                 )
             ) {
                 EmptyView()
@@ -503,7 +392,7 @@ struct HomeView: View {
                 },
                 isActive: Binding(
                     get: { selectedArtistForDetail != nil },
-                    set: { if !$0 { print("[HomeView] Artist detail nav popped; clearing selectedArtistForDetail"); selectedArtistForDetail = nil } }
+                    set: { if !$0 { selectedArtistForDetail = nil } }
                 )
             ) {
                 EmptyView()
@@ -570,10 +459,7 @@ struct HomeView: View {
                         )
                         .padding(.horizontal, 20)
                     }
-                    .transition(.asymmetric(
-                        insertion: .opacity.combined(with: .move(edge: .top)),
-                        removal: .opacity.combined(with: .move(edge: .top))
-                    ))
+                    .transition(.snareNotificationBanner)
                 }
                 
                 // Removed segmented control; dropdown added in header
@@ -657,21 +543,17 @@ struct HomeView: View {
     }
     
     private func handleAlbumArtTap(for favorite: UserFavorite) {
-        print("[HomeView] handleAlbumArtTap favorite.type=\(favorite.itemType) id=\(favorite.itemId)")
         switch favorite.itemType {
         case "song":
             if let song = favorite.toSong() {
-                print("[HomeView] Navigating to Song detail songId=\(song.id.uuidString)")
                 selectedSongForDetail = song
             }
         case "album":
             if let album = favorite.toAlbum() {
-                print("[HomeView] Navigating to Album detail albumId=\(album.id.uuidString)")
                 selectedAlbumForDetail = album
             }
         case "artist":
             if let artist = favorite.artist {
-                print("[HomeView] Navigating to Artist detail name=\(artist)")
                 selectedArtistForDetail = artist
             }
         default:
@@ -810,40 +692,12 @@ struct HomeView: View {
 
             private func performRefresh() async {
         print("[ManualRefresh] start at \(Date())")
-        await MainActor.run {
-            let presentedTop = homeViewCache.presentedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
-            let cachedTop = homeViewCache.cachedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
-            print("[AvatarOrder][pre] presentedTop=[\(presentedTop)] cachedTop=[\(cachedTop)] frozen=\(!homeViewCache.presentedFollowingUsers.isEmpty)")
-        }
         // Run refresh only for the active tab to avoid cross-feed interference
         if selectedFeedSegment == 1 {
             // For You only
             await viewModel.manualForYouRefreshPruneThenDeltaOrFull(maxValidateCount: 20)
-
-            // Always recompute avatar order on manual refresh, even when on For You
-            await HomeViewCacheManager.shared.unfreezeCarouselOrder()
-            await MainActor.run {
-                let presentedTop = homeViewCache.presentedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
-                print("[AvatarOrder][after unfreeze] presentedTop=[\(presentedTop)]")
-            }
-            // Update indicators first so sorter has fresh ring state
-            await NewMusicIndicatorService.shared.updateNewMusicIndicators()
-            _ = await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true, bypassDebounce: true)
-            await MainActor.run {
-                let cachedTop = homeViewCache.cachedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
-                print("[AvatarOrder][post sort] cachedTop=[\(cachedTop)]")
-            }
-            await HomeViewCacheManager.shared.freezeCarouselOrder()
-            #if DEBUG
-            HomeViewCacheManager.shared.debugLogCurrentOrders(reason: "performRefresh(ForYou-post-freeze)")
-            #endif
         } else {
             // Following only
-            // Ensure For You auto-delta is paused during Following manual refresh to prevent -999 cancellations
-            let wasRunning = viewModel.pauseForYouAutoRefresh()
-            defer { viewModel.resumeForYouAutoRefreshIfNeeded(wasRunning) }
-            // Unfreeze carousel order just before recomputing following users
-            await HomeViewCacheManager.shared.unfreezeCarouselOrder()
             await homeViewCache.pauseFollowingFetchForPrune()
             await homeViewCache.validateTopFollowingItemsExistence(maxCount: 20)
             await homeViewCache.pruneDeletedFollowingItems(maxCount: 50, source: "manual_refresh")
@@ -853,23 +707,10 @@ struct HomeView: View {
                     let _ = await homeViewCache.getFollowingActivity(forceRefresh: true)
                     await MainActor.run { }
                 }
-                group.addTask {
-                    await homeViewCache.loadAndSortFollowingUsers(forceRefresh: true, bypassDebounce: true)
-                }
                 group.addTask { await homeViewCache.updateRecentPlaysData() }
-                group.addTask { await NewMusicIndicatorService.shared.updateNewMusicIndicators() }
             }
-            // After refresh completes, freeze the avatar order and print diagnostic ordering
-            await HomeViewCacheManager.shared.freezeCarouselOrder()
-            #if DEBUG
-            HomeViewCacheManager.shared.debugLogCurrentOrders(reason: "performRefresh(post-freeze)")
-            #endif
         }
-        await MainActor.run {
-            let presentedTop = homeViewCache.presentedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
-            let cachedTop = homeViewCache.cachedFollowingUsers.prefix(8).map { $0.id.prefix(6) }.joined(separator: ",")
-            print("[ManualRefresh] done at \(Date()); [AvatarOrder][final] presentedTop=[\(presentedTop)] cachedTop=[\(cachedTop)]")
-        }
+        print("[ManualRefresh] done at \(Date())")
     }
 
     private func validateProfileExists(_ profileId: UUID) async -> Bool {
@@ -896,10 +737,10 @@ private extension HomeView {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("New Releases")
-                    .font(.headline)
+                    .appTextStyle(.sectionTitle)
                 Spacer()
                 Button("See more") { showAllNewReleases = true }
-                    .font(.subheadline)
+                    .appTextStyle(.secondary)
             }
             .padding(.horizontal, 8)
 

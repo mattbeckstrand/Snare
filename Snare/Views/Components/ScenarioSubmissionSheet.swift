@@ -19,7 +19,7 @@ struct ScenarioSubmissionSheet: View {
     @FocusState private var isSearchFieldFocused: Bool
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 // Scenario text prominently at top
                 VStack(alignment: .leading, spacing: 16) {
@@ -379,7 +379,7 @@ struct SongSearchSheet: View {
     @State private var isLoadingRecent = false
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 if allowRecent {
                     // Mode picker

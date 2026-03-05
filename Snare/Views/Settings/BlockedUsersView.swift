@@ -178,7 +178,7 @@ struct BlockedUserRow: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         BlockedUsersView()
             .environmentObject(AuthViewModel())
     }

@@ -127,7 +127,7 @@ struct MediaDetailView: View {
             
             // Open in Provider button (for songs only)
             if case .song(let song) = mediaType {
-                OpenInProviderButtonView(song: song)
+                OpenInProviderButton(content: .song(song))
                     .padding(.horizontal)
                     .onAppear {
 
@@ -191,7 +191,9 @@ struct MediaDetailView: View {
     
     // MARK: - Computed Properties
     private var hasExistingReview: Bool {
-        return myReview != nil && !myReview!.isEmpty || (myRating != nil && myRating! > 0)
+        let hasReview = myReview?.isEmpty == false
+        let hasRating = (myRating ?? 0) > 0
+        return hasReview || hasRating
     }
     
     private var mediaTypeName: String {

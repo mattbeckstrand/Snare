@@ -9,7 +9,7 @@ struct UserSearchView: View {
     let onSelect: (Profile) -> Void
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ZStack {
                 Color(UIColor.systemBackground).ignoresSafeArea()
 

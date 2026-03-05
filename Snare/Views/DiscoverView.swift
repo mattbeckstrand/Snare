@@ -22,12 +22,10 @@ struct DiscoverView: View {
     // Unified loading state for coordinated data loading
     @State private var isFriendsDataLoaded: Bool = false
     @State private var hasCompletedInitialLoad: Bool = false
+    @StateObject private var router = SnareRouter()
 
-
-
-    
     var body: some View {
-        NavigationView {
+        NavigationStack(path: $router.path) {
             ZStack {
                 AppColors.background.ignoresSafeArea(edges: .top)
                 
@@ -71,19 +69,18 @@ struct DiscoverView: View {
             }
             .navigationBarHidden(true)
         }
-        .navigationViewStyle(StackNavigationViewStyle())
-        .sheet(isPresented: $showAllSuggested) {
-            PeopleToFollowListView(recommendedPeople: friendsViewModel.recommendedPeople)
+        .navigationDestination(for: SnareDestination.self) { destination in
+            SnareDestinationResolver(destination: destination)
                 .environmentObject(authViewModel)
         }
-        .fullScreenCover(item: $selectedProfileForNavigation) { profileId in
-            UserProfileView(userID: profileId, showCustomNavBar: true)
+        .sheet(isPresented: $showAllSuggested) {
+            PeopleToFollowListView(recommendedPeople: friendsViewModel.recommendedPeople)
                 .environmentObject(authViewModel)
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("NavigateToProfile"))) { notification in
             // Handle profile navigation from friend suggestion cards
             if let userId = notification.userInfo?["userId"] as? UUID {
-                selectedProfileForNavigation = userId
+                router.push(.userProfile(userId))
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name("ReturnFromProfile"))) { _ in
@@ -200,7 +197,13 @@ struct DiscoverView: View {
     private var searchSection: some View {
         VStack(spacing: 20) {
             if viewModel.isSearching {
-                ProgressView().padding(.top, 40)
+                VStack(spacing: 12) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        TopSongRowSkeleton()
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
             } else {
                 
                 Picker("Filter", selection: $viewModel.searchFilter) {
@@ -435,15 +438,56 @@ extension DiscoverView {
     }
 
     private var initialLoadingView: some View {
-        VStack(spacing: 14) {
-            ProgressView()
-                .progressViewStyle(CircularProgressViewStyle())
-            Text("Loading Discover…")
-                .appTextStyle(.secondary)
-                .foregroundColor(.secondary)
+        VStack(spacing: 20) {
+            // Avatar carousel skeleton
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(0..<5, id: \.self) { _ in
+                        VStack(spacing: 6) {
+                            Circle()
+                                .fill(Color.gray.opacity(0.3))
+                                .frame(width: 64, height: 64)
+                                .shimmer()
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(Color.gray.opacity(0.2))
+                                .frame(width: 50, height: 10)
+                                .shimmer()
+                        }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+
+            // People to follow skeleton
+            VStack(alignment: .leading, spacing: 12) {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color.gray.opacity(0.3))
+                    .frame(width: 140, height: 18)
+                    .shimmer()
+                    .padding(.horizontal, 20)
+                ForEach(0..<3, id: \.self) { _ in
+                    HStack(spacing: 12) {
+                        Circle()
+                            .fill(Color.gray.opacity(0.3))
+                            .frame(width: 48, height: 48)
+                            .shimmer()
+                        VStack(alignment: .leading, spacing: 4) {
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(Color.gray.opacity(0.3))
+                                .frame(width: 120, height: 14)
+                                .shimmer()
+                            RoundedRectangle(cornerRadius: 4)
+                                .fill(Color.gray.opacity(0.2))
+                                .frame(width: 80, height: 12)
+                                .shimmer()
+                        }
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                }
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 80)
+        .padding(.vertical, 20)
     }
 
     /// Coordinated initial load that waits for all data sources
@@ -650,8 +694,8 @@ extension DiscoverView {
                     
                     if scenarioWithStats.scenario.description.count > 140 {
                         Button(action: { 
-                            withAnimation(.easeInOut(duration: 0.2)) { 
-                                isExpanded.toggle() 
+                            withAnimation(.snareStateChange) {
+                                isExpanded.toggle()
                             }
                         }) {
                             Text(isExpanded ? "See less" : "See more")

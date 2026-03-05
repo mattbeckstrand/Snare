@@ -1,5 +1,4 @@
 import SwiftUI
-import Combine
 
 struct ConversationThreadLauncherView: View {
     let userId: String
@@ -34,7 +33,7 @@ struct ConversationThreadLauncherView: View {
                         .overlay(
                             ProgressView().progressViewStyle(CircularProgressViewStyle())
                         )
-                    Text("Starting chat…")
+                    Text("Starting chat...")
                         .font(.headline)
                         .foregroundColor(.primary)
                     Text("Creating a secure thread")
@@ -52,28 +51,21 @@ struct ConversationThreadLauncherView: View {
     private func resolveOrCreateConversation() {
         isLoading = true
         errorMessage = nil
-        SupabaseService.shared.createOrGetConversation(withUserID: userId)
-            .receive(on: DispatchQueue.main)
-            .sink(receiveCompletion: { completion in
-                switch completion {
-                case .finished:
-                    break
-                case .failure(let error):
+        Task {
+            do {
+                let conversation = try await SupabaseService.shared.createOrGetConversation(withUserID: userId)
+                await MainActor.run {
+                    self.isLoading = false
+                    self.conversationId = conversation.id
+                }
+            } catch {
+                await MainActor.run {
                     self.isLoading = false
                     self.errorMessage = error.localizedDescription
                 }
-            }, receiveValue: { conversation in
-                self.isLoading = false
-                self.conversationId = conversation.id
-            })
-            .store(in: &ConversationThreadLauncherViewCancellables.shared.set)
+            }
+        }
     }
-}
-
-private final class ConversationThreadLauncherViewCancellables {
-    static let shared = ConversationThreadLauncherViewCancellables()
-    var set: Set<AnyCancellable> = []
-    private init() {}
 }
 
 #Preview {

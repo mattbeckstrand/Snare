@@ -61,8 +61,4 @@ class PerformanceTracker {
         return times.reduce(0, +) / Double(times.count)
     }
     
-    /// Print performance summary
-    func printSummary() {
-        // Performance summary disabled
-    }
 } 

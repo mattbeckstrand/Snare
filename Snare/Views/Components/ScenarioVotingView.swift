@@ -20,7 +20,7 @@ struct ScenarioSubmissionsView: View {
     }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(spacing: 0) {
                 // Header
                 VStack(alignment: .leading, spacing: 12) {
@@ -65,7 +65,10 @@ struct ScenarioSubmissionsView: View {
                                 submission: submission,
                                 isOwner: isOwner,
                                 canSelectWinner: isOwner && Date() >= scenario.expiresAt && scenario.winnerSubmissionId == nil,
-                                onSelectWinner: { selectWinner(submissionId: submission.primarySubmission.id) },
+                                onSelectWinner: {
+                                    guard let submissionId = submission.primarySubmission?.id else { return }
+                                    selectWinner(submissionId: submissionId)
+                                },
                                 onTapSong: { selectedSongForDetail = submission.song }
                             )
                             .listRowSeparator(.hidden)
@@ -161,7 +164,7 @@ struct ScenarioSubmissionsView: View {
                         let target = userId.lowercased()
                         userSubmissionId = loadedSubmissions.first { submission in
                             submission.submitters.contains(where: { $0.userId.lowercased() == target })
-                        }?.primarySubmission.id
+                        }?.primarySubmission?.id
                         print("[ScenarioVotingView] Resolved userSubmissionId=\(String(describing: userSubmissionId)) for userId=\(userId))")
                     }
                     print("[ScenarioVotingView] Updated UI with \(submissions.count) submissions")

@@ -4,14 +4,9 @@ import Supabase
 @MainActor
 class RepostService: ObservableObject {
     static let shared = RepostService()
-    private let client: SupabaseClient
-    
-    private init() {
-        guard let supabaseUrl = URL(string: AppConfig.shared.supabaseUrl) else {
-            fatalError("Supabase URL is invalid")
-        }
-        self.client = SupabaseClient(supabaseURL: supabaseUrl, supabaseKey: AppConfig.shared.supabaseAnonKey)
-    }
+    private let client = SupabaseService.shared.client
+
+    private init() {}
     
     // MARK: - Repost Operations
     
@@ -299,6 +294,26 @@ class RepostService: ObservableObject {
         
         return enrichedReposts
     }
+
+    /// Enrich reposts for home feed use-cases.
+    /// Keeps review/discovery reposts and skips comment reposts (current home-feed behavior).
+    func enrichForHomeFeed(_ reposts: [Repost]) async -> [Repost] {
+        await withTaskGroup(of: Repost?.self, returning: [Repost].self) { group in
+            for repost in reposts {
+                group.addTask {
+                    await self.enrichSingleForHomeFeed(repost)
+                }
+            }
+
+            var enriched: [Repost] = []
+            for await candidate in group {
+                if let candidate {
+                    enriched.append(candidate)
+                }
+            }
+            return enriched
+        }
+    }
     
     /// Fetch related content for a repost
     private func fetchRepostWithContent(_ repost: Repost) async throws -> Repost {
@@ -384,6 +399,45 @@ class RepostService: ObservableObject {
             } catch {
                 return repost
             }
+        }
+    }
+
+    private func enrichSingleForHomeFeed(_ repost: Repost) async -> Repost? {
+        switch repost.contentType {
+        case .review:
+            if let review = try? await UnifiedReviewService.shared.fetchReviewById(repost.contentId) {
+                return Repost(
+                    id: repost.id,
+                    userId: repost.userId,
+                    contentType: repost.contentType,
+                    contentId: repost.contentId,
+                    createdAt: repost.createdAt,
+                    content: review,
+                    discovery: nil,
+                    comment: nil,
+                    discoveryComment: nil,
+                    user: repost.user
+                )
+            }
+            return nil
+        case .discovery:
+            if let discovery = try? await DiscoveryService.shared.fetchDiscoveryById(repost.contentId) {
+                return Repost(
+                    id: repost.id,
+                    userId: repost.userId,
+                    contentType: repost.contentType,
+                    contentId: repost.contentId,
+                    createdAt: repost.createdAt,
+                    content: nil,
+                    discovery: discovery,
+                    comment: nil,
+                    discoveryComment: nil,
+                    user: repost.user
+                )
+            }
+            return nil
+        case .comment:
+            return nil
         }
     }
     

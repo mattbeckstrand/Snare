@@ -4,7 +4,7 @@ struct FollowingActivityView: View {
     @StateObject private var viewModel = FollowingActivityViewModel()
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if viewModel.isLoading {
                     ProgressView("Loading activity...")

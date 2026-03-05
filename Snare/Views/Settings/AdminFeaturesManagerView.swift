@@ -131,7 +131,7 @@ private struct AdminFeatureDetailView: View {
     @State private var errorMessage: String? = nil
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
                 Text(row.title).font(.title3).fontWeight(.semibold)
                 Text(row.description).font(.body)

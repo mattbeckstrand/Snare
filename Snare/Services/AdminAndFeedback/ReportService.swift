@@ -8,7 +8,7 @@ class ReportService: ObservableObject {
     @Published var isSubmitting = false
     @Published var error: String?
 
-    private let client = SupabaseClient(supabaseURL: URL(string: AppConfig.shared.supabaseUrl)!, supabaseKey: AppConfig.shared.supabaseAnonKey)
+    private let client = SupabaseService.shared.client
 
     private init() {}
 

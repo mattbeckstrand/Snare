@@ -27,7 +27,7 @@ struct ReviewEditSheet: View {
     }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     // Star rating with half steps
@@ -73,7 +73,7 @@ struct ReviewEditSheet: View {
                 .background(Color.white.ignoresSafeArea())
             }
             .scrollDismissesKeyboard(.interactively)
-            .sheet(isPresented: $showTrackSelector) { NavigationView { trackSelectorView } }
+            .sheet(isPresented: $showTrackSelector) { NavigationStack { trackSelectorView } }
             .safeAreaInset(edge: .bottom) {
                 HStack {
                     Button("Cancel") {

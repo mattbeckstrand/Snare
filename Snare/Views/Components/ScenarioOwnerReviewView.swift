@@ -12,7 +12,7 @@ struct ScenarioOwnerReviewView: View {
     @State private var isSaving = false
 
     var body: some View {
-        NavigationView {
+        NavigationStack {
             Group {
                 if isLoading {
                     ProgressView("Loading submissions…")
@@ -24,7 +24,9 @@ struct ScenarioOwnerReviewView: View {
                 } else if submissions.isEmpty {
                     Text("No submissions yet").foregroundColor(.secondary)
                 } else {
-                    List(submissions, id: \.primarySubmission.id) { item in
+                    List(Array(submissions.enumerated()), id: \.offset) { pair in
+                        let item = pair.element
+                        let primaryId = item.primarySubmission?.id
                         HStack(spacing: 12) {
                             ArtworkView(item: .song(item.song))
                                 .frame(width: 50, height: 50)
@@ -37,12 +39,12 @@ struct ScenarioOwnerReviewView: View {
                                 }
                             }
                             Spacer()
-                            if selectedSubmissionId == item.primarySubmission.id {
+                            if selectedSubmissionId == primaryId {
                                 Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
                             }
                         }
                         .contentShape(Rectangle())
-                        .onTapGesture { selectedSubmissionId = item.primarySubmission.id }
+                        .onTapGesture { selectedSubmissionId = primaryId }
                     }
                     .listStyle(PlainListStyle())
                 }
@@ -117,5 +119,3 @@ struct ScenarioOwnerReviewView: View {
     )
     return ScenarioOwnerReviewView(scenario: sample)
 }
-
-

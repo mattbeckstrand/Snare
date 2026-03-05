@@ -121,7 +121,7 @@ struct ChangeUsernameView: View {
 }
 
 #Preview {
-    NavigationView {
+    NavigationStack {
         ChangeUsernameView()
             .environmentObject(ProfileViewModel.shared)
             .environmentObject(AuthViewModel())

@@ -15,6 +15,10 @@ final class AppConfig: ObservableObject {
     // Apple Music configuration
     let appleTeamId: String
     let appleMusicDeveloperToken: String
+
+    // PostHog configuration
+    let postHogApiKey: String
+    let postHogHost: String
     
     // Add error state
     @Published var configurationError: String?
@@ -32,6 +36,8 @@ final class AppConfig: ObservableObject {
             spotifyRedirectUri = ""
             appleTeamId = ""
             appleMusicDeveloperToken = ""
+            postHogApiKey = ""
+            postHogHost = ""
             isConfigurationValid = false
             configurationError = "Could not load Info.plist configuration file"
             return
@@ -49,6 +55,10 @@ final class AppConfig: ObservableObject {
         // Load Apple Music configuration
         appleTeamId = plist["APPLE_TEAM_ID"] as? String ?? ""
         appleMusicDeveloperToken = plist["APPLE_MUSIC_DEVELOPER_TOKEN"] as? String ?? ""
+
+        // Load PostHog configuration
+        postHogApiKey = plist["POSTHOG_API_KEY"] as? String ?? ""
+        postHogHost = plist["POSTHOG_HOST"] as? String ?? "https://us.i.posthog.com"
         
         // Validate required configuration
         if supabaseUrl.isEmpty || supabaseAnonKey.isEmpty {

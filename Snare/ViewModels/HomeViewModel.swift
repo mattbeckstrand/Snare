@@ -64,8 +64,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     private var forYouTopTimestamp: Date?
     private let forYouCacheDuration: TimeInterval = 60 // 1 minute (reduced to keep feed fresh)
     private var lastForYouFullFetch: Date? = nil
-    private var forYouAutoRefreshTask: Task<Void, Never>? = nil
-    
     // Computed properties from managers
     var isLoading: Bool { loadingStateManager.isLoading }
     var error: String? { loadingStateManager.error }
@@ -81,49 +79,16 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         // Preload critical data in background
         Task { await preloadCriticalData() }
         
-        // Start lightweight periodic For You delta refresh to keep it fresh while app is active
-        startForYouAutoRefreshCycle()
-    }
-    
-    deinit {
-        forYouAutoRefreshTask?.cancel()
     }
 
-    // MARK: - For You Auto Refresh Control
-    func startForYouAutoRefreshCycle() {
-        forYouAutoRefreshTask?.cancel()
-        forYouAutoRefreshTask = Task.detached { [weak self] in
-            while !(Task.isCancelled) {
-                try? await Task.sleep(nanoseconds: 15_000_000_000) // 15 seconds
-                await MainActor.run {
-                    guard let self = self else { return }
-                    Task { await self.refreshForYouDelta() }
-                }
-            }
-        }
-    }
-    func pauseForYouAutoRefresh() -> Bool {
-        let wasRunning = forYouAutoRefreshTask != nil
-        forYouAutoRefreshTask?.cancel()
-        forYouAutoRefreshTask = nil
-        return wasRunning
-    }
-    func resumeForYouAutoRefreshIfNeeded(_ wasRunning: Bool) {
-        if wasRunning {
-            startForYouAutoRefreshCycle()
-        }
-    }
-
-    /// Coordinated manual refresh for For You: pause auto, prune top-N, then delta/full, resume auto.
+    /// Coordinated manual refresh for For You: prune top-N, then delta/full.
     func manualForYouRefreshPruneThenDeltaOrFull(maxValidateCount: Int = 20) async {
         // Prevent overlapping manual orchestrations
         if let existing = refreshTask { _ = await existing.value; return }
         let task = Task {
-            let wasRunning = pauseForYouAutoRefresh()
-            defer { resumeForYouAutoRefreshIfNeeded(wasRunning) }
             // Validate/prune top few items first to ensure immediate correctness
             await validateTopForYouItemsExistence(maxCount: maxValidateCount)
-            // Run delta with 2-minute full-fetch gate logic inside
+            // Run delta with full-fetch gate logic inside
             await refreshForYouDelta(isManualRefresh: false)
         }
         refreshTask = task
@@ -731,13 +696,11 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         let now = Date()
         
         // Check if recently played cache is still valid
-        let recentlyPlayedCacheValid = lastRecentlyPlayedFetch != nil &&
-            now.timeIntervalSince(lastRecentlyPlayedFetch!) < recentlyPlayedCacheDuration &&
+        let recentlyPlayedCacheValid = (lastRecentlyPlayedFetch.map { now.timeIntervalSince($0) < recentlyPlayedCacheDuration } ?? false) &&
             !recentlyPlayed.isEmpty
         
         // Check if following activity cache is still valid
-        let followingActivityCacheValid = lastFollowingActivityFetch != nil &&
-            now.timeIntervalSince(lastFollowingActivityFetch!) < followingActivityCacheDuration &&
+        let followingActivityCacheValid = (lastFollowingActivityFetch.map { now.timeIntervalSince($0) < followingActivityCacheDuration } ?? false) &&
             !followingActivity.isEmpty
         
         return recentlyPlayedCacheValid && followingActivityCacheValid
@@ -915,11 +878,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     ) async -> [FeedItem] {
         // Filter and process data efficiently
         let intentionalHistory = history.filter { $0.shareType != .routine }
-        let meaningfulReviews = reviews.filter { review in
-            let hasReviewText = review.review != nil && !review.review!.isEmpty
-            let hasRating = review.rating != nil && review.rating! > 0
-            return hasReviewText || hasRating
-        }
+        let meaningfulReviews = reviews.filter { $0.hasMeaningfulContent }
         
         let userIdsSet = Set(userIdsToFetch.map { $0.lowercased() })
         let followedDiscoveries = discoveries.filter { discovery in
@@ -931,7 +890,8 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
         
         processedFeed.append(contentsOf: intentionalHistory.map { FeedItem.listening($0) })
         processedFeed.append(contentsOf: meaningfulReviews.compactMap { review in
-            review.user != nil ? FeedItem.review(review, review.user!) : nil
+            guard let user = review.user else { return nil }
+            return FeedItem.review(review, user)
         })
         // Discovery items removed from feed (reviews-only)
 
@@ -1032,11 +992,15 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 do {
                     let blockedProfiles = try await BlockService.shared.getBlockedUsers(for: currentId)
                     blockedUserIds = Set(blockedProfiles.map { $0.id.lowercased() })
-                } catch {}
+                } catch {
+                    print("[HomeViewModel] Failed to fetch blocked users: \(error)")
+                }
                 do {
                     let blockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentId)
                     usersWhoBlockedMe = Set(blockedMe.map { $0.uuidString.lowercased() })
-                } catch {}
+                } catch {
+                    print("[HomeViewModel] Failed to fetch users who blocked me: \(error)")
+                }
             }
 
             // Fetch recent reviews from everyone (with content only)
@@ -1130,8 +1094,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 }
             }
         }
-        // Also prune items that may have been deleted server-side
-        await pruneDeletedForYouItems()
     }
 
     /// Pagination for For You feed
@@ -1187,9 +1149,9 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             await validateTopForYouItemsExistence(maxCount: 20)
         }
         
-        // Occasional full refresh every ~2 minutes to ensure deletions are reflected
-        if let lastFull = lastForYouFullFetch, Date().timeIntervalSince(lastFull) > 120 {
-            print("[ForYou] Triggering full refresh due to 2-minute cadence at \(Date()) (last full was \(Int(Date().timeIntervalSince(lastFull)))s ago)")
+        // Occasional full refresh every ~5 minutes to ensure deletions are reflected
+        if let lastFull = lastForYouFullFetch, Date().timeIntervalSince(lastFull) > 300 {
+            print("[ForYou] Triggering full refresh due to 5-minute cadence at \(Date()) (last full was \(Int(Date().timeIntervalSince(lastFull)))s ago)")
             await fetchForYouActivityOptimized()
             await MainActor.run { lastForYouFullFetch = Date() }
             return
@@ -1205,6 +1167,24 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             let client = SupabaseService.shared.client
             let startTime = Date()
 
+            // Get block lists for current user (both directions) to filter content
+            var blockedUserIds = Set<String>()
+            var usersWhoBlockedMe = Set<String>()
+            if let currentId = authService.session?.user.id {
+                do {
+                    let blockedProfiles = try await BlockService.shared.getBlockedUsers(for: currentId)
+                    blockedUserIds = Set(blockedProfiles.map { $0.id.lowercased() })
+                } catch {
+                    print("[HomeViewModel] Delta: Failed to fetch blocked users: \(error)")
+                }
+                do {
+                    let blockedMe = try await BlockService.shared.getUsersWhoBlockedMe(userId: currentId)
+                    usersWhoBlockedMe = Set(blockedMe.map { $0.uuidString.lowercased() })
+                } catch {
+                    print("[HomeViewModel] Delta: Failed to fetch users who blocked me: \(error)")
+                }
+            }
+
             // Fetch a small recent window and filter client-side to avoid SDK differences
             var recentReviews: [UserFavorite] = try await client.database
                 .from("reviews")
@@ -1219,20 +1199,26 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
                 let hasContent = (rev.review?.isEmpty == false) || (rev.rating ?? 0) > 0
                 // Filter out posts from private accounts
                 let isPrivateAccount = rev.user?.privacy_settings?.is_private_account ?? false
-                
+                // Respect block filters
+                let userId = rev.user?.id.lowercased() ?? rev.userId.lowercased()
+                let isBlocked = blockedUserIds.contains(userId) || usersWhoBlockedMe.contains(userId)
+
                 #if DEBUG
                 if isPrivateAccount {
                     print("For You refresh: Filtering out post from private user: \(rev.user?.username ?? "unknown")")
                 }
                 #endif
-                
-                return ts > baseline && rev.user != nil && hasContent && !isPrivateAccount
+
+                return ts > baseline && rev.user != nil && hasContent && !isPrivateAccount && !isBlocked
             }
 
             // No recent discoveries fetched
 
             var newItems: [FeedItem] = []
-            newItems.append(contentsOf: recentReviews.compactMap { rev in rev.user != nil ? .review(rev, rev.user!) : nil })
+            newItems.append(contentsOf: recentReviews.compactMap { rev in
+                guard let user = rev.user else { return nil }
+                return .review(rev, user)
+            })
             // Do not append discovery items
             guard !newItems.isEmpty else { return }
 
@@ -1257,7 +1243,7 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             // Silent failure
         }
         // Also prune items that may have been deleted server-side
-        await pruneDeletedForYouItems(source: isManualRefresh ? "delta_refresh_manual" : "delta_refresh_auto")
+        await pruneDeletedForYouItems(source: "delta_refresh")
     }
 
     /// Validate that the top few For You items still exist on the server and remove any that do not.
@@ -1456,41 +1442,6 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
             .value
     }
 
-    /// Fetch recent reposts from followed users (and self)
-    private func fetchRecentReposts(userIds: [String]) async -> [Repost] {
-        do {
-            let client = SupabaseService.shared.client
-            let reposts: [Repost] = try await client.database
-                .from("reposts")
-                .select("id, user_id, content_type, content_id, created_at, user:profiles!user_id(*)")
-                .in("user_id", values: userIds)
-                .order("created_at", ascending: false)
-                .limit(50)
-                .execute()
-                .value
-
-            // Enrich with content
-            var enriched: [Repost] = []
-            for repost in reposts {
-                switch repost.contentType {
-                case .review:
-                    if let review = try? await UnifiedReviewService.shared.fetchReviewById(repost.contentId) {
-                        enriched.append(Repost(id: repost.id, userId: repost.userId, contentType: repost.contentType, contentId: repost.contentId, createdAt: repost.createdAt, content: review, discovery: nil, comment: nil, discoveryComment: nil, user: repost.user))
-                    }
-                case .discovery:
-                    if let disc = try? await DiscoveryService.shared.fetchDiscoveryById(repost.contentId) {
-                        enriched.append(Repost(id: repost.id, userId: repost.userId, contentType: repost.contentType, contentId: repost.contentId, createdAt: repost.createdAt, content: nil, discovery: disc, comment: nil, discoveryComment: nil, user: repost.user))
-                    }
-                case .comment:
-                    // Skip comments for home feed for now
-                    continue
-                }
-            }
-            return enriched
-        } catch {
-            return []
-        }
-    }
     
     // MARK: - For You cache control
     func invalidateForYouCache() {
@@ -1572,9 +1523,3 @@ class HomeViewModel: ObservableObject, @unchecked Sendable {
     }
 }
 
-fileprivate extension Array where Element == Song {
-    func removingDuplicates() -> [Element] {
-        var seen = Set<Element.ID>()
-        return filter { seen.insert($0.id).inserted }
-    }
-} 

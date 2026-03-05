@@ -45,7 +45,7 @@ struct ThreadedReplySheet: View {
     }
     
     var body: some View {
-        NavigationView {
+        NavigationStack {
             VStack(alignment: .leading, spacing: 0) {
                 parentCommentView
                 replyingToView
@@ -71,7 +71,6 @@ struct ThreadedReplySheet: View {
             .onAppear {
                 isComposerFocused = true
             }
-            .swipeToGoBack()
         }
     }
     
