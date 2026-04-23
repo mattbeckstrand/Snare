@@ -1,14 +1,21 @@
 {
   "name": "snare",
   "version": "1.0.0",
-  "description": "Snare is a social music app that allows you to track what the people you follow are listening to, discover trending music, and join communities to discuss your favorite artists and albums.",
+  "description": "Public portfolio mirror of Snare, a social music iOS app built with SwiftUI and Supabase.",
   "main": "generate-apple-secret.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"This public mirror does not provide a Node test entrypoint.\""
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "swift",
+    "swiftui",
+    "ios",
+    "supabase",
+    "music",
+    "social-app"
+  ],
+  "author": "Matt Beckstrand",
+  "license": "MIT",
   "dependencies": {
     "@react-native-async-storage/async-storage": "^2.2.0",
     "express": "^5.1.0",

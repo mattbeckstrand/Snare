@@ -1,114 +1,111 @@
-# Snare - Social Music App
+# Snare
 
-Snare is a social music app that allows you to track what you and the people you follow are listening to, discover trending music, and join communities to discuss your favorite artists and albums.
+> Social music iOS app built with SwiftUI and Supabase for discovery, reviews, messaging, and listening activity.
 
-## Features
+![Snare branding](docs/assets/snare-branding.png)
 
-- **Following Activity**: See what people you follow are currently listening to in real-time
-- **Listening Statistics**: View your personal listening statistics with detailed charts and data
-- **Music Discovery**: Explore trending songs across different genres based on what people in the app are listening to
-- **Communities**: Join communities centered around artists, albums, and genres to chat with like-minded music lovers
+**Note:** This repository is a **public portfolio mirror** of Snare. It is meant to showcase the product, architecture, and implementation work, and is **not** the primary active development repository.
 
-## Technology Stack
+## What Snare Is
 
-- **Frontend**: Swift/SwiftUI for iOS
-- **Backend**: Supabase (PostgreSQL database with real-time capabilities)
-- **Authentication**: Supabase Auth
-- **Real-time Updates**: Supabase Realtime for live chat and activity feeds
+Snare is a social music app for people who want their listening habits to feel more alive and communal. Instead of streaming in isolation, users can see what friends are playing, discover new music through activity and recommendations, post reactions and reviews, and participate in app-native music interactions.
 
-## Getting Started
+## Core Product Areas
 
-### Prerequisites
+- **Social listening activity** — follow friends and see what they are listening to
+- **Music discovery** — surface songs, albums, and artists through app activity and recommendation flows
+- **Reviews and reactions** — share taste and commentary around tracks and albums
+- **Messaging and social features** — connect directly inside the product
+- **Scenarios and engagement loops** — drive recurring participation beyond passive listening
+- **Profile and taste identity** — build a personal music graph over time
 
-- Xcode 13 or newer
-- iOS 15.0+ deployment target
-- CocoaPods (for dependency management)
-- A Supabase account and project
+## Tech Stack
 
-### Installation
+### iOS App
+- Swift
+- SwiftUI
+- Combine-style reactive state management
+- Xcode / Swift Package Manager
 
-1. Clone this repository:
-```bash
-git clone https://github.com/yourusername/snare.git
-cd snare
+### Backend & Infra
+- Supabase
+- PostgreSQL
+- Supabase Realtime
+- Supabase Edge Functions
+
+### Integrations
+- Apple Music / MusicKit
+- Spotify-related auth and data flows
+- PostHog analytics / feature flags
+
+## Architecture Overview
+
+Snare follows an MVVM-style structure with feature-oriented folders and a service layer handling app state, backend access, media, and social features.
+
+### Main app layers
+- `Snare/Views/` — SwiftUI screens and reusable components
+- `Snare/ViewModels/` — presentation state and screen-level logic
+- `Snare/Models/` — domain models for profiles, songs, albums, feed items, messages, and scenarios
+- `Snare/Services/` — backend access, auth, music integrations, caching, notifications, and social logic
+- `supabase/functions/` — edge functions used for backend workflows
+- `supabase/migrations/` — database migration history
+
+### Notable implementation areas
+- centralized shared state and caching
+- social graph and feed mechanics
+- music-provider integration work
+- realtime updates and push-related flows
+- backend edge functions for operational workflows
+
+## Repo Structure
+
+```text
+Snare/                iOS app source
+SnareTests/           unit tests
+SnareUITests/         UI tests
+supabase/             database migrations and edge functions
+scripts/maintenance/  maintenance and migration helpers retained for reference
 ```
 
-2. Open the Xcode project file:
+## Running the Project
+
+### Requirements
+- macOS
+- Xcode
+- iOS Simulator or physical iPhone
+- Supabase project configuration
+- local app secrets/config that are intentionally not committed in this public mirror
+
+### Open in Xcode
 ```bash
 open Snare.xcodeproj
 ```
 
-3. Update the Supabase credentials in `SupabaseService.swift`:
-```swift
-private let supabaseUrl = "YOUR_SUPABASE_URL"
-private let supabaseKey = "YOUR_SUPABASE_API_KEY"
+### Build from the command line
+```bash
+xcodebuild -project Snare.xcodeproj -scheme Snare -sdk iphonesimulator build
 ```
 
-4. Build and run the application on a simulator or physical device.
+### Run tests
+```bash
+xcodebuild -project Snare.xcodeproj -scheme Snare -destination 'platform=iOS Simulator,name=iPhone 16' test
+```
 
-## Supabase Database Structure
+## Why this repo exists publicly
 
-The app requires the following tables in your Supabase project:
+This mirror is intended to show:
+- product scope
+- mobile architecture choices
+- backend integration depth
+- social and music-specific feature work
+- the overall quality and seriousness of the implementation
 
-### 1. profiles
-- id (UUID, references auth.users)
-- username (text, unique)
-- display_name (text, nullable)
-- avatar_url (text, nullable)
-- bio (text, nullable)
-- created_at (timestamp with timezone)
+Because this is a portfolio mirror, some internal development tooling, secrets, and active workflow details are intentionally omitted or simplified.
 
-### 2. songs
-- id (UUID)
-- title (text)
-- artist (text)
-- album (text)
-- album_art_url (text)
-- duration (float)
-- genre (text)
-- release_date (timestamp with timezone, nullable)
+## Status
 
-### 3. listening_history
-- id (UUID)
-- user_id (UUID, references profiles.id)
-- song_id (UUID, references songs.id)
-- timestamp (timestamp with timezone)
-
-### 4. communities
-- id (UUID)
-- name (text)
-- description (text)
-- image_url (text, nullable)
-- member_count (integer)
-- type (text, enum: 'artist', 'album', 'genre', 'custom')
-- created_at (timestamp with timezone)
-
-### 5. messages
-- id (UUID)
-- user_id (UUID, references profiles.id)
-- community_id (UUID, references communities.id)
-- content (text)
-- timestamp (timestamp with timezone)
-
-### 6. user_relationships
-- **follower_id** (UUID, references profiles.id)
-- **following_id** (UUID, references profiles.id)
-
-### 7. conversations
-- **participant_ids** (ARRAY of UUIDs, references profiles.id)
-
-## Future Enhancements
-
-- Integration with Apple Music and Spotify APIs for real-time listening data
-- Enhanced social features like sharing playlists and recommendations
-- Improved community features including events and live listening sessions
-- Cross-platform support (Android, web)
+Snare should be viewed as a **showcase codebase** demonstrating the product and technical work completed, rather than the live source of truth for ongoing development.
 
 ## License
 
-This project is licensed under the MIT License - see the LICENSE file for details.
-
-## Acknowledgments
-
-- Supabase for providing the backend infrastructure
-- The Swift and SwiftUI community for resources and inspiration 
+This repository is released under the MIT License. See [LICENSE](LICENSE).
