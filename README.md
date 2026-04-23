@@ -4,6 +4,10 @@
 
 ![Snare branding](docs/assets/snare-branding.png)
 
+**Live site:** [snaremusic.app](https://snaremusic.app)
+
+**Status:** Snare is live on the Apple App Store.
+
 **Note:** This repository is a **public portfolio mirror** of Snare. It is meant to showcase the product, architecture, and implementation work, and is **not** the primary active development repository.
 
 ## What Snare Is
